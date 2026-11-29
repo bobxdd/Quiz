@@ -16,7 +16,7 @@ self.addEventListener('fetch',event=>{
  const isProjector=url.pathname===new URL('./projector.html',SCOPE).pathname;
  const isElimination=url.pathname===new URL('./elimination.html',SCOPE).pathname;
  const isEliminationEditor=url.pathname===new URL('./elimination-editor.html',SCOPE).pathname;
- const key=isEliminationEditor?new URL('./elimination-editor.html',SCOPE).href:isElimination?new URL('./elimination.html',SCOPE).href:isIndex?new URL('./index.html',SCOPE).href:isProjector?new URL('./projector.html',SCOPE).href:event.request;
+ const key=isIndex?new URL('./index.html',SCOPE).href:isProjector?new URL('./projector.html',SCOPE).href:isElimination?new URL('./elimination.html',SCOPE).href:isEliminationEditor?new URL('./elimination-editor.html',SCOPE).href:event.request;
  event.respondWith(fetch(event.request).then(response=>{
   if(response.ok&&response.type==='basic'){
    const copy=response.clone();caches.open(NAME).then(cache=>cache.put(key,copy));
