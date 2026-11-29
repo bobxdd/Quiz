@@ -9,6 +9,7 @@ const network=(function network(){
   const room=code(),Peer=await loadPeerJS(),peer=new Peer(prefix+room.toLowerCase(),peerOptions()),clients=new Map(),secrets=new Map(),removed=new Set();
   let opened=false;
   peer.on("error",e=>onError(peerError(e,"host")));
+  peer.on("disconnected",()=>{if(!peer.destroyed)try{peer.reconnect()}catch(e){onError(peerError(e,"host"))}});
   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error("Signalserver nicht erreichbar")),26000);peer.once("open",()=>{clearTimeout(timer);opened=true;resolve()});peer.once("error",e=>{if(!opened){clearTimeout(timer);reject(e)}})}).catch(e=>{peer.destroy();throw e});
   peer.on("connection",conn=>{
    let id=null;let deadline=setTimeout(()=>conn.close(),10000);
@@ -25,9 +26,9 @@ const network=(function network(){
       clearTimeout(deadline);conn.send({t:"joined",id});onPresence();return;
      }
      if(clients.get(id)!==conn)return;
-     if(!["ready","vote"].includes(msg.t))throw Error("Unzulässige Aktion");
+     if(!["ready","vote","estimate"].includes(msg.t))throw Error("Unzulässige Aktion");
      onMessage(id,msg);
-    }catch(e){if(conn.open)conn.send({t:"error",message:String(e.message).slice(0,200)});if(!id)conn.close()}
+    }catch(e){if(conn.open)conn.send({t:"error",message:String(e.message).slice(0,200)});if(!id)setTimeout(()=>conn.close(),150)}
    });
    const remove=()=>{clearTimeout(deadline);if(id&&clients.get(id)===conn){clients.delete(id);onPresence()}};
    conn.on("close",remove);conn.on("error",remove);
@@ -41,7 +42,7 @@ const network=(function network(){
   const retry=()=>{if(closed||timer)return;connected=false;onStatus("Verbindung getrennt – erneuter Versuch …");timer=setTimeout(()=>{timer=null;connect()},Math.min(15000,1500*2**Math.min(attempt++,4)))};
   function connect(){
    if(closed||!peer.open)return;
-   if(conn)conn.close();
+   if(conn){const old=conn;conn=null;old.close()}
    const c=peer.connect(prefix+room.toLowerCase(),{reliable:true,serialization:"json"});conn=c;
    const timeout=setTimeout(()=>{if(conn===c&&!connected){c.close();retry()}},26000);
    c.on("open",()=>{if(conn===c)c.send({t:"join",...credentials,name})});
