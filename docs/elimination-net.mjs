@@ -6,7 +6,7 @@ const network=(function network(){
  const valid=v=>/^[A-HJ-NP-Z2-9]{8}$/.test(v);
  const identity=()=>({id:token(),secret:token()});
  async function host(onJoin,onMessage,onPresence,onError){
-  const room=code(),Peer=await loadPeerJS(),peer=new Peer(prefix+room.toLowerCase(),peerOptions()),clients=new Map(),secrets=new Map();
+  const room=code(),Peer=await loadPeerJS(),peer=new Peer(prefix+room.toLowerCase(),peerOptions()),clients=new Map(),secrets=new Map(),removed=new Set();
   let opened=false;
   peer.on("error",e=>onError(peerError(e,"host")));
   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error("Signalserver nicht erreichbar")),26000);peer.once("open",()=>{clearTimeout(timer);opened=true;resolve()});peer.once("error",e=>{if(!opened){clearTimeout(timer);reject(e)}})}).catch(e=>{peer.destroy();throw e});
@@ -17,6 +17,7 @@ const network=(function network(){
      if(!msg||typeof msg!=="object"||JSON.stringify(msg).length>3000)throw Error("Ungültige Nachricht");
      if(!id){
       if(msg.t!=="join"||!(/^[a-f0-9]{32}$/).test(msg.id)||!(/^[a-f0-9]{32}$/).test(msg.secret))throw Error("Ungültige Anmeldung");
+      if(removed.has(msg.id))throw Error('Vom Host aus dem Raum entfernt');
       const old=secrets.get(msg.id);
       if(old&&old!==msg.secret)throw Error("Wiedereinstieg nicht erlaubt");
       if(!old){onJoin(msg.id,msg.name);secrets.set(msg.id,msg.secret)}
@@ -31,7 +32,7 @@ const network=(function network(){
    const remove=()=>{clearTimeout(deadline);if(id&&clients.get(id)===conn){clients.delete(id);onPresence()}};
    conn.on("close",remove);conn.on("error",remove);
   });
-  return {room,connected:id=>clients.has(id),send:(id,data)=>{const c=clients.get(id);if(c?.open)c.send({t:"state",data})},remove:id=>{const c=clients.get(id);clients.delete(id);secrets.delete(id);c?.close()},close:()=>peer.destroy()};
+  return {room,connected:id=>clients.has(id),send:(id,data)=>{const c=clients.get(id);if(c?.open)c.send({t:"state",data})},remove:id=>{removed.add(id);const c=clients.get(id);clients.delete(id);secrets.delete(id);c?.close()},close:()=>peer.destroy()};
  }
  async function join(room,name,credentials,onState,onStatus,onError){
   if(!valid(room))throw Error("Raumcode muss acht Zeichen haben");
