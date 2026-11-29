@@ -107,6 +107,7 @@ import * as F from './elimination-effects.mjs';
  root.addEventListener("input",ev=>{const {id,value}=ev.target;if(id==="room")room=value;if(id==="name")name=value;if(id==="prompt")prompt=value;if(id==="solution")solution=value});
  root.addEventListener("submit",ev=>{ev.preventDefault();if(ev.target.id==="join-form")void startGuest()});
  root.addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b||b.disabled)return;const a=b.dataset.act;error="";try{
+  if(busy&&role==="landing")return;
   if(a==="new-quiz"&&role==="landing"){const title=window.prompt("Name des neuen Quiz");if(!title?.trim())return;const q=L.createQuiz(title);location.href="./elimination-editor.html?quiz="+encodeURIComponent(q.id);return}
   if(a==="delete-quiz"&&role==="landing"){const q=L.loadQuiz(b.dataset.id);if(confirm("Quiz „"+q.title+"“ mit allen Fragen endgültig löschen?")){L.deleteQuiz(q.id,q.revision);load();render()}return}
   if(a==="host"&&role==="landing"){void startHost(b.dataset.id);return}
