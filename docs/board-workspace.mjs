@@ -22,7 +22,7 @@ const questionsInCategory=(questions,category)=>(questions||[]).filter(q=>catego
 const roundCategories=(quiz,round=1)=>collectCategories(quiz?.roundCategories?.[round]??(Number(round)===1?quiz?.categories:[]),roundQuestions(quiz,round));
 const INDEX='bq-board-workspaces-v1',ACTIVE='bq-board-active-v1';
 const key=id=>'bq-board-workspace-'+id;
-const LEGACY_QUIZ='bq-quiz-LOCAL',SESSION='bq-session-LOCAL';
+const LEGACY_QUIZ='bq-quiz-LOCAL',SESSION='bq-session-LOCAL',NO_RESTORE='bq-board-no-legacy-restore-v1';
 const sessionKey=id=>SESSION+'-'+id;
 const validId=id=>typeof id==='string'&&/^b[0-9a-f]{32}$/.test(id);
 const parse=(raw,fallback)=>{try{return raw?JSON.parse(raw):fallback;}catch{return fallback;}};
@@ -81,7 +81,7 @@ export function resumeBoard(store,emptyQuiz,makeId,preferredId=''){
   if(!activeBoard(store)&&id!==preferredId)store.setItem(ACTIVE,id);
   return saved;
  }
- const old=store.getItem(LEGACY_QUIZ);
+ const old=store.getItem(NO_RESTORE)?null:store.getItem(LEGACY_QUIZ);
  let source=emptyQuiz();
  if(old){
   try{source=JSON.parse(old);}catch{throw Error('Alter lokaler Quizentwurf beschädigt. Er wurde nicht überschrieben. Export oder Wiederherstellung prüfen.');}
@@ -89,9 +89,19 @@ export function resumeBoard(store,emptyQuiz,makeId,preferredId=''){
  }
  const created=createBoard(store,source,makeId);
  // Preserve a local legacy game progress snapshot if it exists, without deleting the original.
- const oldSession=store.getItem(SESSION);
+ const oldSession=store.getItem(NO_RESTORE)?null:store.getItem(SESSION);
  if(oldSession){try{store.setItem(sessionKey(created.id),oldSession);}catch{/* quiz is safe; game progress remains in old key */}}
  return created;
+}
+export function deleteBoard(store,id,expectedRevision){
+ const record=loadBoard(store,id);
+ if(record.revision!==expectedRevision)throw Error('Quiz wurde inzwischen verändert. Bitte erneut prüfen.');
+ const remaining=boardList(store).filter(x=>x.id!==id);
+ store.setItem(INDEX,JSON.stringify(remaining));
+ if(activeBoard(store)===id)remaining.length?store.setItem(ACTIVE,remaining[0].id):store.removeItem(ACTIVE);
+ store.setItem(NO_RESTORE,'1');
+ store.removeItem(key(id));store.removeItem(sessionKey(id));
+ return remaining;
 }
 export function selectBoard(store,id){const result=loadBoard(store,id);store.setItem(ACTIVE,id);return result;}
 export function persistBoard(store,id,expectedRevision,quiz){
@@ -271,13 +281,14 @@ export async function openBoardLibrary({onChange}={}){
    },
    resume(emptyQuiz,makeId,preferredId=''){
     const freshId=makeId();
-    return edit([ACTIVE],
+    return edit([ACTIVE,NO_RESTORE],
      store=>resumeBoard(store,emptyQuiz,()=>freshId,preferredId),
      store=>{
       const id=resumeId(store,preferredId);
       return id?[key(id)]:[key(freshId),LEGACY_QUIZ,SESSION];
      });
    },
+   delete:(id,revision)=>edit([key(id),ACTIVE,sessionKey(id),NO_RESTORE],store=>deleteBoard(store,id,revision)),
    load:id=>read([INDEX,key(id)],store=>loadBoard(store,id)),
    select:id=>edit([key(id)],store=>selectBoard(store,id)),
    persist:(id,revision,quiz)=>edit([key(id)],store=>persistBoard(store,id,revision,quiz)),
@@ -285,7 +296,7 @@ export async function openBoardLibrary({onChange}={}){
    loadSession:id=>read([sessionKey(id)],store=>parse(store.getItem(sessionKey(id)),null)),
    async saveSession(id,session){
     const snapshot=JSON.stringify(session);
-    await workspaceTransaction(db,'readwrite',[],store=>store.setItem(sessionKey(id),snapshot));
+    await workspaceTransaction(db,'readwrite',[INDEX],store=>{if(boardList(store).some(x=>x.id===id))store.setItem(sessionKey(id),snapshot);});
    },
    async clearSession(id){
     await workspaceTransaction(db,'readwrite',[],store=>store.removeItem(sessionKey(id)));
