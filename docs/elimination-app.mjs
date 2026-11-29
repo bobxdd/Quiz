@@ -6,8 +6,10 @@ import * as N from './elimination-net.mjs';
  const e=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  let library=[],used=new Set(),chosen="",poolCategory="",poolDifficulty="",privateNotes="";
  const reloadLibrary=()=>{try{library=L.loadLibrary()}catch(err){error="Fragenpool: "+err.message}};
- let role="landing",room=N.normalize(params.get("room")),name="",credentials=null,net=null,model=null,state=null,status="",error="",busy=false,prompt="",solution="",estimatePrompt="",estimateValue="",estimateAnswer="";
- reloadLibrary();
+ const presenterToken=params.get("present");
+ let presentation=null,presentationKey="",presentationState=null;
+ let role=presenterToken?"presenter":"landing",room=N.normalize(params.get("room")),name="",credentials=null,net=null,model=null,state=null,status="",error="",busy=false,prompt="",solution="",estimatePrompt="",estimateValue="",estimateAnswer="";
+ if(role!=="presenter")reloadLibrary();
  const label={lobby:"Lobby",question:"Fragenphase",review:"Bewertung",discussion:"Diskussion",vote:"Abstimmung",runoff:"Stichwahl",tie:"Stichentscheidung",result:"Rundenergebnis",finished:"Spiel beendet"};
  const btn=(action,text,cls="",disabled=false)=>'<button type="button" data-act="'+action+'" class="'+cls+'" '+(disabled?"disabled":"")+'>'+e(text)+'</button>';
  const find=id=>state?.players.find(p=>p.id===id);
@@ -17,7 +19,7 @@ import * as N from './elimination-net.mjs';
  function sync(){
   if(!model)return;model.rev++;state=R.snapshot(model,null);
   state.players.forEach(p=>net?.send(p.id,{...R.snapshot(model,p.id),players:state.players.map(x=>({...x,online:net.connected(x.id)}))}));
-  state.players.forEach(p=>p.online=!!net?.connected(p.id));render();
+  state.players.forEach(p=>p.online=!!net?.connected(p.id));presentationState=state;try{presentation?.postMessage({t:"state",room,data:state})}catch{}render();
  }
  async function startHost(){
   if(busy)return;busy=true;error="";status="Raum wird erstellt …";render();
@@ -45,6 +47,11 @@ import * as N from './elimination-net.mjs';
    return '<article class="player '+((state.current===p.id||state.review?.id===p.id)?"current ":"")+(p.lives===0?"out":"")+'"><div class="player-title"><strong>'+e(p.name)+(p.id===credentials?.id?" (du)":"")+'</strong><span class="connection">'+(p.online?"Online":"Offline")+'</span></div><div class="life" aria-label="'+p.lives+' von 3 Leben">'+Array.from({length:3},(_,i)=>'<span class="'+(i<p.lives?"full":"empty")+'">♥</span>').join("")+(p.shield?'<span class="shield">⬟ Schild</span>':"")+'</div>'+(state.phase==="lobby"?'<small>'+(p.ready?"Bereit":"Nicht bereit")+'</small>'+(role==="host"?'<button data-remove="'+e(p.id)+'">Entfernen</button>':""):'<div class="marks">'+markers+'</div>')+(p.lives===0?'<small>Ausgeschieden · Zuschauer</small>':"")+'</article>'
   }).join("")+'</div>';
  }
+ function openPresentation(){
+  if(typeof BroadcastChannel!=="function")throw Error("Bühnenansicht wird in diesem Browser nicht unterstützt");
+  if(!presentation){presentationKey=crypto.randomUUID();presentation=new BroadcastChannel("bq-elimination-stage-"+presentationKey);presentation.onmessage=event=>{if(event.data?.t==="request"&&presentationState)presentation.postMessage({t:"state",room,data:presentationState})}}
+  const url=new URL("./elimination.html",location.href);url.searchParams.delete("room");url.searchParams.set("present",presentationKey);window.open(url.href,"_blank","noopener");
+ }
  function editorLink(){return '<a href="./elimination-editor.html" target="_blank" rel="noopener">Frageneditor öffnen</a>'}
  function hostControls(){
   if(role!=="host")return "";
@@ -63,14 +70,14 @@ import * as N from './elimination-net.mjs';
  }
  function phase(){
   const isHost=role==="host",p=me(),s=state;
-  if(s.phase==="lobby")return '<h2>Lobby</h2><p>'+s.players.length+' / 6 Spieler · Mindestens zwei erforderlich.</p>'+(isHost?btn("begin","Spiel starten","primary",s.players.length<2||s.players.some(p=>!p.online||!p.ready)):btn("ready",p?.ready?"Nicht mehr bereit":"Bereit","primary",!p));
+  if(s.phase==="lobby")return '<h2>Lobby</h2><p>'+s.players.length+' / 6 Spieler · Mindestens zwei erforderlich.</p>'+(isHost?btn("begin","Spiel starten","primary",s.players.length<2||s.players.some(p=>!p.online||!p.ready)):role==="presenter"?"":btn("ready",p?.ready?"Nicht mehr bereit":"Bereit","primary",!p));
   if(s.phase==="question"){
    const q=s.question,cur=find(s.current),number=(cur?.answers.length||0)+1;
    return '<div class="eyebrow">'+e(cur?.name)+' · Frage '+number+' von '+s.quota+'</div>'+(q&&q.category?'<p class="stage-meta">'+e(q.category)+' · '+e(q.difficulty)+'</p>':"")+'<h2>'+ (q?e(q.prompt):"Nächste Frage wird vorbereitet")+'</h2><p>'+ (q?(p?.id===s.current?"Du bist dran. Antworte mündlich.":e(cur?.name)+" antwortet."):"Der Host deckt die Frage auf.")+'</p>';
   }
   if(s.phase==="review"){const r=s.review;return '<div class="eyebrow">'+e(find(r.id)?.name)+' · Frage '+r.number+' von '+s.quota+'</div><h2>'+e(r.prompt)+'</h2><p class="public-review '+(r.correct?"status-right":"status-wrong")+'">'+(r.correct?"✓ Richtig":"✕ Falsch")+'</p>'}
   if(s.phase==="discussion"){const duel=s.players.filter(p=>p.lives>0).length===2;return '<h2>'+(duel?"Finalduell · Fragen beendet":"Diskussionsphase")+'</h2><p>'+(duel?"Die Anzahl richtiger Antworten entscheidet über den Lebensverlust. Bei Gleichstand folgt eine Stichentscheidung.":"Wer soll ein Leben verlieren? Schildträger sind geschützt.")+'</p>'}
-  if(s.phase==="vote"||s.phase==="runoff")return '<h2>'+label[s.phase]+'</h2><p>'+s.voted+' / '+s.eligible+' Stimmen abgegeben.</p>'+(isHost?'<p>Die Stimmen sind geheim, bis du das Ergebnis aufdeckst.</p>':p?.lives===0?"<p>Du schaust zu.</p>":s.myVote?"<p>Stimme abgegeben.</p>":s.targets.length?'<div class="actions">'+s.targets.map(id=>'<button class="primary" data-vote="'+e(id)+'">'+e(find(id)?.name)+'</button>').join("")+'</div>':"<p>Du hast keine zulässige Stimme.</p>");
+  if(s.phase==="vote"||s.phase==="runoff")return '<h2>'+label[s.phase]+'</h2><p>'+s.voted+' / '+s.eligible+' Stimmen abgegeben.</p>'+(role==="presenter"?"":isHost?'<p>Die Stimmen sind geheim, bis du das Ergebnis aufdeckst.</p>':p?.lives===0?"<p>Du schaust zu.</p>":s.myVote?"<p>Stimme abgegeben.</p>":s.targets.length?'<div class="actions">'+s.targets.map(id=>'<button class="primary" data-vote="'+e(id)+'">'+e(find(id)?.name)+'</button>').join("")+'</div>':"<p>Du hast keine zulässige Stimme.</p>");
   if(s.phase==="tie"){const t=s.estimate;return '<div class="eyebrow">Stichfrage · '+s.ties.map(id=>e(find(id)?.name)).join(" / ")+'</div><h2>'+(t?e(t.prompt):"Gleichstand")+'</h2>'+(t?'<p>'+t.submitted+' / '+s.ties.length+' Schätzungen abgegeben</p>'+(!isHost&&s.ties.includes(p?.id)?t.own!==null?'<p>Schätzung abgegeben.</p>':'<form id="estimate-form"><label>Deine geheime Schätzung<input id="estimate-answer" inputmode="decimal" required value="'+e(estimateAnswer)+'"></label><button type="submit" class="primary">Abgeben</button></form>':""):'<p>Der Host bereitet eine Schätzfrage vor.</p>')}
   if(s.phase==="finished")return '<h2>Gewinner: '+e(s.players.find(p=>p.lives>0)?.name)+'</h2><p>Das Spiel ist beendet.</p>';
   return '<h2>'+(s.result?.target?e(find(s.result.target)?.name)+" verliert ein Leben":"Alle geschützt – kein Lebensverlust")+'</h2>'+ (s.result?.counts?'<div class="actions">'+Object.entries(s.result.counts).map(([id,n])=>'<span>'+e(find(id)?.name)+': '+n+(s.result.reason==="duel"?" richtige Antworten":s.result.reason==="estimate"?" Abweichung":" Stimmen")+'</span>').join("")+'</div>':"")+(isHost?btn("begin","Nächste Runde","primary"):"");
@@ -80,11 +87,12 @@ import * as N from './elimination-net.mjs';
  function render(){
   
   const focused=document.activeElement?.id;const selection=focused&&["prompt","solution","room","name","estimate-prompt","estimate-value","estimate-answer"].includes(focused)?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
-  const top='<header><div><small>BRAINQUIZ STUDIO · SPIELMODUS 02</small><h1>Der Dümmste fliegt</h1></div><a href="./index.html">Zum Board-Quiz</a></header>';
+  const top='<header><div><small>BRAINQUIZ STUDIO · SPIELMODUS 02</small><h1>Der Dümmste fliegt</h1></div>'+(role==="presenter"?"":'<a href="./index.html">Zum Board-Quiz</a>')+'</header>';
   let body="";
   if(role==="landing")body='<div class="landing-grid"><section class="panel"><h2>Spiel hosten</h2><p>Eigener Raum für zwei bis sechs Einzelspieler.</p>'+btn("host","Raum erstellen","primary",busy)+editorLink()+'</section><section class="panel"><h2>Spiel beitreten</h2><form id="join-form"><label>Raumcode<input id="room" maxlength="8" required autocomplete="off" value="'+e(room)+'"></label><label>Name<input id="name" maxlength="28" required autocomplete="nickname" value="'+e(name)+'"></label><button class="primary" '+(busy?"disabled":"")+' type="submit">Beitreten</button></form></section></div><section class="panel rules"><h2>Regeln</h2><p>3 Leben · 2 Fragen pro Runde · ab 3 verbleibenden Spielern 3 Fragen · alle richtig = Schild · geheime Abstimmung.</p></section>';
+  else if(role==="presenter"&&!state)body='<section class="panel"><h2>Warte auf den Host …</h2></section>';
   else if(!state)body='<section class="panel"><h2>Raum '+e(room)+'</h2><p>'+e(status)+'</p>'+btn("back","Zurück")+'</section>';
-  else body='<div class="bar"><div><small>RAUM</small><strong>'+e(room)+'</strong></div><div><small>STATUS</small><strong>'+e(label[state.phase])+'</strong></div><div><small>RUNDE</small><strong>'+state.round+'</strong></div><div><small>AKTIV</small><strong>'+state.players.filter(p=>p.lives>0).length+' / '+state.players.length+'</strong></div>'+(role==="host"?btn("invite","Einladung kopieren"):"")+btn("back","Raum verlassen")+'</div>'+stage();
+  else body='<div class="bar"><div><small>RAUM</small><strong>'+e(room)+'</strong></div><div><small>STATUS</small><strong>'+e(label[state.phase])+'</strong></div><div><small>RUNDE</small><strong>'+state.round+'</strong></div><div><small>AKTIV</small><strong>'+state.players.filter(p=>p.lives>0).length+' / '+state.players.length+'</strong></div>'+(role==="host"?btn("invite","Einladung kopieren")+btn("presentation","Bühnenansicht öffnen"):"")+(role==="presenter"?"":btn("back","Raum verlassen"))+'</div>'+stage();
   root.innerHTML=top+(status?'<p class="status" role="status">'+e(status)+'</p>':"")+(error?'<p class="error" role="alert">'+e(error)+'</p>':"")+body;
   if(selection){const el=document.getElementById(focused);if(el){el.focus();try{el.setSelectionRange(...selection)}catch{}}}
  }
@@ -99,7 +107,8 @@ import * as N from './elimination-net.mjs';
    if(b.dataset.remove){if(role==="host"&&model.phase==="lobby"&&confirm("Teilnehmer aus der Lobby entfernen?")){const id=b.dataset.remove;model.players=model.players.filter(p=>p.id!==id);net.remove(id);sync()}return}
    if(b.dataset.tie){if(confirm("Lebensverlust für diesen Spieler bestätigen?")){R.tiebreak(model,b.dataset.tie);sync()}return}
    if(action==="host"){void startHost();return}
-   if(action==="back"){if(role==="host"&&!confirm("Der laufende Raum wird für alle geschlossen. Fortfahren?"))return;net?.close();net=null;state=null;model=null;role="landing";status="";used.clear();chosen="";prompt="";solution="";privateNotes="";render();return}
+   if(action==="presentation"){if(role==="host")openPresentation();return}
+   if(action==="back"){if(role==="host"&&!confirm("Der laufende Raum wird für alle geschlossen. Fortfahren?"))return;net?.close();try{presentation?.postMessage({t:"closed"});presentation?.close()}catch{}presentation=null;presentationState=null;net=null;state=null;model=null;role="landing";status="";used.clear();chosen="";prompt="";solution="";privateNotes="";render();return}
    if(action==="invite"){const url=new URL("./elimination.html",location.href);url.searchParams.set("room",room);navigator.clipboard.writeText(url.href).then(()=>{status="Einladung kopiert";render()},()=>notify("Kopieren fehlgeschlagen. Raumcode manuell teilen."));return}
    if(action==="ready"){net.send({t:"ready",ready:!me()?.ready});return}
    if(role!=="host")return;
@@ -118,6 +127,7 @@ import * as N from './elimination-net.mjs';
    sync();
   }catch(err){notify(err)}
  });
+ if(role==="presenter"){if(!/^[a-f0-9-]{36}$/.test(presenterToken)||typeof BroadcastChannel!=="function"){error="Bühnenlink ist ungültig oder nicht unterstützt."}else{presentation=new BroadcastChannel("bq-elimination-stage-"+presenterToken);presentation.onmessage=event=>{if(event.data?.t==="state"){state=event.data.data;room=event.data.room;render()}else if(event.data?.t==="closed"){state=null;error="Der Host hat den Raum geschlossen.";render()}};presentation.postMessage({t:"request"})}}
  window.addEventListener("beforeunload",event=>{if(role==="host"&&state?.phase!=="finished"){event.preventDefault();event.returnValue=""}});
  render();
 })();
