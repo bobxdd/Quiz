@@ -31,7 +31,7 @@ const network=(function network(){
    const remove=()=>{clearTimeout(deadline);if(id&&clients.get(id)===conn){clients.delete(id);onPresence()}};
    conn.on("close",remove);conn.on("error",remove);
   });
-  return {room,connected:id=>clients.has(id),send:(id,data)=>{const c=clients.get(id);if(c?.open)c.send({t:"state",data})},close:()=>peer.destroy()};
+  return {room,connected:id=>clients.has(id),send:(id,data)=>{const c=clients.get(id);if(c?.open)c.send({t:"state",data})},remove:id=>{const c=clients.get(id);clients.delete(id);secrets.delete(id);c?.close()},close:()=>peer.destroy()};
  }
  async function join(room,name,credentials,onState,onStatus,onError){
   if(!valid(room))throw Error("Raumcode muss acht Zeichen haben");
