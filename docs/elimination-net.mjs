@@ -1,3 +1,4 @@
+import {statePackets,stateReceiver} from './elimination-media.mjs';
 import {loadPeerJS,peerOptions,peerError} from './peer-client.mjs';
 const network=(function network(){
  const prefix="brainquiz-elimination-v1-",code=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n%32]).join("");
@@ -33,7 +34,7 @@ const network=(function network(){
    const remove=()=>{clearTimeout(deadline);if(id&&clients.get(id)===conn){clients.delete(id);onPresence()}};
    conn.on("close",remove);conn.on("error",remove);
   });
-  return {room,connected:id=>clients.has(id),send:(id,data)=>{const c=clients.get(id);if(c?.open)c.send({t:"state",data})},remove:id=>{removed.add(id);const c=clients.get(id);clients.delete(id);secrets.delete(id);c?.close()},close:()=>peer.destroy()};
+  return {room,connected:id=>clients.has(id),send:(id,data)=>{const c=clients.get(id);if(c?.open)for(const packet of statePackets(data))c.send(packet)},remove:id=>{removed.add(id);const c=clients.get(id);clients.delete(id);secrets.delete(id);c?.close()},close:()=>peer.destroy()};
  }
  async function join(room,name,credentials,onState,onStatus,onError){
   if(!valid(room))throw Error("Raumcode muss acht Zeichen haben");
@@ -44,9 +45,10 @@ const network=(function network(){
    if(closed||!peer.open)return;
    if(conn){const old=conn;conn=null;old.close()}
    const c=peer.connect(prefix+room.toLowerCase(),{reliable:true,serialization:"json"});conn=c;
+   const receiveState=stateReceiver(onState);
    const timeout=setTimeout(()=>{if(conn===c&&!connected){c.close();retry()}},26000);
    c.on("open",()=>{if(conn===c)c.send({t:"join",...credentials,name})});
-   c.on("data",msg=>{if(conn!==c||!msg)return;if(msg.t==="joined"){clearTimeout(timeout);clear();attempt=0;connected=true;onStatus("Verbunden")}else if(msg.t==="state")onState(msg.data);else if(msg.t==="error"){onError(msg.message);if(!connected){closed=true;clear();clearTimeout(timeout);peer.destroy()}}});
+   c.on("data",msg=>{if(conn!==c||!msg)return;if(msg.t==="joined"){clearTimeout(timeout);clear();attempt=0;connected=true;onStatus("Verbunden")}else if(msg.t==="state"||msg.t==="state-part")receiveState(msg);else if(msg.t==="error"){onError(msg.message);if(!connected){closed=true;clear();clearTimeout(timeout);peer.destroy()}}});
    c.on("close",()=>{clearTimeout(timeout);if(conn===c)retry()});c.on("error",()=>{clearTimeout(timeout);if(conn===c)retry()});
   }
   peer.on("open",connect);
