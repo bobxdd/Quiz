@@ -13,7 +13,7 @@ import * as F from './elimination-effects.mjs';
  const btn=(a,t,cls="",disabled=false)=>'<button type="button" data-act="'+a+'" class="'+cls+'" '+(disabled?"disabled":"")+'>'+e(t)+'</button>';
  const action=(a,id,t,cls="")=>'<button type="button" data-act="'+a+'" data-id="'+e(id)+'" class="'+cls+'">'+e(t)+'</button>';
  const find=id=>state?.players.find(p=>p.id===id), me=()=>find(credentials?.id);
- const editorLink=()=>quizId?'<a href="./elimination-editor.html?quiz='+encodeURIComponent(quizId)+'" target="_blank" rel="noopener">Frageneditor öffnen</a>':"";
+ const editorLink=()=>quizId?'<a class="quiz-edit" href="./elimination-editor.html?quiz='+encodeURIComponent(quizId)+'" target="_blank" rel="noopener">Frageneditor öffnen</a>':"";
  function load(){try{quizzes=L.listQuizzes();if(quizId)library=L.loadQuiz(quizId).questions;else library=[]}catch(err){error="Fragenpool: "+err.message}}
  if(role==="landing")load();
  function notify(err){error=String(err?.message||err);render()}
@@ -35,7 +35,7 @@ import * as F from './elimination-effects.mjs';
  function players(items){
   return '<div class="players">'+items.map(p=>{
    const active=state.current===p.id||state.review?.id===p.id,markers=Array.from({length:state.quota},(_,i)=>{const v=p.answers[i];return '<span class="mark '+(v===true?"correct":v===false?"wrong":"pending")+'" aria-label="Frage '+(i+1)+': '+(v===true?"richtig":v===false?"falsch":"offen")+'"><small>F'+(i+1)+'</small><b>'+(v===true?"✓":v===false?"✕":"–")+'</b></span>'}).join("");
-   return '<article data-player="'+e(p.id)+'" class="player '+(active?"current ":"")+(p.shield?"protected ":"")+(p.lives===0?"out":"")+'"><div class="player-title"><strong>'+e(p.name)+(p.id===credentials?.id?" (du)":"")+'</strong><span class="connection '+(p.online?"online":"offline")+'">'+(p.online?"Online":"Offline")+'</span></div>'+(active?'<span class="turn-tag">AM ZUG</span>':'')+(state.final&&p.lives>0?'<div class="final-score">'+p.answers.filter(Boolean).length+' <small>/ 6 richtig</small></div>':'<div class="life" aria-label="'+p.lives+' von 3 Leben">'+Array.from({length:3},(_,i)=>F.pixelIcon("heart",i<p.lives)).join("")+(p.shield?'<span class="shield">'+F.pixelIcon("shield")+' Schild</span>':"")+'</div>')+(state.phase==="lobby"?'<small>'+(p.ready?"Bereit":"Nicht bereit")+'</small>'+(role==="host"?action("remove",p.id,"Entfernen"):""):p.lives>0?'<div class="marks">'+markers+'</div>':'<small>Ausgeschieden · Zuschauer</small>')+'</article>'
+   return '<article data-player="'+e(p.id)+'" class="player '+(active?"current ":"")+(p.shield?"protected ":"")+(p.lives===0?"out":"")+'"><div class="player-title"><strong>'+e(p.name)+(p.id===credentials?.id?" (du)":"")+'</strong><span class="connection '+(p.online?"online":"offline")+'">'+(p.online?"Online":"Offline")+'</span></div>'+(active?'<span class="turn-tag">'+(state.phase==="review"?"BEWERTET":"AM ZUG")+'</span>':'')+(state.final&&p.lives>0?'<div class="final-score">'+p.answers.filter(Boolean).length+' <small>/ 6 richtig</small></div>':'<div class="life" aria-label="'+p.lives+' von 3 Leben">'+Array.from({length:3},(_,i)=>F.pixelIcon("heart",i<p.lives)).join("")+(p.shield?'<span class="shield">'+F.pixelIcon("shield")+' Schild</span>':"")+'</div>')+(state.phase==="lobby"?'<small>'+(p.ready?"Bereit":"Nicht bereit")+'</small>'+(role==="host"?action("remove",p.id,"Entfernen"):""):p.lives>0?'<div class="marks">'+markers+'</div>':'<small>Ausgeschieden · Zuschauer</small>')+'</article>'
   }).join("")+'</div>';
  }
  function stage(){
