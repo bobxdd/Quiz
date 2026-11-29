@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as R from '../docs/elimination-rules.mjs';
+const ids=Array.from({length:6},(_,i)=>String(i+1).repeat(32));
+const questions=Array.from({length:120},(_,i)=>({id:'q'+i,prompt:'Question '+i,solution:'Private '+i,notes:'Notes '+i}));
+function game(n){const s=R.create();ids.slice(0,n).forEach(id=>R.add(s,id,'P'+id[0]));R.refreshDeck(s,questions,()=>0.25);R.begin(s);return s}
+function round(s,fn){while(s.phase==='question'){const p=R.current(s);R.reveal(s);R.grade(s,fn(p));R.advance(s)}}
+test('six player maximum and no late join',()=>{const s=game(6);assert.throws(()=>R.add(s,'a'.repeat(32),'Extra'));assert.equal(s.quota,2);assert.equal(s.order.length,6)});
+test('random shuffled private questions, no duplicate draws, alternate players',()=>{const s=game(4),seen=new Set();assert.notEqual(s.pending.id,questions[0].id);for(let i=0;i<8;i++){assert.equal(R.current(s).id,s.order[i%4]);assert.ok(!seen.has(s.pending.id));seen.add(s.pending.id);assert.equal(R.snapshot(s).question,null);R.reveal(s);const snap=R.snapshot(s);assert.ok(!JSON.stringify(snap).includes('Private'));assert.ok(!Object.hasOwn(snap,'deck'));R.grade(s,false);R.advance(s)}assert.equal(s.phase,'vote');assert.equal(seen.size,8)});
+test('three players need three correct answers to shield',()=>{const s=game(3);assert.equal(s.quota,3);round(s,p=>p.id===ids[0]);assert.ok(R.shield(s,s.players[0]));assert.throws(()=>R.recordLoss(s,ids[0]));R.recordLoss(s,ids[1]);assert.equal(s.players[1].lives,2);assert.equal(s.phase,'result')});
+test('all shielded automatically skip oral voting',()=>{const s=game(4);round(s,()=>true);assert.equal(s.phase,'result');assert.equal(s.result.reason,'all-shielded');assert.ok(s.players.every(p=>p.lives===3))});
+test('one candidate can lose a heart, eliminated participants leave rotation',()=>{const s=game(3);s.players[2].lives=1;round(s,p=>p.id!==ids[2]);assert.deepEqual(R.candidates(s).map(p=>p.id),[ids[2]]);R.recordLoss(s,ids[2]);assert.equal(s.players[2].lives,0);R.begin(s);assert.equal(s.final,true);assert.equal(s.quota,6);assert.equal(s.order.length,2)});
+test('final twelve total, six each, no shield or lives, higher score wins',()=>{const s=game(2);const initial=s.players.map(p=>p.lives);round(s,p=>p.id===ids[0]);assert.equal(s.turn,12);assert.equal(s.players[0].answers.length,6);assert.equal(s.players[1].answers.length,6);assert.equal(s.phase,'finished');assert.equal(s.winner,ids[0]);assert.deepEqual(s.players.map(p=>p.lives),initial);assert.ok(!R.shield(s,s.players[0]));assert.throws(()=>R.recordLoss(s,ids[1]))});
+test('final tie requires explicit winner decision',()=>{const s=game(2);round(s,()=>true);assert.equal(s.phase,'tie');assert.equal(s.winner,null);R.finishTie(s,ids[1]);assert.equal(s.winner,ids[1]);assert.equal(s.phase,'finished')});

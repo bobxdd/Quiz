@@ -1,0 +1,121 @@
+import * as L from './elimination-library.mjs';
+import * as R from './elimination-rules.mjs';
+import * as N from './elimination-net.mjs';
+import * as H from './elimination-ledger.mjs';
+import * as F from './elimination-effects.mjs';
+(function app(){
+ const root=document.getElementById("elimination-app"),params=new URLSearchParams(location.search),presenterToken=params.get("present");
+ const e=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ let role=presenterToken?"presenter":"landing",room=N.normalize(params.get("room")),name="",credentials=null,net=null,model=null,state=null,previous=null,library=[],status="",error="",busy=false,prompt="",solution="",toolsOpen=false,manualOpen=false,historyOpen=false,presentation=null,presentationKey="",revision=0;
+ const ledger=H.createLedger();
+ const labels={lobby:"Lobby",question:"Fragenphase",review:"Bewertung",vote:"Abstimmung im Discord",tie:"Final-Stichfrage",result:"Rundenergebnis",finished:"Spiel beendet"};
+ const btn=(a,t,cls="",disabled=false)=>'<button type="button" data-act="'+a+'" class="'+cls+'" '+(disabled?"disabled":"")+'>'+e(t)+'</button>';
+ const action=(a,id,t,cls="")=>'<button type="button" data-act="'+a+'" data-id="'+e(id)+'" class="'+cls+'">'+e(t)+'</button>';
+ const find=id=>state?.players.find(p=>p.id===id), me=()=>find(credentials?.id);
+ const editorLink=()=>'<a href="./elimination-editor.html" target="_blank" rel="noopener">Frageneditor öffnen</a>';
+ function load(){try{library=L.loadLibrary()}catch(err){error="Fragenpool: "+err.message}}
+ if(role!=="presenter")load();
+ function notify(err){error=String(err?.message||err);render()}
+ function receive(next){if(state&&next.rev<state.rev)return;const events=F.changes(state,next);previous=state;state=next;render(events)}
+ function sync(animate=true){if(!model)return;model.rev=++revision;const next=R.snapshot(model);next.players.forEach(p=>p.online=!!net?.connected(p.id));for(const p of next.players){try{net?.send(p.id,next)}catch{}}try{presentation?.postMessage({t:"state",room,data:next})}catch{}if(animate)receive(next);else{state=next;render()}}
+ function transact(label,fn){ledger.run(model,label,fn);sync()}
+ async function startHost(){
+  if(busy)return;busy=true;error="";status="Raum wird erstellt …";render();
+  try{model=R.create();ledger.clear();revision=0;load();R.refreshDeck(model,library);net=await N.host((id,n)=>R.add(model,id,n),(id,msg)=>{if(msg.t!=="ready"||model.phase!=="lobby"||typeof msg.ready!=="boolean")throw Error("Nur Bereitschaftsmeldungen sind zulässig");R.player(model,id).ready=msg.ready;sync()},()=>sync(),notify);room=net.room;role="host";status="Host verbunden";sync()}
+  catch(err){notify(err)}finally{busy=false;render()}
+ }
+ async function startGuest(){
+  if(busy)return;room=N.normalize(room);name=name.trim();if(!N.valid(room)||!name||name.length>28){notify("Gültigen Raumcode und Namen eingeben.");return}
+  busy=true;error="";role="guest";status="Verbindung wird aufgebaut …";render();
+  try{const key="bq-elimination-identity-"+room;try{credentials=JSON.parse(localStorage.getItem(key)||"null")}catch{}if(!credentials?.id||!credentials?.secret){credentials=N.identity();try{localStorage.setItem(key,JSON.stringify(credentials))}catch{}}
+   net=await N.join(room,name,credentials,s=>{error="";receive(s)},s=>{status=s;render()},notify);
+  }catch(err){role="landing";notify(err)}finally{busy=false;render()}
+ }
+ function players(items){
+  return '<div class="players">'+items.map(p=>{
+   const active=state.current===p.id||state.review?.id===p.id,markers=Array.from({length:state.quota},(_,i)=>{const v=p.answers[i];return '<span class="mark '+(v===true?"correct":v===false?"wrong":"pending")+'" aria-label="Frage '+(i+1)+': '+(v===true?"richtig":v===false?"falsch":"offen")+'"><small>F'+(i+1)+'</small><b>'+(v===true?"✓":v===false?"✕":"–")+'</b></span>'}).join("");
+   return '<article data-player="'+e(p.id)+'" class="player '+(active?"current ":"")+(p.lives===0?"out":"")+'"><div class="player-title"><strong>'+e(p.name)+(p.id===credentials?.id?" (du)":"")+'</strong><span class="connection">'+(p.online?"Online":"Offline")+'</span></div>'+(state.final&&p.lives>0?'<div class="final-score">'+p.answers.filter(Boolean).length+' <small>/ 6 richtig</small></div>':'<div class="life" aria-label="'+p.lives+' von 3 Leben">'+Array.from({length:3},(_,i)=>F.pixelIcon("heart",i<p.lives)).join("")+(p.shield?'<span class="shield">'+F.pixelIcon("shield")+' Schild</span>':"")+'</div>')+(state.phase==="lobby"?'<small>'+(p.ready?"Bereit":"Nicht bereit")+'</small>'+(role==="host"?action("remove",p.id,"Entfernen"):""):p.lives>0?'<div class="marks">'+markers+'</div>':'<small>Ausgeschieden · Zuschauer</small>')+'</article>'
+  }).join("")+'</div>';
+ }
+ function stage(){
+  const s=state,p=me(),cur=find(s.current);
+  if(s.phase==="lobby")return '<h2>Lobby</h2><p>'+s.players.length+' / 6 Spieler</p>'+(role==="host"?btn("begin","Spiel starten","primary",s.players.length<2||s.players.some(x=>!x.online||!x.ready)):role==="guest"?btn("ready",p?.ready?"Nicht mehr bereit":"Bereit","primary",!p):"");
+  if(s.paused)return '<h2>Spiel pausiert</h2><p>Der Host setzt die Runde fort.</p>';
+  if(s.phase==="question")return '<div class="eyebrow">'+(s.final?"FINALE · ":"")+e(cur?.name)+' · Frage '+((cur?.answers.length||0)+1)+' von '+s.quota+'</div><h2>'+e(s.question?.prompt||"Nächste Frage wird vorbereitet")+'</h2><p>'+(s.question?(p?.id===s.current?"Du bist dran. Antworte im Discord.":e(cur?.name)+" antwortet."):"Der Host deckt die Frage auf.")+'</p>';
+  if(s.phase==="review")return '<div class="eyebrow">'+e(find(s.review.id)?.name)+' · Frage '+s.review.number+' von '+s.quota+'</div><h2>'+e(s.review.prompt)+'</h2><p class="public-review '+(s.review.correct?"status-right":"status-wrong")+'">'+(s.review.correct?"✓ Richtig":"✕ Falsch")+'</p>';
+  if(s.phase==="vote")return '<h2>Abstimmung</h2><p>Stimmt mündlich im Discord ab. Schildträger sind geschützt.</p><p>Der Host verkündet das Ergebnis.</p>';
+  if(s.phase==="tie")return '<h2>Gleichstand im Finale</h2><p>Eine mündliche Stichfrage entscheidet über den Sieger.</p>';
+  if(s.phase==="finished")return '<h2>Gewinner: '+e(find(s.winner)?.name)+'</h2><p>'+Object.entries(s.result?.scores||{}).map(([id,n])=>e(find(id)?.name)+': '+n+' richtige Antworten').join(" · ")+'</p>';
+  return '<h2>'+(s.result?.target?e(find(s.result.target)?.name)+" verliert ein Herz":"Alle geschützt – kein Herzverlust")+'</h2>'+(role==="host"?btn("begin",s.players.filter(x=>x.lives>0).length===2?"Finale starten":"Nächste Runde","primary"):"");
+ }
+ function hostPanel(){
+  if(role!=="host")return "";const s=model,q=s.question||s.pending;let html="";
+  if(s.phase==="lobby")html='<h3>Vorbereitung</h3><p>'+s.deck.length+' Fragen im gemischten Pool.</p>'+editorLink()+btn("refresh","Pool aktualisieren");
+  else if(s.paused)html='<h3>Partie pausiert</h3>'+btn("pause","Fortsetzen","primary");
+  else if(s.phase==="question")html='<h3>Host · '+(s.question?"Aktuelle Frage":"Zufällig zugeteilt")+'</h3>'+(q?'<div class="private-question"><small>Frage</small><strong>'+e(q.prompt)+'</strong></div><div class="solution"><small>Private Lösung</small><p>'+e(q.solution)+'</p>'+(q.notes?'<p>'+e(q.notes)+'</p>':"")+'</div>':'<p>Fragenpool leer. Neue Fragen hinzufügen oder manuell ergänzen.</p>')+(s.question?'<div class="actions">'+btn("correct","✓ Richtig","positive")+btn("wrong","✕ Falsch / keine Antwort","negative")+'</div><div class="actions">'+btn("void","Frage annullieren & ersetzen")+btn("replay","Aufdeckanimation wiederholen")+'</div>':'<div class="actions">'+btn("reveal","Frage aufdecken","primary",!q)+btn("replace","Zufällige Ersatzfrage","",!s.deck.length)+btn("refresh","Pool aktualisieren")+'</div><details id="manual" '+(manualOpen?"open":"")+'><summary>Manuelle Ersatzfrage (Notfall)</summary><label>Frage<textarea id="prompt" rows="2" maxlength="1000">'+e(prompt)+'</textarea></label><label>Lösung<input id="solution" maxlength="1000" value="'+e(solution)+'"></label>'+btn("manual","Ersatzfrage vorbereiten")+'</details>');
+  else if(s.phase==="review")html='<h3>Bewertung abschließen</h3><div class="actions">'+btn("correct-review","Bewertung korrigieren")+btn("advance","Weiter","primary")+'</div>';
+  else if(s.phase==="vote")html='<h3>Discord-Abstimmung erfassen</h3><p>Wähle den mündlich bestimmten Verlierer. Schildträger sind gesperrt.</p><div class="actions">'+R.candidates(s).map(p=>action("loss",p.id,p.name+" −1 Herz","negative")).join("")+'</div>';
+  else if(s.phase==="tie")html='<h3>Stichentscheidung</h3><p>Stelle eine mündliche Stichfrage und bestätige den Sieger.</p><div class="actions">'+R.active(s).map(p=>action("winner",p.id,p.name+" gewinnt","primary")).join("")+'</div>';
+  else if(s.phase==="result")html='<h3>Rundenergebnis</h3><p>Du kannst Lebenskorrekturen vor dem Start der nächsten Runde vornehmen.</p>';
+  else html='<h3>Finale abgeschlossen</h3><p>Das Ergebnis lässt sich bei einer Fehlbewertung rückgängig machen.</p>';
+  const correction=s.phase==="vote"&&!s.paused?'<div class="actions">'+R.active(s).map(p=>action("shield",p.id,p.name+(R.shield(s,p)?" · Schild entfernen":" · Schild geben"))).join("")+'</div>':s.phase==="result"&&!s.paused?'<div class="actions">'+s.players.map(p=>action("life-plus",p.id,p.name+" +1")+action("life-minus",p.id,p.name+" −1")).join("")+'</div>':"";
+  return '<section class="panel host-controls" aria-label="Private Host-Steuerung">'+html+'<div class="host-toolbar">'+btn("undo","↶ "+(ledger.undoLabel||"Rückgängig"),"",!ledger.undoLabel)+btn("redo","↷ "+(ledger.redoLabel||"Wiederholen"),"",!ledger.redoLabel)+btn("pause",s.paused?"Fortsetzen":"Pause","",s.phase==="lobby"||s.phase==="finished")+'</div><details id="tools" '+(toolsOpen?"open":"")+'><summary>Weitere Host-Werkzeuge</summary><p>'+s.deck.length+' Fragen übrig · '+s.used.length+' aufgedeckt / verworfen</p><div class="actions">'+editorLink()+btn("refresh","Pool aktualisieren")+btn("fullscreen","Vollbild")+btn("restart","Runde neu starten","",!["question","review","vote"].includes(s.phase)||s.paused)+'</div>'+correction+'<div class="actions">'+s.players.map(p=>action("rename",p.id,p.name+" umbenennen")).join("")+'</div></details><details id="history" '+(historyOpen?"open":"")+'><summary>Aktionsverlauf · '+ledger.labels.length+'</summary><ol>'+ledger.labels.slice(-30).map(x=>'<li>'+e(x)+'</li>').join("")+'</ol></details></section>';
+ }
+ function openPresentation(){
+  if(typeof BroadcastChannel!=="function")throw Error("Bühnenansicht nicht unterstützt");
+  if(!presentation){presentationKey=crypto.randomUUID();presentation=new BroadcastChannel("bq-elimination-stage-"+presentationKey);presentation.onmessage=ev=>{if(ev.data?.t==="request"&&state)presentation.postMessage({t:"state",room,data:state})}}
+  const url=new URL("./elimination.html",location.href);url.searchParams.set("present",presentationKey);window.open(url.href,"_blank","noopener");
+ }
+ function render(events=[]){
+  for(const [id,set] of [["tools",v=>toolsOpen=v],["manual",v=>manualOpen=v],["history",v=>historyOpen=v]]){const old=document.getElementById(id);if(old)set(old.open)}
+  const focused=document.activeElement?.id,selection=focused&&["prompt","solution","room","name"].includes(focused)?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
+  const top='<header><div><small>BRAINQUIZ STUDIO · '+(role==="host"?"HOST":role==="presenter"?"BÜHNE":"SPIELMODUS 02")+'</small><h1>Der Dümmste fliegt</h1></div>'+(role==="presenter"?"":'<a href="./index.html">Zum Board-Quiz</a>')+'</header>';
+  let body="";
+  if(role==="landing")body='<div class="landing-grid"><section class="panel"><h2>Spiel hosten</h2>'+btn("host","Raum erstellen","primary",busy)+editorLink()+'</section><section class="panel"><h2>Spiel beitreten</h2><form id="join-form"><label>Raumcode<input id="room" maxlength="8" required autocomplete="off" value="'+e(room)+'"></label><label>Name<input id="name" maxlength="28" required autocomplete="nickname" value="'+e(name)+'"></label><button type="submit" class="primary">Beitreten</button></form></section></div><section class="panel"><h2>Regeln</h2><p>3 Herzen · 2 Fragen pro Person, bei 3 Spielern jeweils 3 · mündliche Abstimmung im Discord · 12 Fragen im Finale.</p></section>';
+  else if(!state)body='<section class="panel"><h2>'+e(role==="presenter"?"Warte auf den Host …":"Raum "+room)+'</h2>'+ (role==="presenter"?"":btn("back","Zurück"))+'</section>';
+  else {const s=state,all=s.final?s.players.filter(p=>p.lives>0):s.players,mid=Math.ceil(all.length/2),total=s.total;
+   body='<div class="bar"><div><small>RAUM</small><strong>'+e(room)+'</strong></div><div><small>PHASE</small><strong>'+e(s.final&&s.phase!=="finished"?"Finale":labels[s.phase])+'</strong></div><div><small>RUNDE</small><strong>'+s.round+'</strong></div><div><small>FRAGEN</small><strong>'+s.turn+' / '+(s.phase==="lobby"?"–":total)+'</strong></div>'+(role==="host"?btn("invite","Einladung kopieren")+btn("presentation","Bühnenansicht"):"")+(role==="presenter"?"":btn("back","Raum verlassen"))+'</div><div class="'+(role==="host"?"host-layout":"public-layout")+'"><div class="show-layout">'+players(all.slice(0,mid))+'<section class="panel show-stage" aria-live="polite">'+stage()+'</section>'+players(all.slice(mid))+'</div>'+hostPanel()+'</div>';
+  }
+  root.innerHTML=top+(status&&role!=="presenter"?'<p class="status" role="status">'+e(status)+'</p>':"")+(error?'<p class="error" role="alert">'+e(error)+'</p>':"")+body;
+  if(selection){const el=document.getElementById(focused);if(el){el.focus();try{el.setSelectionRange(...selection)}catch{}}}
+  if(events.length)F.playEffects(root,events);
+ }
+ function command(a,id){
+  if(role!=="host")return;
+  if(a==="undo"||a==="redo"){model=ledger[a](model);sync();return}
+  if(a==="refresh"){load();if(model.phase==="lobby"){model.deck=[];R.refreshDeck(model,library);sync()}else transact("Fragenpool ergänzt",s=>{R.refreshDeck(s,library);if(s.phase==="question"&&!s.question&&!s.pending&&!s.paused)R.prepare(s)});return}
+  if(a==="fullscreen"){if(document.fullscreenElement)document.exitFullscreen?.();else document.documentElement.requestFullscreen?.();return}
+  if(a==="replay"){if(state.question)F.playEffects(root,[{type:"reveal",id:state.question.revealId}]);return}
+  if(a==="remove"){if(model.phase==="lobby"&&confirm("Teilnehmer entfernen?")){model.players=model.players.filter(p=>p.id!==id);net.remove(id);sync()}return}
+  if(a==="rename"){const p=R.player(model,id),n=window.prompt("Anzeigename",p?.name||"");if(n===null)return;if(!n.trim()||n.trim().length>28)throw Error("Ungültiger Name");if(model.phase==="lobby"){p.name=n.trim();sync()}else transact("Name korrigiert",s=>{R.player(s,id).name=n.trim()});return}
+  if(a==="begin"){if(model.phase==="lobby"&&model.players.some(p=>!p.ready||!net.connected(p.id)))throw Error("Alle Teilnehmer müssen bereit und verbunden sein.");if(model.deck.length<R.active(model).length*R.need(R.active(model).length)&&!confirm("Zu wenige vorbereitete Fragen für die gesamte Runde. Trotzdem starten?"))return;transact("Runde begonnen",R.begin);return}
+  if(a==="reveal")transact("Frage aufgedeckt",R.reveal);
+  else if(a==="replace")transact("Ersatzfrage gezogen",R.replace);
+  else if(a==="void"){if(confirm("Diese Frage ohne Wertung verwerfen?"))transact("Frage annulliert",R.voidQuestion)}
+  else if(a==="manual"){const q={id:crypto.randomUUID(),prompt,solution,notes:""};transact("Manuelle Ersatzfrage",s=>R.manual(s,q));prompt="";solution="";render()}
+  else if(a==="correct"||a==="wrong")transact(a==="correct"?"Richtig bewertet":"Falsch bewertet",s=>R.grade(s,a==="correct"));
+  else if(a==="correct-review")transact("Bewertung korrigiert",R.correctReview);
+  else if(a==="advance")transact("Weitergeschaltet",R.advance);
+  else if(a==="pause")transact(model.paused?"Fortgesetzt":"Pausiert",R.pause);
+  else if(a==="loss"){if(confirm(R.player(model,id).name+" verliert ein Herz?"))transact("Herzverlust: "+R.player(model,id).name,s=>R.recordLoss(s,id))}
+  else if(a==="winner"){if(confirm(R.player(model,id).name+" gewinnt das Finale?"))transact("Stichentscheidung",s=>R.finishTie(s,id))}
+  else if(a==="shield")transact("Schild korrigiert",s=>R.setShield(s,id,!R.shield(s,R.player(s,id))));
+  else if(a==="life-plus"||a==="life-minus"){if(confirm("Lebensstand korrigieren?"))transact("Lebensstand korrigiert",s=>R.adjustLife(s,id,a==="life-plus"?1:-1))}
+  else if(a==="restart"){if(confirm("Runde ohne Wiederholung bereits gezeigter Fragen neu starten?"))transact("Runde neu gestartet",s=>{if(!["question","review","vote"].includes(s.phase)||s.paused)throw Error("Nicht möglich");if(s.pending)s.deck.unshift(s.pending);s.pending=null;s.question=null;s.review=null;s.history=s.history.filter(x=>x.round!==s.round);s.turn=0;s.result=null;for(const p of R.active(s)){p.answers=[];p.shieldOverride=null}s.phase="question";R.prepare(s)})}
+ }
+ root.addEventListener("input",ev=>{const {id,value}=ev.target;if(id==="room")room=value;if(id==="name")name=value;if(id==="prompt")prompt=value;if(id==="solution")solution=value});
+ root.addEventListener("submit",ev=>{ev.preventDefault();if(ev.target.id==="join-form")void startGuest()});
+ root.addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b||b.disabled)return;const a=b.dataset.act;error="";try{
+  if(a==="host"){void startHost();return}
+  if(a==="back"){if(role==="host"&&!confirm("Raum für alle schließen?"))return;net?.close();try{presentation?.postMessage({t:"closed"});presentation?.close()}catch{}presentation=null;net=null;model=null;state=null;previous=null;role="landing";status="";ledger.clear();render();return}
+  if(a==="invite"){const url=new URL("./elimination.html",location.href);url.searchParams.set("room",room);navigator.clipboard.writeText(url.href).then(()=>{status="Einladung kopiert";render()},()=>notify("Kopieren fehlgeschlagen."));return}
+  if(a==="presentation"){if(role==="host")openPresentation();return}
+  if(a==="ready"){net.send({t:"ready",ready:!me()?.ready});return}
+  command(a,b.dataset.id);
+ }catch(err){notify(err)}});
+ window.addEventListener("keydown",ev=>{if(role!=="host"||ev.target?.matches?.("input,textarea,select,[contenteditable]"))return;try{if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="z"){ev.preventDefault();command(ev.shiftKey?"redo":"undo")}else if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="y"){ev.preventDefault();command("redo")}}catch(err){notify(err)}});
+ window.addEventListener("storage",ev=>{if(ev.key===L.KEY&&role!=="guest"&&role!=="presenter"){load();render()}});
+ if(role==="presenter"){if(!/^[a-f0-9-]{36}$/.test(presenterToken)||typeof BroadcastChannel!=="function")error="Bühnenlink ungültig.";else{presentation=new BroadcastChannel("bq-elimination-stage-"+presenterToken);presentation.onmessage=ev=>{if(ev.data?.t==="state"){room=ev.data.room;receive(ev.data.data)}else if(ev.data?.t==="closed"){state=null;error="Raum geschlossen.";render()}};presentation.postMessage({t:"request"})}}
+ window.addEventListener("beforeunload",ev=>{if(role==="host"&&state?.phase!=="finished"){ev.preventDefault();ev.returnValue=""}});
+ render();
+})();
