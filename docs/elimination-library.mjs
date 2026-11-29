@@ -16,3 +16,21 @@ export function loadLibrary(store=localStorage){const raw=store.getItem(KEY);if(
 export function saveLibrary(list,store=localStorage){const normalized=normalizeLibrary(list);store.setItem(KEY,JSON.stringify(normalized));return normalized}
 export function filterQuestions(list,{query='',difficulty='',used=[]}={}){const q=query.trim().toLocaleLowerCase('de'),u=new Set(used);return list.filter(x=>!u.has(x.id)&&(!difficulty||x.difficulty===difficulty)&&(!q||[x.prompt,x.solution].some(v=>v.toLocaleLowerCase('de').includes(q))))}
 export function parseImport(text){const v=JSON.parse(text);return normalizeLibrary(Array.isArray(v)?v:v?.questions)}
+
+// A single localStorage record makes creation, migration and deletion atomic.
+const LEGACY_ID='legacy-quiz';
+const titleOf=v=>String(v||'').trim().slice(0,100);
+function collection(store){
+ const raw=store.getItem(KEY);
+ if(raw===null){const questions=legacy(store.getItem('bq-elimination-bank-v1'));return questions.length?[{id:LEGACY_ID,title:'Mein Fragenpool',revision:1,updatedAt:0,questions}]:[]}
+ const data=JSON.parse(raw);
+ if(Array.isArray(data))return [{id:LEGACY_ID,title:'Mein Fragenpool',revision:1,updatedAt:0,questions:normalizeLibrary(data)}];
+ if(data?.version!==3||!Array.isArray(data.quizzes)||data.quizzes.length>100)throw Error('Quizverzeichnis ungültig.');
+ const ids=new Set();return data.quizzes.map(q=>{if(!/^[a-zA-Z0-9_-]{8,80}$/.test(q.id)||ids.has(q.id)||!titleOf(q.title)||!Number.isSafeInteger(q.revision)||q.revision<1)throw Error('Quizverzeichnis beschädigt.');ids.add(q.id);return {...q,title:titleOf(q.title),questions:normalizeLibrary(q.questions)}});
+}
+function writeCollection(store,quizzes){store.setItem(KEY,JSON.stringify({version:3,quizzes}));}
+export function listQuizzes(store=localStorage){return collection(store).map(({questions,...q})=>({...q,count:questions.length}));}
+export function loadQuiz(id,store=localStorage){const q=collection(store).find(x=>x.id===id);if(!q)throw Error('Quiz nicht gefunden.');return q;}
+export function createQuiz(title,store=localStorage,makeId=()=>crypto.randomUUID()){const list=collection(store),id=makeId(),name=titleOf(title);if(!name||list.length>=100||!/^[a-zA-Z0-9_-]{8,80}$/.test(id)||list.some(x=>x.id===id))throw Error('Ungültiger Quizname oder Quizlimit erreicht.');const q={id,title:name,revision:1,updatedAt:Date.now(),questions:[]};writeCollection(store,[...list,q]);return q;}
+export function saveQuiz(id,revision,questions,store=localStorage){const list=collection(store),i=list.findIndex(q=>q.id===id);if(i<0||list[i].revision!==revision)throw Error('Quiz gelöscht oder in einem anderen Tab geändert. Bitte neu öffnen.');const next={...list[i],questions:normalizeLibrary(questions),revision:revision+1,updatedAt:Date.now()};list[i]=next;writeCollection(store,list);return next;}
+export function deleteQuiz(id,revision,store=localStorage){const list=collection(store),q=list.find(x=>x.id===id);if(!q||q.revision!==revision)throw Error('Quiz wurde inzwischen geändert. Bitte erneut prüfen.');writeCollection(store,list.filter(x=>x.id!==id));}
