@@ -40,7 +40,7 @@ import * as N from './elimination-net.mjs';
  function playerCards(){
   return '<div class="players">'+state.players.map(p=>{
    const markers=Array.from({length:state.quota},(_,i)=>{const v=p.answers[i];return '<span class="mark '+(v===true?"correct":v===false?"wrong":"pending")+'" aria-label="Frage '+(i+1)+': '+(v===true?"richtig":v===false?"falsch":"offen")+'"><small>F'+(i+1)+'</small><b>'+(v===true?"✓":v===false?"✕":"–")+'</b></span>'}).join("");
-   return '<article class="player '+(state.current===p.id?"current ":"")+(p.lives===0?"out":"")+'"><div class="player-title"><strong>'+e(p.name)+(p.id===credentials?.id?" (du)":"")+'</strong><span class="connection">'+(p.online?"Online":"Offline")+'</span></div><div class="life" aria-label="'+p.lives+' von 3 Leben">'+Array.from({length:3},(_,i)=>'<span class="'+(i<p.lives?"full":"empty")+'">♥</span>').join("")+(p.shield?'<span class="shield">⬟ Schild</span>':"")+'</div>'+(state.phase==="lobby"?'<small>'+(p.ready?"Bereit":"Nicht bereit")+'</small>':'<div class="marks">'+markers+'</div>')+(p.lives===0?'<small>Ausgeschieden · Zuschauer</small>':"")+'</article>'
+   return '<article class="player '+(state.current===p.id?"current ":"")+(p.lives===0?"out":"")+'"><div class="player-title"><strong>'+e(p.name)+(p.id===credentials?.id?" (du)":"")+'</strong><span class="connection">'+(p.online?"Online":"Offline")+'</span></div><div class="life" aria-label="'+p.lives+' von 3 Leben">'+Array.from({length:3},(_,i)=>'<span class="'+(i<p.lives?"full":"empty")+'">♥</span>').join("")+(p.shield?'<span class="shield">⬟ Schild</span>':"")+'</div>'+(state.phase==="lobby"?'<small>'+(p.ready?"Bereit":"Nicht bereit")+'</small>'+(role==="host"?'<button data-remove="'+e(p.id)+'">Entfernen</button>':""):'<div class="marks">'+markers+'</div>')+(p.lives===0?'<small>Ausgeschieden · Zuschauer</small>':"")+'</article>'
   }).join("")+'</div>';
  }
  function bankMarkup(){
@@ -75,6 +75,7 @@ import * as N from './elimination-net.mjs';
   const b=event.target.closest("button");if(!b||b.disabled)return;const action=b.dataset.act;error="";
   try{
    if(b.dataset.vote){net.send({t:"vote",target:b.dataset.vote,round:state.round,phase:state.phase});return}
+   if(b.dataset.remove){if(role==="host"&&model.phase==="lobby"&&confirm("Teilnehmer aus der Lobby entfernen?")){const id=b.dataset.remove;model.players=model.players.filter(p=>p.id!==id);net.remove(id);sync()}return}
    if(b.dataset.tie){if(confirm("Lebensverlust für diesen Spieler bestätigen?")){R.tiebreak(model,b.dataset.tie);sync()}return}
    if(action==="host"){void startHost();return}
    if(action==="back"){if(role==="host"&&!confirm("Der laufende Raum wird für alle geschlossen. Fortfahren?"))return;net?.close();net=null;state=null;model=null;role="landing";status="";render();return}
