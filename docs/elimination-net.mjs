@@ -26,7 +26,7 @@ const network=(function network(){
       clearTimeout(deadline);conn.send({t:"joined",id});onPresence();return;
      }
      if(clients.get(id)!==conn)return;
-     if(!["ready","vote","estimate"].includes(msg.t))throw Error("Unzulässige Aktion");
+     if(!["ready"].includes(msg.t))throw Error("Unzulässige Aktion");
      onMessage(id,msg);
     }catch(e){if(conn.open)conn.send({t:"error",message:String(e.message).slice(0,200)});if(!id)setTimeout(()=>conn.close(),150)}
    });
