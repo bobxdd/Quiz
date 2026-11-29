@@ -71,7 +71,7 @@ import * as F from './elimination-effects.mjs';
  }
  function openPresentation(){
   if(typeof BroadcastChannel!=="function")throw Error("Bühnenansicht nicht unterstützt");
-  if(!presentation){presentationKey=crypto.randomUUID();presentation=new BroadcastChannel("bq-elimination-stage-"+presentationKey);presentation.onmessage=ev=>{if(ev.data?.t==="request"&&state)presentation.postMessage({t:"state",room,data:state})}}
+  if(!presentation){presentationKey=crypto.randomUUID();presentation=new BroadcastChannel("bq-elimination-stage-"+presentationKey);presentation.onmessage=ev=>{if(ev.data?.t==="request"&&state&&model){const fresh=R.snapshot(model);fresh.players.forEach(p=>p.online=!!net?.connected(p.id));presentation.postMessage({t:"state",room,data:fresh})}}}
   const url=new URL("./elimination.html",location.href);url.searchParams.set("present",presentationKey);window.open(url.href,"_blank","noopener");
  }
  function lobby(){
@@ -133,6 +133,7 @@ import * as F from './elimination-effects.mjs';
   command(a,b.dataset.id);
  }catch(err){notify(err)}});
  window.addEventListener("keydown",ev=>{if(role!=="host"||ev.target?.matches?.("input,textarea,select,[contenteditable]"))return;try{if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="z"){ev.preventDefault();command(ev.shiftKey?"redo":"undo")}else if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="y"){ev.preventDefault();command("redo")}}catch(err){notify(err)}});
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&state?.phase==="review")render()});
  window.addEventListener("storage",ev=>{if(ev.key===L.KEY&&role==="landing"){load();render()}});
  if(role==="presenter"){if(!/^[a-f0-9-]{36}$/.test(presenterToken)||typeof BroadcastChannel!=="function")error="Bühnenlink ungültig.";else{presentation=new BroadcastChannel("bq-elimination-stage-"+presenterToken);presentation.onmessage=ev=>{if(ev.data?.t==="state"){room=ev.data.room;receive(ev.data.data)}else if(ev.data?.t==="closed"){state=null;error="Raum geschlossen.";render()}};presentation.postMessage({t:"request"})}}
  window.addEventListener("beforeunload",ev=>{if(role==="host"&&state?.phase!=="finished"){ev.preventDefault();ev.returnValue=""}});
