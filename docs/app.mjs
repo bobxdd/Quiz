@@ -67,6 +67,7 @@ async function syncBoardLibrary(changedIds=[]){
   if(role==='landing'){refreshLandingQuizLibrary();return;}
   const id=boardId;
   if(!isOffline()||!id||!changedIds.includes(id))return;
+  if(!boardLibrary.boards.some(b=>b.id===id)){markBoardConflict();return;}
   const current=await boardLibrary.load(id);
   await boardWriteTail;
   if(!isOffline()||id!==boardId||current.revision<=boardRevision)return;
@@ -823,6 +824,7 @@ function savedQuizzesStart(drafts,workspaceError,hostCode){
    <small>${b.updatedAt?'Gespeichert: '+new Date(b.updatedAt).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Lokal gespeichert'}</small></div>
   <div class="bq-saved-quiz-actions">
    ${btn('Bearbeiten','open-landing-board','small',`data-board-id="${e(b.id)}"`)}
+   ${btn('Löschen','delete-saved-board','small bq-delete-quiz',`data-board-id="${e(b.id)}" aria-label="${e(b.title)} löschen"`)}
    ${btn('Lobby hosten','host-saved-board','primary small',`data-board-id="${e(b.id)}" title="${e(b.title)} als Lobby hosten"`)}
   </div>
  </article>`).join('');
@@ -852,9 +854,8 @@ function landing(){
  const drafts=boardLibrary?.boards||[];
  const invite=hasValidRoom(roomFromLink);
  return `<div class="start-shell"><header class="start-head"><div class="brand"><div class="logo">B</div><div><strong>BrainQuiz Studio</strong><small>Version ${VERSION}</small></div></div></header>
- <main class="start-main"><h1>${invite?'Quiz beitreten':'Quiz erstellen oder beitreten'}</h1>
+ <main class="start-main">${!invite?`<nav class="bq-mode-tabs" aria-label="Spielmodus"><a href="./index.html" aria-current="page">Klassisches Quiz</a><a href="./elimination.html">Der Dümmste fliegt</a></nav>`:''}<h1>${invite?'Quiz beitreten':'Quiz erstellen oder beitreten'}</h1>
  ${invite?`<p class="small muted">Raum ${e(roomFromLink)} · Gib deinen Namen ein, um dem Quiz beizutreten.</p>`:'<p class="small muted">Erstelle dein Quiz. Klicke anschließend auf „Lobby hosten“ und teile den Code mit deinen Mitspielern.</p>'}
- ${!invite?`<section class="glass panel" style="margin-bottom:16px"><h2>Spielmodi</h2><div class="row"><span class="btn" aria-current="page">Klassisches Board-Quiz</span><a class="btn primary" href="./elimination.html">Der Dümmste fliegt</a></div><p class="small muted">Separater Modus · Einzelspieler · Leben, Schutzschild und Abstimmung</p></section>`:''}
  <div class="start-grid ${invite?'bq-invite-landing':''}">
   ${!invite?savedQuizzesStart(drafts,libraryError,hostCode):''}
   <section class="glass panel start-card"><h2>${invite?'Einladung annehmen':'Am Quiz teilnehmen'}</h2><form id="join-form" class="formgrid"><label class="field span2">Raumcode<input id="join-room" required maxlength="16" value="${e(roomFromLink)}" placeholder="16 Zeichen" autocomplete="off" ${invite?'readonly':''}></label><label class="field span2">Dein Name<input id="join-name" required maxlength="28" placeholder="Anzeigename" autocomplete="nickname"></label><button type="submit" class="btn primary" ${configured?'':'disabled'}>Beitreten</button></form><div id="join-recovery">${guestResumeButton(roomFromLink)}</div><p class="small muted">Keine Installation und kein eigenes Konto erforderlich. Danach wählst du dein Team in der Lobby und kannst dich bereit melden.</p></section>
@@ -2366,6 +2367,7 @@ async function doAction(action,button){if(canHost()&&activeChronobreak(publicSta
  case 'host-current-board':await hostSavedQuiz(boardId);return;
  case 'host-saved-board':await hostSavedQuiz(button.dataset.boardId);return;
  case 'open-landing-board':await startOffline(button.dataset.boardId);return;
+ case 'delete-saved-board':{if(role!=='landing')return;const lib=await getBoardLibrary();const id=button.dataset.boardId,record=await lib.load(id);if(!confirm('Quiz „'+record.quiz.title+'“ einschließlich lokalem Spielstand endgültig löschen?'))return;await lib.delete(id,record.revision);if(boardId===id){boardId='';boardRevision=0;try{sessionStorage.removeItem('bq-board-current-tab')}catch{}}refreshLandingQuizLibrary();notice('Quiz gelöscht.');return;}
  case 'new-board':await newStoredBoard();return;
  case 'open-board':await openStoredBoard(button.dataset.boardId);return;
  case 'rescue-board':await rescueStoredBoard();return;
@@ -2888,7 +2890,7 @@ function tickLiveState(){
 const CRITICAL_HOST_ACTIONS=new Set(['emoji-review','open','balance-strike','balance-unstrike','first-correct','first-wrong','oracle-confirm','clear-pick','skip-turn','cancel-question','uncover-question','next-board','skip-board','reveal','start-review','reveal-all-answers','reveal-answer','audio-play','back','score','judge-correct','judge-wrong','judge-review-correct','judge-review-wrong','judge-shield','judge-review-shield','mark-review-correct','mark-review-wrong','publish','start-timer','stop-timer','undo-last-score','regrade-score','arm-buzzer','buzz-correct','buzz-wrong','buzz-shield','oral-correct','oral-wrong','oral-shield','reveal-prev','solution-forward','restart-host-transport','finish-game','finale-next','finale-all','resume-final']);
 const HOST_ACTION_FEEDBACK={open:'Frage geöffnet.',reveal:'Lösung freigegeben.','start-review':'Antwortübersicht geöffnet.','reveal-all-answers':'Antworten aufgedeckt.',score:'Punkte aktualisiert.'};
 const BOARD_TRANSITIONS=new Set(['create-offline','create-new-quiz','back-to-quizzes','host-current-board',
- 'host-saved-board','open-landing-board','new-board','open-board','rescue-board','reload-board','promote-online',
+ 'host-saved-board','open-landing-board','delete-saved-board','new-board','open-board','rescue-board','reload-board','promote-online',
  'create','resume','leave-host-room','reset-questions']);
 document.addEventListener('pointerdown',event=>{if(event.pointerType==='mouse')void sfx.unlock()},{capture:true,passive:true});
 document.addEventListener('click',()=>{void sfx.unlock()},{capture:true});
