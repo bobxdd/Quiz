@@ -22,7 +22,7 @@ const LEGACY_ID='legacy-quiz';
 const titleOf=v=>String(v||'').trim().slice(0,100);
 function collection(store){
  const raw=store.getItem(KEY);
- if(raw===null){const questions=legacy(store.getItem('bq-elimination-bank-v1'));return questions.length?[{id:LEGACY_ID,title:'Mein Fragenpool',revision:1,updatedAt:0,questions}]:[]}
+ if(raw===null){const questions=legacy(store.getItem('bq-elimination-bank-v1')).map((q,i)=>({...q,id:'legacy-question-'+i}));return questions.length?[{id:LEGACY_ID,title:'Mein Fragenpool',revision:1,updatedAt:0,questions}]:[]}
  const data=JSON.parse(raw);
  if(Array.isArray(data))return [{id:LEGACY_ID,title:'Mein Fragenpool',revision:1,updatedAt:0,questions:normalizeLibrary(data)}];
  if(data?.version!==3||!Array.isArray(data.quizzes)||data.quizzes.length>100)throw Error('Quizverzeichnis ungültig.');
