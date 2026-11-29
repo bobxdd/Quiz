@@ -1,0 +1,97 @@
+import * as R from './elimination-rules.mjs';
+import * as N from './elimination-net.mjs';
+(function app(){
+ const root=document.getElementById("elimination-app"),params=new URLSearchParams(location.search);
+ const e=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const storage="bq-elimination-bank-v1";
+ let role="landing",room=N.normalize(params.get("room")),name="",credentials=null,net=null,model=null,state=null,status="",error="",busy=false,prompt="",solution="",bank="",bankIndex=0,bankOpen=false;
+ try{bank=localStorage.getItem(storage)||""}catch{}
+ const label={lobby:"Lobby",question:"Fragenphase",vote:"Abstimmung",runoff:"Stichwahl",tie:"Stichentscheidung",result:"Rundenergebnis",finished:"Spiel beendet"};
+ const btn=(action,text,cls="",disabled=false)=>'<button type="button" data-act="'+action+'" class="'+cls+'" '+(disabled?"disabled":"")+'>'+e(text)+'</button>';
+ const find=id=>state?.players.find(p=>p.id===id);
+ const me=()=>find(credentials?.id);
+ const notify=m=>{error=String(m?.message||m);render()};
+ const saveBank=()=>{try{localStorage.setItem(storage,bank)}catch{error="Fragenpool konnte nicht lokal gespeichert werden."}};
+ const rows=()=>bank.split("\n").map(line=>line.split("|")).filter(parts=>parts.length>=2&&parts[0].trim()&&parts.slice(1).join("|").trim()).map(parts=>[parts[0].trim(),parts.slice(1).join("|").trim()]);
+ function sync(){
+  if(!model)return;model.rev++;state=R.snapshot(model,null);
+  state.players.forEach(p=>net?.send(p.id,{...R.snapshot(model,p.id),players:state.players.map(x=>({...x,online:net.connected(x.id)}))}));
+  state.players.forEach(p=>p.online=!!net?.connected(p.id));render();
+ }
+ async function startHost(){
+  if(busy)return;busy=true;error="";status="Raum wird erstellt …";render();
+  try{model=R.create();net=await N.host((id,n)=>R.add(model,id,n),(id,msg)=>{
+   if(msg.t==="ready"){if(model.phase!=="lobby"||typeof msg.ready!=="boolean")throw Error("Bereits gestartet");R.player(model,id).ready=msg.ready}
+   else if(msg.t==="vote"){if(msg.round!==model.round||msg.phase!==model.phase)throw Error("Abstimmung nicht mehr aktuell");R.vote(model,id,msg.target)}
+   sync();
+  },sync,notify);room=net.room;role="host";status="Host verbunden";sync()}
+  catch(err){notify(err)}finally{busy=false;render()}
+ }
+ async function startGuest(){
+  if(busy)return;room=N.normalize(room);name=name.trim();if(!N.valid(room)||!name||name.length>28){notify("Gültigen Raumcode und Namen eingeben.");return}
+  busy=true;error="";role="guest";status="Verbindung wird aufgebaut …";render();
+  try{
+   const key="bq-elimination-identity-"+room;
+   try{credentials=JSON.parse(localStorage.getItem(key)||"null")}catch{}
+   if(!credentials?.id||!credentials?.secret){credentials=N.identity();try{localStorage.setItem(key,JSON.stringify(credentials))}catch{}}
+   net=await N.join(room,name,credentials,s=>{state=s;error="";render()},s=>{status=s;render()},notify);
+  }catch(err){role="landing";notify(err)}finally{busy=false;render()}
+ }
+ function playerCards(){
+  return '<div class="players">'+state.players.map(p=>{
+   const markers=Array.from({length:state.quota},(_,i)=>{const v=p.answers[i];return '<span class="mark '+(v===true?"correct":v===false?"wrong":"pending")+'" aria-label="Frage '+(i+1)+': '+(v===true?"richtig":v===false?"falsch":"offen")+'"><small>F'+(i+1)+'</small><b>'+(v===true?"✓":v===false?"✕":"–")+'</b></span>'}).join("");
+   return '<article class="player '+(state.current===p.id?"current ":"")+(p.lives===0?"out":"")+'"><div class="player-title"><strong>'+e(p.name)+(p.id===credentials?.id?" (du)":"")+'</strong><span class="connection">'+(p.online?"Online":"Offline")+'</span></div><div class="life" aria-label="'+p.lives+' von 3 Leben">'+Array.from({length:3},(_,i)=>'<span class="'+(i<p.lives?"full":"empty")+'">♥</span>').join("")+(p.shield?'<span class="shield">⬟ Schild</span>':"")+'</div>'+(state.phase==="lobby"?'<small>'+(p.ready?"Bereit":"Nicht bereit")+'</small>':'<div class="marks">'+markers+'</div>')+(p.lives===0?'<small>Ausgeschieden · Zuschauer</small>':"")+'</article>'
+  }).join("")+'</div>';
+ }
+ function bankMarkup(){
+  return '<details id="bank" '+(bankOpen?"open":"")+'><summary>Eigener Fragenpool · '+rows().length+' Fragen</summary><p>Eine Frage pro Zeile: Frage | Lösung. Nur im Host-Browser gespeichert. Die Lösungen werden nie an die Gäste übertragen.</p><textarea id="bank-input" rows="6" placeholder="Was ist die Hauptstadt von Italien? | Rom">'+e(bank)+'</textarea><div class="actions">'+btn("save-bank","Pool speichern")+btn("reset-bank","Pool-Zähler zurücksetzen")+'<span>'+Math.min(bankIndex,rows().length)+' / '+rows().length+' verwendet</span></div></details>';
+ }
+ function phase(){
+  const isHost=role==="host",p=me(),s=state;
+  if(s.phase==="lobby")return '<h2>Lobby</h2><p>'+s.players.length+' / 6 Spieler · Mindestens zwei erforderlich.</p>'+(isHost?btn("begin","Spiel starten","primary",s.players.length<2||s.players.some(p=>!p.online||!p.ready)):btn("ready",p?.ready?"Nicht mehr bereit":"Bereit","primary",!p));
+  if(s.phase==="question"){
+   const q=s.question,cur=find(s.current),number=(cur?.answers.length||0)+1;
+   return '<div class="eyebrow">'+e(cur?.name)+' · Frage '+number+' von '+s.quota+'</div><h2>'+ (q?e(q.prompt):"Nächste Frage wird vorbereitet")+'</h2>'+(isHost?(q?'<div class="solution"><small>Nur Host · Lösung</small><p>'+e(model.question.solution)+'</p></div><div class="actions">'+btn("correct","✓ Richtig","positive")+btn("wrong","✕ Falsch","negative")+'</div>':'<label>Frage<textarea id="prompt" rows="3" maxlength="1000">'+e(prompt)+'</textarea></label><label>Lösung<input id="solution" maxlength="1000" value="'+e(solution)+'"></label><div class="actions">'+btn("pool-next","Nächste Pool-Frage", "",bankIndex>=rows().length)+btn("ask","Frage aufdecken","primary")+'</div>'):(p?.id===s.current&&q?"<p>Du bist dran. Antworte mündlich; der Host bewertet.</p>":"<p>Die Antworten werden ausschließlich mündlich bewertet.</p>"));
+  }
+  if(s.phase==="vote"||s.phase==="runoff")return '<h2>'+label[s.phase]+'</h2><p>'+s.voted+' / '+s.eligible+' Stimmen abgegeben. Geschützte Spieler und Selbstwahl sind ausgeschlossen.</p>'+(isHost?'<p>Stimmen bleiben bis zur Auswertung geheim.</p>'+btn("resolve","Abstimmung vorzeitig beenden","",s.voted===0):p?.lives===0?"<p>Du schaust zu.</p>":s.myVote?"<p>Stimme abgegeben.</p>":s.targets.length?'<div class="actions">'+s.targets.map(id=>'<button class="primary" data-vote="'+e(id)+'">'+e(find(id)?.name)+'</button>').join("")+'</div>':"<p>Du hast keine zulässige Stimme.</p>");
+  if(s.phase==="tie")return '<h2>Gleichstand</h2><p>Der Host stellt den gleichplatzierten Spielern eine mündliche Stichfrage. Nur das Ergebnis wird erfasst.</p>'+(isHost?'<div class="actions">'+s.ties.map(id=>'<button class="negative" data-tie="'+e(id)+'">'+e(find(id)?.name)+' verliert ein Leben</button>').join("")+'</div>':"");
+  if(s.phase==="finished")return '<h2>Gewinner: '+e(s.players.find(p=>p.lives>0)?.name)+'</h2><p>Das Spiel ist beendet.</p>';
+  return '<h2>'+(s.result?.target?e(find(s.result.target)?.name)+" verliert ein Leben":"Alle geschützt – kein Lebensverlust")+'</h2>'+ (s.result?.counts?'<div class="actions">'+Object.entries(s.result.counts).map(([id,n])=>'<span>'+e(find(id)?.name)+': '+n+' Stimmen</span>').join("")+'</div>':"")+(isHost?btn("begin","Nächste Runde","primary"):"");
+ }
+ function render(){
+  const oldBank=document.getElementById("bank");if(oldBank)bankOpen=oldBank.open;
+  const focused=document.activeElement?.id;const selection=focused&&["bank-input","prompt","solution","room","name"].includes(focused)?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
+  const top='<header><div><small>BRAINQUIZ STUDIO · SPIELMODUS 02</small><h1>Der Dümmste fliegt</h1></div><a href="./index.html">Zum Board-Quiz</a></header>';
+  let body="";
+  if(role==="landing")body='<div class="landing-grid"><section class="panel"><h2>Spiel hosten</h2><p>Eigener Raum für zwei bis sechs Einzelspieler.</p>'+btn("host","Raum erstellen","primary",busy)+'</section><section class="panel"><h2>Spiel beitreten</h2><form id="join-form"><label>Raumcode<input id="room" maxlength="8" required autocomplete="off" value="'+e(room)+'"></label><label>Name<input id="name" maxlength="28" required autocomplete="nickname" value="'+e(name)+'"></label><button class="primary" '+(busy?"disabled":"")+' type="submit">Beitreten</button></form></section></div><section class="panel rules"><h2>Regeln</h2><p>3 Leben · 2 Fragen pro Runde · ab 3 verbleibenden Spielern 3 Fragen · alle richtig = Schild · geheime Abstimmung.</p></section>';
+  else if(!state)body='<section class="panel"><h2>Raum '+e(room)+'</h2><p>'+e(status)+'</p>'+btn("back","Zurück")+'</section>';
+  else body='<div class="bar"><div><small>RAUM</small><strong>'+e(room)+'</strong></div><div><small>STATUS</small><strong>'+e(label[state.phase])+'</strong></div><div><small>RUNDE</small><strong>'+state.round+'</strong></div><div><small>AKTIV</small><strong>'+state.players.filter(p=>p.lives>0).length+' / '+state.players.length+'</strong></div>'+(role==="host"?btn("invite","Einladung kopieren"):"")+btn("back","Raum verlassen")+'</div>'+playerCards()+'<section class="panel phase">'+phase()+'</section>'+(role==="host"?'<section class="panel">'+bankMarkup()+'</section>':"");
+  root.innerHTML=top+(status?'<p class="status" role="status">'+e(status)+'</p>':"")+(error?'<p class="error" role="alert">'+e(error)+'</p>':"")+body;
+  if(selection){const el=document.getElementById(focused);if(el){el.focus();try{el.setSelectionRange(...selection)}catch{}}}
+ }
+ root.addEventListener("input",event=>{const {id,value}=event.target;if(id==="room")room=value;if(id==="name")name=value;if(id==="prompt")prompt=value;if(id==="solution")solution=value;if(id==="bank-input")bank=value});
+ root.addEventListener("submit",event=>{event.preventDefault();if(event.target.id==="join-form")void startGuest()});
+ root.addEventListener("click",event=>{
+  const b=event.target.closest("button");if(!b||b.disabled)return;const action=b.dataset.act;error="";
+  try{
+   if(b.dataset.vote){net.send({t:"vote",target:b.dataset.vote,round:state.round,phase:state.phase});return}
+   if(b.dataset.tie){if(confirm("Lebensverlust für diesen Spieler bestätigen?")){R.tiebreak(model,b.dataset.tie);sync()}return}
+   if(action==="host"){void startHost();return}
+   if(action==="back"){if(role==="host"&&!confirm("Der laufende Raum wird für alle geschlossen. Fortfahren?"))return;net?.close();net=null;state=null;model=null;role="landing";status="";render();return}
+   if(action==="invite"){const url=new URL("./elimination.html",location.href);url.searchParams.set("room",room);navigator.clipboard.writeText(url.href).then(()=>{status="Einladung kopiert";render()},()=>notify("Kopieren fehlgeschlagen. Raumcode manuell teilen."));return}
+   if(action==="ready"){net.send({t:"ready",ready:!me()?.ready});return}
+   if(role!=="host")return;
+   if(action==="begin"){if(model.phase==="lobby"&&model.players.some(p=>!p.ready||!net.connected(p.id)))throw Error("Alle Spieler müssen bereit und verbunden sein.");R.begin(model)}
+   else if(action==="ask"){R.ask(model,prompt,solution);prompt="";solution=""}
+   else if(action==="correct"||action==="wrong")R.grade(model,action==="correct");
+   else if(action==="resolve"){if(!confirm("Fehlende Stimmen gelten als Enthaltung. Abstimmung beenden?"))return;R.resolve(model)}
+   else if(action==="pool-next"){const row=rows()[bankIndex];if(!row)throw Error("Keine weitere Pool-Frage");[prompt,solution]=row;bankIndex++;render();return}
+   else if(action==="save-bank"){saveBank();render();return}
+   else if(action==="reset-bank"){bankIndex=0;render();return}
+   else return;
+   sync();
+  }catch(err){notify(err)}
+ });
+ window.addEventListener("beforeunload",event=>{if(role==="host"&&state?.phase!=="finished"){event.preventDefault();event.returnValue=""}});
+ render();
+})();
