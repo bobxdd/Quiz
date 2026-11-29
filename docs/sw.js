@@ -14,7 +14,8 @@ self.addEventListener('fetch',event=>{
  // Never cache non-whitelisted pages, quiz URLs, room API calls or network data.
  const isIndex=url.pathname===SCOPE.pathname||url.pathname===new URL('./index.html',SCOPE).pathname;
  const isProjector=url.pathname===new URL('./projector.html',SCOPE).pathname;
- const key=isIndex?new URL('./index.html',SCOPE).href:isProjector?new URL('./projector.html',SCOPE).href:event.request;
+ const isElimination=url.pathname===new URL('./elimination.html',SCOPE).pathname;
+ const key=isElimination?new URL('./elimination.html',SCOPE).href:isIndex?new URL('./index.html',SCOPE).href:isProjector?new URL('./projector.html',SCOPE).href:event.request;
  event.respondWith(fetch(event.request).then(response=>{
   if(response.ok&&response.type==='basic'){
    const copy=response.clone();caches.open(NAME).then(cache=>cache.put(key,copy));
