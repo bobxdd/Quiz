@@ -7,21 +7,22 @@ import * as F from './elimination-effects.mjs';
  const root=document.getElementById("elimination-app"),params=new URLSearchParams(location.search),presenterToken=params.get("present");
  const e=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  let role=presenterToken?"presenter":"landing",room=N.normalize(params.get("room")),name="",credentials=null,net=null,model=null,state=null,previous=null,library=[],status="",error="",busy=false,prompt="",solution="",toolsOpen=false,manualOpen=false,historyOpen=false,presentation=null,presentationKey="",revision=0;
+ let quizzes=[],quizId="";
  const ledger=H.createLedger();
  const labels={lobby:"Lobby",question:"Fragenphase",review:"Bewertung",vote:"Abstimmung im Discord",tie:"Final-Stichfrage",result:"Rundenergebnis",finished:"Spiel beendet"};
  const btn=(a,t,cls="",disabled=false)=>'<button type="button" data-act="'+a+'" class="'+cls+'" '+(disabled?"disabled":"")+'>'+e(t)+'</button>';
  const action=(a,id,t,cls="")=>'<button type="button" data-act="'+a+'" data-id="'+e(id)+'" class="'+cls+'">'+e(t)+'</button>';
  const find=id=>state?.players.find(p=>p.id===id), me=()=>find(credentials?.id);
- const editorLink=()=>'<a href="./elimination-editor.html" target="_blank" rel="noopener">Frageneditor öffnen</a>';
- function load(){try{library=L.loadLibrary()}catch(err){error="Fragenpool: "+err.message}}
- if(role!=="presenter")load();
+ const editorLink=()=>quizId?'<a href="./elimination-editor.html?quiz='+encodeURIComponent(quizId)+'" target="_blank" rel="noopener">Frageneditor öffnen</a>':"";
+ function load(){try{quizzes=L.listQuizzes();if(quizId)library=L.loadQuiz(quizId).questions;else library=[]}catch(err){error="Fragenpool: "+err.message}}
+ if(role==="landing")load();
  function notify(err){error=String(err?.message||err);render()}
  function receive(next){if(state&&next.rev<state.rev)return;const events=F.changes(state,next);previous=state;state=next;render(events)}
  function sync(animate=true){if(!model)return;model.rev=++revision;const next=R.snapshot(model);next.players.forEach(p=>p.online=!!net?.connected(p.id));for(const p of next.players){try{net?.send(p.id,next)}catch{}}try{presentation?.postMessage({t:"state",room,data:next})}catch{}if(animate)receive(next);else{state=next;render()}}
  function transact(label,fn){ledger.run(model,label,fn);sync()}
- async function startHost(){
+ async function startHost(id){
   if(busy)return;busy=true;error="";status="Raum wird erstellt …";render();
-  try{model=R.create();ledger.clear();revision=0;load();R.refreshDeck(model,library);net=await N.host((id,n)=>R.add(model,id,n),(id,msg)=>{if(msg.t!=="ready"||model.phase!=="lobby"||typeof msg.ready!=="boolean")throw Error("Nur Bereitschaftsmeldungen sind zulässig");R.player(model,id).ready=msg.ready;sync()},()=>sync(),notify);room=net.room;role="host";status="Host verbunden";sync()}
+  try{quizId=id;const record=L.loadQuiz(id);library=record.questions;model=R.create();ledger.clear();revision=0;R.refreshDeck(model,library);net=await N.host((id,n)=>R.add(model,id,n),(id,msg)=>{if(msg.t!=="ready"||model.phase!=="lobby"||typeof msg.ready!=="boolean")throw Error("Nur Bereitschaftsmeldungen sind zulässig");R.player(model,id).ready=msg.ready;sync()},()=>sync(),notify);room=net.room;role="host";status="Host verbunden";sync()}
   catch(err){notify(err)}finally{busy=false;render()}
  }
  async function startGuest(){
@@ -71,7 +72,7 @@ import * as F from './elimination-effects.mjs';
   const focused=document.activeElement?.id,selection=focused&&["prompt","solution","room","name"].includes(focused)?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
   const top='<header><div><small>BRAINQUIZ STUDIO · '+(role==="host"?"HOST":role==="presenter"?"BÜHNE":"SPIELMODUS 02")+'</small><h1>Der Dümmste fliegt</h1></div>'+(role==="presenter"?"":'<a href="./index.html">Zum Board-Quiz</a>')+'</header>';
   let body="";
-  if(role==="landing")body='<div class="landing-grid"><section class="panel"><h2>Spiel hosten</h2>'+btn("host","Raum erstellen","primary",busy)+editorLink()+'</section><section class="panel"><h2>Spiel beitreten</h2><form id="join-form"><label>Raumcode<input id="room" maxlength="8" required autocomplete="off" value="'+e(room)+'"></label><label>Name<input id="name" maxlength="28" required autocomplete="nickname" value="'+e(name)+'"></label><button type="submit" class="primary">Beitreten</button></form></section></div><section class="panel"><h2>Regeln</h2><p>3 Herzen · 2 Fragen pro Person, bei 3 Spielern jeweils 3 · mündliche Abstimmung im Discord · 12 Fragen im Finale.</p></section>';
+  if(role==="landing")body='<nav class="bq-mode-tabs" aria-label="Spielmodus"><a href="./index.html">Klassisches Quiz</a><a href="./elimination.html" aria-current="page">Der Dümmste fliegt</a></nav><div class="landing-grid"><section class="panel"><div class="actions"><h2>Meine Quizze</h2>'+btn("new-quiz","+ Neues Quiz erstellen","primary",busy)+'</div><p>Quiz auswählen oder ein neues erstellen.</p><div class="saved-elimination-list">'+quizzes.map(q=>'<article class="saved-elimination"><div><strong>'+e(q.title)+'</strong><p>'+q.count+' Fragen</p></div><div class="actions"><a class="quiz-edit" href="./elimination-editor.html?quiz='+encodeURIComponent(q.id)+'">Bearbeiten</a>'+action("delete-quiz",q.id,"Löschen","negative")+action("host",q.id,"Lobby hosten","primary")+'</div></article>').join("")+(quizzes.length?"":"<p>Noch kein Quiz gespeichert.</p>")+'</div></section><section class="panel"><h2>Spiel beitreten</h2><form id="join-form"><label>Raumcode<input id="room" maxlength="8" required autocomplete="off" value="'+e(room)+'"></label><label>Name<input id="name" maxlength="28" required autocomplete="nickname" value="'+e(name)+'"></label><button type="submit" class="primary">Beitreten</button></form></section></div><section class="panel"><h2>Regeln</h2><p>3 Herzen · 2 Fragen pro Person, bei 3 Spielern jeweils 3 · mündliche Abstimmung im Discord · 12 Fragen im Finale.</p></section>';
   else if(!state)body='<section class="panel"><h2>'+e(role==="presenter"?"Warte auf den Host …":"Raum "+room)+'</h2>'+ (role==="presenter"?"":btn("back","Zurück"))+'</section>';
   else {const s=state,all=s.final?s.players.filter(p=>p.lives>0):s.players,mid=Math.ceil(all.length/2),total=s.total;
    body='<div class="bar"><div><small>RAUM</small><strong>'+e(room)+'</strong></div><div><small>PHASE</small><strong>'+e(s.final&&s.phase!=="finished"?"Finale":labels[s.phase])+'</strong></div><div><small>RUNDE</small><strong>'+s.round+'</strong></div><div><small>FRAGEN</small><strong>'+s.turn+' / '+(s.phase==="lobby"?"–":total)+'</strong></div>'+(role==="host"?btn("invite","Einladung kopieren")+btn("presentation","Bühnenansicht"):"")+(role==="presenter"?"":btn("back","Raum verlassen"))+'</div><div class="'+(role==="host"?"host-layout":"public-layout")+'"><div class="show-layout">'+players(all.slice(0,mid))+'<section class="panel show-stage" aria-live="polite">'+stage()+'</section>'+players(all.slice(mid))+'</div>'+hostPanel()+'</div>';
@@ -106,15 +107,18 @@ import * as F from './elimination-effects.mjs';
  root.addEventListener("input",ev=>{const {id,value}=ev.target;if(id==="room")room=value;if(id==="name")name=value;if(id==="prompt")prompt=value;if(id==="solution")solution=value});
  root.addEventListener("submit",ev=>{ev.preventDefault();if(ev.target.id==="join-form")void startGuest()});
  root.addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b||b.disabled)return;const a=b.dataset.act;error="";try{
-  if(a==="host"){void startHost();return}
-  if(a==="back"){if(role==="host"&&!confirm("Raum für alle schließen?"))return;net?.close();try{presentation?.postMessage({t:"closed"});presentation?.close()}catch{}presentation=null;net=null;model=null;state=null;previous=null;role="landing";status="";ledger.clear();render();return}
+  if(busy&&role==="landing")return;
+  if(a==="new-quiz"&&role==="landing"){const title=window.prompt("Name des neuen Quiz");if(!title?.trim())return;const q=L.createQuiz(title);location.href="./elimination-editor.html?quiz="+encodeURIComponent(q.id);return}
+  if(a==="delete-quiz"&&role==="landing"){const q=L.loadQuiz(b.dataset.id);if(confirm("Quiz „"+q.title+"“ mit allen Fragen endgültig löschen?")){L.deleteQuiz(q.id,q.revision);load();render()}return}
+  if(a==="host"&&role==="landing"){void startHost(b.dataset.id);return}
+  if(a==="back"){if(role==="host"&&!confirm("Raum für alle schließen?"))return;net?.close();try{presentation?.postMessage({t:"closed"});presentation?.close()}catch{}presentation=null;net=null;model=null;state=null;previous=null;role="landing";status="";quizId="";ledger.clear();load();render();return}
   if(a==="invite"){const url=new URL("./elimination.html",location.href);url.searchParams.set("room",room);navigator.clipboard.writeText(url.href).then(()=>{status="Einladung kopiert";render()},()=>notify("Kopieren fehlgeschlagen."));return}
   if(a==="presentation"){if(role==="host")openPresentation();return}
   if(a==="ready"){net.send({t:"ready",ready:!me()?.ready});return}
   command(a,b.dataset.id);
  }catch(err){notify(err)}});
  window.addEventListener("keydown",ev=>{if(role!=="host"||ev.target?.matches?.("input,textarea,select,[contenteditable]"))return;try{if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="z"){ev.preventDefault();command(ev.shiftKey?"redo":"undo")}else if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="y"){ev.preventDefault();command("redo")}}catch(err){notify(err)}});
- window.addEventListener("storage",ev=>{if(ev.key===L.KEY&&role!=="guest"&&role!=="presenter"){load();render()}});
+ window.addEventListener("storage",ev=>{if(ev.key===L.KEY&&role==="landing"){load();render()}});
  if(role==="presenter"){if(!/^[a-f0-9-]{36}$/.test(presenterToken)||typeof BroadcastChannel!=="function")error="Bühnenlink ungültig.";else{presentation=new BroadcastChannel("bq-elimination-stage-"+presenterToken);presentation.onmessage=ev=>{if(ev.data?.t==="state"){room=ev.data.room;receive(ev.data.data)}else if(ev.data?.t==="closed"){state=null;error="Raum geschlossen.";render()}};presentation.postMessage({t:"request"})}}
  window.addEventListener("beforeunload",ev=>{if(role==="host"&&state?.phase!=="finished"){ev.preventDefault();ev.returnValue=""}});
  render();
