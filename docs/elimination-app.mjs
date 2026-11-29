@@ -4,7 +4,7 @@ import * as N from './elimination-net.mjs';
 (function app(){
  const root=document.getElementById("elimination-app"),params=new URLSearchParams(location.search);
  const e=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- let library=[],used=new Set(),chosen="",poolCategory="",poolDifficulty="",privateNotes="";
+ let library=[],used=new Set(),chosen="",poolDifficulty="",privateNotes="";
  const reloadLibrary=()=>{try{library=L.loadLibrary()}catch(err){error="Fragenpool: "+err.message}};
  const presenterToken=params.get("present");
  let presentation=null,presentationKey="",presentationState=null;
@@ -15,7 +15,7 @@ import * as N from './elimination-net.mjs';
  const find=id=>state?.players.find(p=>p.id===id);
  const me=()=>find(credentials?.id);
  const notify=m=>{error=String(m?.message||m);render()};
- const available=()=>L.filterQuestions(library,{category:poolCategory,difficulty:poolDifficulty,used:[...used]});
+ const available=()=>L.filterQuestions(library,{difficulty:poolDifficulty,used:[...used]});
  function sync(){
   if(!model)return;model.rev++;state=R.snapshot(model,null);
   state.players.forEach(p=>net?.send(p.id,{...R.snapshot(model,p.id),players:state.players.map(x=>({...x,online:net.connected(x.id)}))}));
@@ -59,7 +59,7 @@ import * as N from './elimination-net.mjs';
   if(s.phase==="lobby")return '<section class="panel host-controls"><h3>Vorbereitung</h3><p>'+library.length+' Fragen im privaten Pool. Für die erste Runde werden '+(s.players.length*Math.max(2,s.players.length<=3?3:2))+' Fragen benötigt.</p>'+editorLink()+btn("reload-pool","Fragenpool aktualisieren")+'</section>';
   if(s.phase==="question"&&!q){
    const avail=available(),opts=(values,value,all)=>'<option value="">'+all+'</option>'+values.map(x=>'<option value="'+e(x)+'" '+(x===value?"selected":"")+'>'+e(x)+'</option>').join("");
-   return '<section class="panel host-controls"><h3>Host · nächste Frage vorbereiten</h3><div class="actions">'+editorLink()+btn("reload-pool","Pool aktualisieren")+'<small>'+avail.length+' verfügbare Fragen · '+used.size+' gespielt</small></div><div class="landing-grid"><label>Kategorie<select id="pool-category">'+opts([...new Set(library.map(x=>x.category))].sort(),poolCategory,"Alle")+'</select></label><label>Schwierigkeit<select id="pool-difficulty">'+opts(["leicht","mittel","schwer"],poolDifficulty,"Alle")+'</select></label></div><label>Frage aus dem Pool<select id="pool-select"><option value="">Manuelle Frage / auswählen</option>'+avail.map(x=>'<option value="'+e(x.id)+'" '+(x.id===chosen?"selected":"")+'>'+e(x.prompt.slice(0,120))+'</option>').join("")+'</select></label><div class="actions">'+btn("pool-next","Nächste ungespielte Frage","",!avail.length)+'</div><label>Frage<textarea id="prompt" rows="3" maxlength="1000">'+e(prompt)+'</textarea></label><label>Lösung<textarea id="solution" rows="2" maxlength="1000">'+e(solution)+'</textarea></label>'+(privateNotes?'<p>Host-Notiz: '+e(privateNotes)+'</p>':"")+btn("ask","Frage für alle aufdecken","primary")+'</section>';
+   return '<section class="panel host-controls"><h3>Host · nächste Frage vorbereiten</h3><div class="actions">'+editorLink()+btn("reload-pool","Pool aktualisieren")+'<small>'+avail.length+' verfügbare Fragen · '+used.size+' gespielt</small></div><div class="landing-grid"><label>Schwierigkeit<select id="pool-difficulty">'+opts(["leicht","mittel","schwer"],poolDifficulty,"Alle")+'</select></label></div><label>Frage aus dem Pool<select id="pool-select"><option value="">Manuelle Frage / auswählen</option>'+avail.map(x=>'<option value="'+e(x.id)+'" '+(x.id===chosen?"selected":"")+'>'+e(x.prompt.slice(0,120))+'</option>').join("")+'</select></label><div class="actions">'+btn("pool-next","Nächste ungespielte Frage","",!avail.length)+'</div><label>Frage<textarea id="prompt" rows="3" maxlength="1000">'+e(prompt)+'</textarea></label><label>Lösung<textarea id="solution" rows="2" maxlength="1000">'+e(solution)+'</textarea></label>'+(privateNotes?'<p>Host-Notiz: '+e(privateNotes)+'</p>':"")+btn("ask","Frage für alle aufdecken","primary")+'</section>';
   }
   if(s.phase==="question"&&q)return '<section class="panel host-controls"><h3>Nur Host · Lösung & Bewertung</h3><div class="solution">'+e(q.solution)+(privateNotes?'<p>'+e(privateNotes)+'</p>':"")+'</div><div class="actions">'+btn("correct","✓ Richtig","positive")+btn("wrong","✕ Falsch","negative")+'</div></section>';
   if(s.phase==="review")return '<section class="panel host-controls"><h3>Bewertung abschließen</h3><div class="actions">'+btn("correct-review","Bewertung korrigieren")+btn("advance","Weiter","primary")+'</div></section>';
@@ -73,7 +73,7 @@ import * as N from './elimination-net.mjs';
   if(s.phase==="lobby")return '<h2>Lobby</h2><p>'+s.players.length+' / 6 Spieler · Mindestens zwei erforderlich.</p>'+(isHost?btn("begin","Spiel starten","primary",s.players.length<2||s.players.some(p=>!p.online||!p.ready)):role==="presenter"?"":btn("ready",p?.ready?"Nicht mehr bereit":"Bereit","primary",!p));
   if(s.phase==="question"){
    const q=s.question,cur=find(s.current),number=(cur?.answers.length||0)+1;
-   return '<div class="eyebrow">'+e(cur?.name)+' · Frage '+number+' von '+s.quota+'</div>'+(q&&q.category?'<p class="stage-meta">'+e(q.category)+' · '+e(q.difficulty)+'</p>':"")+'<h2>'+ (q?e(q.prompt):"Nächste Frage wird vorbereitet")+'</h2><p>'+ (q?(p?.id===s.current?"Du bist dran. Antworte mündlich.":e(cur?.name)+" antwortet."):"Der Host deckt die Frage auf.")+'</p>';
+   return '<div class="eyebrow">'+e(cur?.name)+' · Frage '+number+' von '+s.quota+'</div>'+(q&&q.difficulty?'<p class="stage-meta">'+e(q.difficulty)+'</p>':"")+'<h2>'+ (q?e(q.prompt):"Nächste Frage wird vorbereitet")+'</h2><p>'+ (q?(p?.id===s.current?"Du bist dran. Antworte mündlich.":e(cur?.name)+" antwortet."):"Der Host deckt die Frage auf.")+'</p>';
   }
   if(s.phase==="review"){const r=s.review;return '<div class="eyebrow">'+e(find(r.id)?.name)+' · Frage '+r.number+' von '+s.quota+'</div><h2>'+e(r.prompt)+'</h2><p class="public-review '+(r.correct?"status-right":"status-wrong")+'">'+(r.correct?"✓ Richtig":"✕ Falsch")+'</p>'}
   if(s.phase==="discussion"){const duel=s.players.filter(p=>p.lives>0).length===2;return '<h2>'+(duel?"Finalduell · Fragen beendet":"Diskussionsphase")+'</h2><p>'+(duel?"Die Anzahl richtiger Antworten entscheidet über den Lebensverlust. Bei Gleichstand folgt eine Stichentscheidung.":"Wer soll ein Leben verlieren? Schildträger sind geschützt.")+'</p>'}
@@ -97,7 +97,7 @@ import * as N from './elimination-net.mjs';
   if(selection){const el=document.getElementById(focused);if(el){el.focus();try{el.setSelectionRange(...selection)}catch{}}}
  }
  root.addEventListener("input",event=>{const {id,value}=event.target;if(id==="room")room=value;if(id==="name")name=value;if(id==="prompt")prompt=value;if(id==="solution")solution=value;if(id==="estimate-prompt")estimatePrompt=value;if(id==="estimate-value")estimateValue=value;if(id==="estimate-answer")estimateAnswer=value;});
- root.addEventListener("change",event=>{if(role!=="host")return;const {id,value}=event.target;if(id==="pool-category"){poolCategory=value;render()}else if(id==="pool-difficulty"){poolDifficulty=value;render()}else if(id==="pool-select"){if(value)pick(library.find(q=>q.id===value));else{chosen="";prompt="";solution="";privateNotes=""}render()}});
+ root.addEventListener("change",event=>{if(role!=="host")return;const {id,value}=event.target;if(id==="pool-difficulty"){poolDifficulty=value;render()}else if(id==="pool-select"){if(value)pick(library.find(q=>q.id===value));else{chosen="";prompt="";solution="";privateNotes=""}render()}});
  window.addEventListener("storage",event=>{if(event.key===L.KEY&&role!=="guest"){reloadLibrary();render()}});
  root.addEventListener("submit",event=>{event.preventDefault();if(event.target.id==="join-form")void startGuest();else if(event.target.id==="estimate-form"){try{const raw=estimateAnswer.trim().replace(",",".");if(!raw||!Number.isFinite(Number(raw)))throw Error("Gültige Zahl eingeben");net.send({t:"estimate",round:state.round,prompt:state.estimate.prompt,value:Number(raw)});estimateAnswer=""}catch(err){notify(err)}}});
  root.addEventListener("click",event=>{
