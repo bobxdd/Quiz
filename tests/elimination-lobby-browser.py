@@ -1,0 +1,84 @@
+"""Elimination-mode browser smoke test, with a controlled host transport.
+Real Chromium UI/editor, no claim about actual TURN or WebRTC connectivity.
+"""
+import asyncio, functools, threading, base64
+from pathlib import Path
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from playwright.async_api import async_playwright, expect
+ROOT=Path(__file__).resolve().parents[1]
+OUT=ROOT/'qa-artifacts';OUT.mkdir(exist_ok=True)
+class Handler(SimpleHTTPRequestHandler):
+ def log_message(self,*args): pass
+MOCK="""
+export const normalize=x=>String(x||'').toUpperCase();
+export const valid=x=>x.length===8;
+export const identity=()=>({id:'a'.repeat(32),secret:'b'.repeat(32)});
+export async function host(join,message,presence){
+ const online=new Set();
+ window.__elLobby={add(id,name){join(id,name);online.add(id);presence()},
+ ready(id){message(id,{t:'ready',ready:true})},sent:[]};
+ return {room:'ABCDEFGH',connected:id=>online.has(id),send:(id,s)=>window.__elLobby.sent.push(s),remove:id=>online.delete(id),close(){}};
+}
+export async function join(){throw Error('Test transport: host only')}
+"""
+async def main():
+ server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(ROOT/'docs')))
+ threading.Thread(target=server.serve_forever,daemon=True).start()
+ url=f'http://127.0.0.1:{server.server_port}/'
+ try:
+  async with async_playwright() as p:
+   browser=await p.chromium.launch(args=['--no-sandbox'])
+   ctx=await browser.new_context(viewport={'width':1366,'height':900},reduced_motion='reduce')
+   page=await ctx.new_page();errors=[]
+   page.on('pageerror',lambda e:errors.append(str(e)))
+   page.on('dialog',lambda d:asyncio.create_task(d.accept()))
+   await page.route('**/elimination-net.mjs',lambda route:route.fulfill(status=200,content_type='application/javascript',body=MOCK))
+   await page.goto(url+'elimination.html')
+   await page.evaluate("""() => localStorage.setItem('bq-elimination-library-v2',JSON.stringify({version:3,quizzes:[{id:'test-quiz',title:'Testquiz',revision:1,updatedAt:0,questions:[]}]}))""")
+   await page.goto(url+'elimination-editor.html?quiz=test-quiz')
+   await page.locator('#prompt').fill('Welche Farbe?')
+   await page.locator('#solution').fill('   ')
+   await page.locator('#question-form button[type=submit]').click()
+   assert await page.locator('#solution').evaluate('(el)=>!el.validity.valid')
+   await page.locator('#solution').fill('Rot')
+   encoded=await page.evaluate("""() => {let c=document.createElement('canvas');c.width=64;c.height=48;let x=c.getContext('2d');x.fillStyle='red';x.fillRect(0,0,64,48);return c.toDataURL('image/png').split(',')[1]}""")
+   await page.locator('#answer-image').set_input_files({'name':'answer.png','mimeType':'image/png','buffer':base64.b64decode(encoded)})
+   await expect(page.locator('.solution-upload img')).to_be_visible()
+   await page.locator('#question-form button[type=submit]').click()
+   await expect(page.locator('.question-row')).to_have_count(1)
+   await page.reload()
+   await page.locator('.question-row').click()
+   await expect(page.locator('.solution-upload img')).to_be_visible()
+   for width in [1366,390]:
+    await page.set_viewport_size({'width':width,'height':900})
+    assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth+8')
+    await page.screenshot(path=str(OUT/f'elimination-editor-{width}.png'),full_page=True)
+   await page.set_viewport_size({'width':1366,'height':900})
+   await page.goto(url+'elimination.html')
+   await page.locator('[data-act=host]').click()
+   await expect(page.locator('.lobby-slot')).to_have_count(6)
+   await expect(page.locator('[data-act=begin]')).to_be_disabled()
+   await page.evaluate("""() => {for(let i=1;i<=3;i++){let id=String(i).repeat(32);window.__elLobby.add(id,'Spieler '+i);window.__elLobby.ready(id)}}""")
+   await expect(page.locator('.lobby-slot.is-ready')).to_have_count(3)
+   for width in [1366,390]:
+    await page.set_viewport_size({'width':width,'height':900})
+    assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth+8')
+    await page.screenshot(path=str(OUT/f'elimination-lobby-{width}.png'),full_page=True)
+   await page.set_viewport_size({'width':1366,'height':900})
+   await page.locator('[data-act=begin]').click()
+   await page.locator('[data-act=reveal]').click()
+   assert await page.evaluate("!JSON.stringify(window.__elLobby.sent.at(-1)).includes('Rot')")
+   await page.locator('[data-act=correct]').click()
+   await expect(page.locator('.answer-reveal-card img')).to_be_visible()
+   await expect(page.locator('.answer-reveal-body h2')).to_have_text('Rot')
+   await expect(page.locator('[data-act=advance]')).to_be_disabled()
+   await expect(page.locator('.answer-reveal-card')).to_have_count(0,timeout=6500)
+   await expect(page.locator('[data-act=advance]')).to_be_enabled()
+   await page.locator('[data-act=solution-replay]').click()
+   await expect(page.locator('.answer-reveal-card')).to_be_visible()
+   assert not errors,errors
+   print('PASS elimination editor validation, image storage, responsive lobby, private answers, timed reveal and replay',flush=True)
+   await browser.close()
+ finally:
+  server.shutdown();server.server_close()
+if __name__=='__main__':asyncio.run(main())
