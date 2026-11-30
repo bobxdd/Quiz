@@ -73,8 +73,13 @@ async def main():
     assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth+8')
     await page.screenshot(path=str(OUT/f'elimination-lobby-{width}.png'),full_page=True)
    await page.set_viewport_size({'width':1366,'height':900})
+   await page.locator('#timer-seconds').fill('15')
+   await page.locator('[data-act=timer-save]').click()
    await page.locator('[data-act=begin]').click()
    await page.locator('[data-act=reveal]').click()
+   await expect(page.locator('#question-clock')).to_be_visible()
+   assert await page.evaluate('window.__elLobby.sent.at(-1).timerSeconds') == 15
+   assert 0 < await page.evaluate('window.__elLobby.sent.at(-1).clock.remaining') <= 15000
    assert await page.evaluate("!JSON.stringify(window.__elLobby.sent.at(-1)).includes('Rot')")
    await page.locator('[data-act=correct]').click()
    await expect(page.locator('.answer-reveal-card img')).to_be_visible()
@@ -82,6 +87,11 @@ async def main():
    await expect(page.locator('[data-act=advance]')).to_be_disabled()
    await expect(page.locator('.answer-reveal-card')).to_have_count(0,timeout=6500)
    await expect(page.locator('[data-act=advance]')).to_be_enabled()
+   await page.locator('#corrections summary').click()
+   await page.locator('[data-act=answer-correct]').click()
+   await expect(page.locator('.public-review')).to_contain_text('Falsch')
+   await page.locator('[data-act=answer-correct]').click()
+   await expect(page.locator('.public-review')).to_contain_text('Richtig')
    await page.locator('[data-act=solution-replay]').click()
    await expect(page.locator('.answer-reveal-card')).to_be_visible()
    assert not errors,errors
