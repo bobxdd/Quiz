@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../docs/elimination-library.mjs';
+let n=0;const id=()=> 'test-question-'+(++n);
+test('AI template imports both question types without IDs or string conversion',()=>{const p=L.prepareImport(JSON.stringify(L.importTemplate()),[],id);assert.equal(p.normal,1);assert.equal(p.estimate,1);assert.equal(p.questions[1].solution,'604800');assert.equal(p.errors.length,0)});
+test('existing and in-file duplicates skipped; malformed questions reported by row',()=>{const existing=[{id:'existing-1',prompt:'Wie viele?',solution:'4'}];const p=L.prepareImport(JSON.stringify([{prompt:'WIE VIELE !',solution:4},{frage:'Neu?',antwort:'Ja'},{prompt:'Neu?',solution:'Ja'},{prompt:'Estimate?',solution:'12 km',kind:'estimate'},{prompt:'Missing'},{prompt:'Good?',solution:42,kind:'estimate'}]),existing,id);assert.equal(p.duplicates,2);assert.equal(p.questions.length,2);assert.deepEqual(p.errors.map(x=>x.row),[4,5]);assert.equal(existing.length,1)});
+test('legacy exports preserve notes and image; duplicate IDs get regenerated',()=>{const q={id:'existing-1',prompt:'Other?',solution:'Answer',notes:'Note',image:'data:image/png;base64,AAAA'};const p=L.prepareImport(JSON.stringify({version:2,questions:[q]}),[{id:'existing-1',prompt:'Old?'}],id);assert.notEqual(p.questions[0].id,q.id);assert.equal(p.questions[0].notes,'Note');assert.equal(p.questions[0].image,q.image)});
+test('invalid file and oversized pool rejected before mutation',()=>{assert.throws(()=>L.prepareImport('bad'));assert.throws(()=>L.prepareImport('{"questions":[]}'));assert.throws(()=>L.prepareImport(JSON.stringify(Array.from({length:2001},()=>({}))),[],id))});
