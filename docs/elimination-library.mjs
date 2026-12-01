@@ -36,3 +36,30 @@ export function loadQuiz(id,store=localStorage){const q=collection(store).find(x
 export function createQuiz(title,store=localStorage,makeId=()=>crypto.randomUUID()){const list=collection(store),id=makeId(),name=titleOf(title);if(!name||list.length>=100||!/^[a-zA-Z0-9_-]{8,80}$/.test(id)||list.some(x=>x.id===id))throw Error('Ungültiger Quizname oder Quizlimit erreicht.');const q={id,title:name,revision:1,updatedAt:Date.now(),questions:[]};writeCollection(store,[...list,q]);return q;}
 export function saveQuiz(id,revision,questions,store=localStorage){const list=collection(store),i=list.findIndex(q=>q.id===id);if(i<0||list[i].revision!==revision)throw Error('Quiz gelöscht oder in einem anderen Tab geändert. Bitte neu öffnen.');const next={...list[i],questions:normalizeLibrary(questions),revision:revision+1,updatedAt:Date.now()};list[i]=next;writeCollection(store,list);return next;}
 export function deleteQuiz(id,revision,store=localStorage){const list=collection(store),q=list.find(x=>x.id===id);if(!q||q.revision!==revision)throw Error('Quiz wurde inzwischen geändert. Bitte erneut prüfen.');writeCollection(store,list.filter(x=>x.id!==id));}
+
+ // Portable AI-friendly JSON format. Existing exports remain supported.
+ export const importTemplate=()=>({format:'brainquiz-elimination',version:1,questions:[
+ {prompt:'Welcher Planet ist der Sonne am nächsten?',solution:'Merkur',kind:'normal',difficulty:'leicht'},
+ {prompt:'Wie viele Sekunden hat eine Woche?',solution:604800,kind:'estimate',difficulty:'mittel'}
+ ]});
+ export const importPrompt='Erstelle eine gültige JSON-Datei für BrainQuiz Studio (Der Dümmste fliegt). Verwende das Format {"format":"brainquiz-elimination","version":1,"questions":[{"prompt":"Frage","solution":"Antwort","kind":"normal","difficulty":"mittel"},{"prompt":"Schätzfrage mit Einheit in der Frage","solution":1234,"kind":"estimate","difficulty":"mittel"}]}. Keine Kategorien, keine doppelten Fragen. Jede Frage braucht eine korrekte Lösung. Bei Schätzfragen muss solution eine Zahl ohne Einheit sein. difficulty: leicht, mittel oder schwer. Optionale private notes als Text. Keine IDs nötig. Gib mir die fertige UTF-8-JSON-Datei zum Importieren.';
+ const importKey=q=>q.prompt.normalize('NFKC').toLocaleLowerCase('de').replace(/[\p{P}\s]+/gu,' ').trim();
+ export function prepareImport(text,existing=[],makeId=()=>crypto.randomUUID()){
+ let data;try{data=JSON.parse(String(text).replace(/^\uFEFF/,''))}catch{throw Error('Ungültiges JSON. Bitte eine vollständige JSON-Datei auswählen.')}
+ const rows=Array.isArray(data)?data:data?.questions;
+ if(!Array.isArray(rows)||!rows.length||rows.length>2000)throw Error('Die Datei muss 1 bis 2000 Fragen enthalten.');
+ const ids=new Set(existing.map(q=>q.id)),keys=new Set(existing.map(importKey)),questions=[],errors=[];let duplicates=0;
+ rows.forEach((row,index)=>{try{
+ if(!row||typeof row!=='object'||Array.isArray(row))throw Error('Ungültiger Eintrag.');
+ const prompt=row.prompt??row.frage,answer=row.solution??row.antwort;
+ const kind=row.kind??row.typ??'normal';
+ if(!['normal','estimate','schätzfrage','schaetzfrage'].includes(kind))throw Error('Unbekannter Fragetyp.');
+ if(typeof prompt!=='string'||!prompt.trim()||prompt.length>1000)throw Error('Frage fehlt oder ist zu lang.');
+ if(!['string','number'].includes(typeof answer)||!String(answer).trim()||String(answer).length>1000||typeof answer==='number'&&!Number.isFinite(answer))throw Error('Lösung fehlt oder ist ungültig.');
+ const q=normalizeQuestion({...row,id:ids.has(row.id)||!row.id?makeId():row.id,prompt,solution:String(answer),kind:kind==='normal'?'normal':'estimate'});
+ const key=importKey(q);if(keys.has(key)){duplicates++;return}
+ if(ids.has(q.id))throw Error('Doppelte ID.');ids.add(q.id);keys.add(key);questions.push(q);
+ }catch(e){errors.push({row:index+1,message:e.message})}});
+ if(existing.length+questions.length>2000)throw Error('Der Fragenpool darf insgesamt höchstens 2000 Fragen enthalten.');
+ return {questions,errors,duplicates,normal:questions.filter(q=>q.kind==='normal').length,estimate:questions.filter(q=>q.kind==='estimate').length,total:rows.length};
+ }
