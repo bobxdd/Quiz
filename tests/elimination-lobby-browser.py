@@ -36,6 +36,8 @@ async def main():
    await page.goto(url+'elimination.html')
    await page.evaluate("""() => localStorage.setItem('bq-elimination-library-v2',JSON.stringify({version:3,quizzes:[{id:'test-quiz',title:'Testquiz',revision:1,updatedAt:0,questions:[]}]}))""")
    await page.goto(url+'elimination-editor.html?quiz=test-quiz')
+   await expect(page.locator('.el-brand')).to_contain_text('Editor v16')
+   await expect(page.locator('.question-type-tab')).to_have_count(2)
    await page.locator('#prompt').fill('Welche Farbe?')
    await page.locator('#solution').fill('   ')
    await page.locator('#question-form button[type=submit]').click()
@@ -47,6 +49,7 @@ async def main():
    await page.locator('#question-form button[type=submit]').click()
    await expect(page.locator('.question-row')).to_have_count(1)
    await page.reload()
+   assert await page.locator('.question-row').evaluate('(row) => row.querySelector(".question-meta").getBoundingClientRect().bottom <= row.getBoundingClientRect().bottom + 1')
    await page.locator('.question-row').click()
    await expect(page.locator('.solution-upload img')).to_be_visible()
    for width in [1366,390]:
