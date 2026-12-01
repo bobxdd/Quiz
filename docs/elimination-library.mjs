@@ -31,11 +31,11 @@ function collection(store){
  const ids=new Set();return data.quizzes.map(q=>{if(!/^[a-zA-Z0-9_-]{8,80}$/.test(q.id)||ids.has(q.id)||!titleOf(q.title)||!Number.isSafeInteger(q.revision)||q.revision<1)throw Error('Quizverzeichnis beschädigt.');ids.add(q.id);return {...q,title:titleOf(q.title),questions:normalizeLibrary(q.questions)}});
 }
 function writeCollection(store,quizzes){store.setItem(KEY,JSON.stringify({version:3,quizzes}));}
-export function listQuizzes(store=localStorage){return collection(store).map(({questions,...q})=>({...q,count:questions.length,normalCount:questions.filter(x=>x.kind!=='estimate').length,estimateCount:questions.filter(x=>x.kind==='estimate').length}));}
+export function listQuizzes(store=localStorage){return collection(store).map(({questions,...q})=>({...q,count:questions.length,normalCount:questions.filter(x=>x.kind!=='estimate').length,estimateCount:questions.filter(x=>x.kind==='estimate').length,...playedCounts(questions,loadPlayed(q.id,store))}));}
 export function loadQuiz(id,store=localStorage){const q=collection(store).find(x=>x.id===id);if(!q)throw Error('Quiz nicht gefunden.');return q;}
 export function createQuiz(title,store=localStorage,makeId=()=>crypto.randomUUID()){const list=collection(store),id=makeId(),name=titleOf(title);if(!name||list.length>=100||!/^[a-zA-Z0-9_-]{8,80}$/.test(id)||list.some(x=>x.id===id))throw Error('Ungültiger Quizname oder Quizlimit erreicht.');const q={id,title:name,revision:1,updatedAt:Date.now(),questions:[]};writeCollection(store,[...list,q]);return q;}
 export function saveQuiz(id,revision,questions,store=localStorage){const list=collection(store),i=list.findIndex(q=>q.id===id);if(i<0||list[i].revision!==revision)throw Error('Quiz gelöscht oder in einem anderen Tab geändert. Bitte neu öffnen.');const next={...list[i],questions:normalizeLibrary(questions),revision:revision+1,updatedAt:Date.now()};list[i]=next;writeCollection(store,list);return next;}
-export function deleteQuiz(id,revision,store=localStorage){const list=collection(store),q=list.find(x=>x.id===id);if(!q||q.revision!==revision)throw Error('Quiz wurde inzwischen geändert. Bitte erneut prüfen.');writeCollection(store,list.filter(x=>x.id!==id));}
+export function deleteQuiz(id,revision,store=localStorage){const list=collection(store),q=list.find(x=>x.id===id);if(!q||q.revision!==revision)throw Error('Quiz wurde inzwischen geändert. Bitte erneut prüfen.');writeCollection(store,list.filter(x=>x.id!==id));store.removeItem?.(playedKey(id));}
 
  // Portable AI-friendly JSON format. Existing exports remain supported.
  export const importTemplate=()=>({format:'brainquiz-elimination',version:1,questions:[
@@ -63,3 +63,30 @@ export function deleteQuiz(id,revision,store=localStorage){const list=collection
  if(existing.length+questions.length>2000)throw Error('Der Fragenpool darf insgesamt höchstens 2000 Fragen enthalten.');
  return {questions,errors,duplicates,normal:questions.filter(q=>q.kind==='normal').length,estimate:questions.filter(q=>q.kind==='estimate').length,total:rows.length};
  }
+
+// Separate history record: gameplay must not overwrite question edits or images.
+// IDs and normalized wording both survive editing, duplicates and repeat imports.
+export const playedKey=id=>'bq-elimination-played-v1:'+id;
+export function loadPlayed(id,store=localStorage){
+ const raw=store.getItem(playedKey(id));if(raw===null)return {ids:[],prompts:[]};
+ const data=JSON.parse(raw);
+ if(!Array.isArray(data?.ids)||!Array.isArray(data?.prompts)||![...data.ids,...data.prompts].every(x=>typeof x==='string'))throw Error('Spielhistorie beschädigt. Bitte sichern, bevor du weiterspielst.');
+ return {ids:[...new Set(data.ids)],prompts:[...new Set(data.prompts)]};
+}
+export function mergePlayed(id,ids,prompts,store=localStorage){
+ const old=loadPlayed(id,store),next={ids:[...new Set([...old.ids,...ids])],prompts:[...new Set([...old.prompts,...prompts])]};
+ if(next.ids.length!==old.ids.length||next.prompts.length!==old.prompts.length)store.setItem(playedKey(id),JSON.stringify(next));
+ return next;
+}
+export function isPlayed(q,history){return history.ids.includes(q.id)||history.prompts.includes(importKey(q));}
+export function playedCounts(questions,history){
+ const playedKeys=new Set(questions.filter(q=>isPlayed(q,history)).map(importKey)),unique=new Set(),counts={playedCount:0,unplayedCount:0,unplayedNormal:0,unplayedEstimate:0};
+ for(const q of questions){const k=importKey(q);if(unique.has(k))continue;unique.add(k);if(playedKeys.has(k))counts.playedCount++;else{counts.unplayedCount++;q.kind==='estimate'?counts.unplayedEstimate++:counts.unplayedNormal++;}}
+ return counts;
+}
+export function unplayedQuestions(questions,history){
+ const used=new Set(questions.filter(q=>isPlayed(q,history)).map(importKey)),seen=new Set();
+ return questions.filter(q=>{const k=importKey(q);if(used.has(k)||seen.has(k))return false;seen.add(k);return true});
+}
+export function markPlayedQuestion(id,q,store=localStorage){return mergePlayed(id,[q.id],[importKey(q)],store);}
+export function resetPlayed(id,store=localStorage){store.removeItem(playedKey(id));}
