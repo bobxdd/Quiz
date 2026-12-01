@@ -79,14 +79,15 @@ export function mergePlayed(id,ids,prompts,store=localStorage){
  return next;
 }
 export function isPlayed(q,history){return history.ids.includes(q.id)||history.prompts.includes(importKey(q));}
+export function playedMatcher(questions,history){const ids=new Set(history.ids),keys=new Set(history.prompts);for(const q of questions)if(ids.has(q.id))keys.add(importKey(q));return q=>ids.has(q.id)||keys.has(importKey(q));}
 export function playedCounts(questions,history){
- const playedKeys=new Set(questions.filter(q=>isPlayed(q,history)).map(importKey)),unique=new Set(),counts={playedCount:0,unplayedCount:0,unplayedNormal:0,unplayedEstimate:0};
- for(const q of questions){const k=importKey(q);if(unique.has(k))continue;unique.add(k);if(playedKeys.has(k))counts.playedCount++;else{counts.unplayedCount++;q.kind==='estimate'?counts.unplayedEstimate++:counts.unplayedNormal++;}}
+ const isUsed=playedMatcher(questions,history),unique=new Set(),counts={playedCount:0,unplayedCount:0,unplayedNormal:0,unplayedEstimate:0};
+ for(const q of questions){const k=importKey(q);if(unique.has(k))continue;unique.add(k);if(isUsed(q))counts.playedCount++;else{counts.unplayedCount++;q.kind==='estimate'?counts.unplayedEstimate++:counts.unplayedNormal++;}}
  return counts;
 }
 export function unplayedQuestions(questions,history){
- const used=new Set(questions.filter(q=>isPlayed(q,history)).map(importKey)),seen=new Set();
- return questions.filter(q=>{const k=importKey(q);if(used.has(k)||seen.has(k))return false;seen.add(k);return true});
+ const isUsed=playedMatcher(questions,history),seen=new Set();
+ return questions.filter(q=>{const k=importKey(q);if(isUsed(q)||seen.has(k))return false;seen.add(k);return true});
 }
 export function markPlayedQuestion(id,q,store=localStorage){return mergePlayed(id,[q.id],[importKey(q)],store);}
 export function resetPlayed(id,store=localStorage){store.removeItem(playedKey(id));}
