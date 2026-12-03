@@ -16,8 +16,8 @@ export const identity=()=>({id:'a'.repeat(32),secret:'b'.repeat(32)});
 export async function host(join,message,presence){
  const online=new Set();
  window.__elLobby={add(id,name){join(id,name);online.add(id);presence()},
- ready(id){message(id,{t:'ready',ready:true})},sent:[]};
- return {room:'ABCDEFGH',connected:id=>online.has(id),send:(id,s)=>window.__elLobby.sent.push(s),remove:id=>online.delete(id),close(){}};
+ ready(id){message(id,{t:'ready',ready:true})},sent:[],byId:{}};
+ return {room:'ABCDEFGH',connected:id=>online.has(id),send:(id,s)=>{window.__elLobby.sent.push(s);window.__elLobby.byId[id]=s},remove:id=>online.delete(id),close(){}};
 }
 export async function join(){throw Error('Test transport: host only')}
 """
@@ -132,6 +132,54 @@ async def main():
    await page.goto(url+'elimination.html')
    await page.locator('[data-act=host]').click()
    await expect(page.locator('.pool-stats strong')).to_have_text(['0','1'])
+   # Full sequential final in the real host UI, observing actual per-player packets.
+   await page.locator('[data-act=back]').click()
+   await page.evaluate("""() => localStorage.setItem('bq-elimination-library-v2',JSON.stringify({version:3,quizzes:[{id:'final-quiz',title:'Finaltest',revision:1,updatedAt:0,questions:Array.from({length:12},(_,i)=>({id:'final-question-'+i,prompt:'Finalfrage '+i,solution:'Geheimlösung '+i,kind:'normal'}))}]}))""")
+   await page.reload()
+   await page.locator('[data-act=host]').click()
+   await page.evaluate("""() => {for(let i=1;i<=2;i++){let id=String(i).repeat(32);window.__elLobby.add(id,'Finalist '+i);window.__elLobby.ready(id)}}""")
+   await page.clock.install()
+   await page.locator('[data-act=begin]').click()
+   await page.locator('[data-act=reveal]').click()
+   first=[]
+   async def packet(player):
+    return await page.evaluate("(id)=>window.__elLobby.byId[id]",str(player)*32)
+   for i in range(12):
+    a,b=await packet(1),await packet(2)
+    assert a['current']=='1'*32 and a['question']['prompt']
+    assert b['question'] is None and b['finalHidden']
+    first.append(a['question']['prompt'])
+    await page.locator('[data-act=correct]').click()
+    await expect(page.locator('.answer-reveal-card')).to_have_count(0)
+    a,b=await packet(1),await packet(2)
+    assert 'solution' not in a['review'] and 'correct' not in a['review']
+    assert not b['review']['prompt'] and 'reveal' not in b['review']
+    assert a['players'][0]['answers']==[None]*(i+1)
+    if i==11: await expect(page.locator('[data-act=advance]')).to_have_text('Zweiten Finalisten starten')
+    await page.locator('[data-act=advance]').click()
+   assert len(set(first))==12
+   await expect(page.locator('.pool-stats strong')).to_have_text(['0','0'])
+   for i in range(12):
+    a,b=await packet(1),await packet(2)
+    assert a['question']['prompt']==b['question']['prompt']==first[i]
+    assert b['current']=='2'*32
+    assert 'Geheimlösung' not in str(a) and 'Geheimlösung' not in str(b)
+    await page.locator('[data-act=wrong]').click()
+    await expect(page.locator('.answer-reveal-card')).to_be_visible()
+    a,b=await packet(1),await packet(2)
+    assert a['review']['reveal']['solution']==b['review']['reveal']['solution']
+    assert a['review']['solution']=='Geheimlösung '+first[i].split()[-1]
+    assert 'correct' not in a['review'] and a['result'] is None
+    await expect(page.locator('.answer-reveal-header .status-wrong')).to_have_count(0)
+    await expect(page.locator('[data-act=advance]')).to_be_disabled()
+    await page.clock.fast_forward(4200)
+    await expect(page.locator('[data-act=advance]')).to_be_enabled()
+    await page.locator('[data-act=advance]').click()
+   final=await packet(2)
+   assert final['phase']=='finished' and final['winner']=='1'*32
+   assert final['result']['scores']=={'1'*32:12,'2'*32:0}
+   assert all(v is None for player in final['players'] for v in player['answers'])
+   await expect(page.locator('.stage-content h2')).to_have_text('Gewinner: Finalist 1')
    assert not errors,errors
    print('PASS elimination editor validation, image storage, responsive lobby, private answers, timed reveal and replay',flush=True)
    await browser.close()
