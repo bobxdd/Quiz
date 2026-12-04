@@ -54,3 +54,5 @@ New rooms use sequential common reveal after sealed single ballot. Blue then Red
 
 ## V13: manual League results and captain judgments
 Captain-review sessions require only the winning team, never KDA or an API. No synthetic default stats, no automatic task proposal or mandatory justification. The revealed role's exact instructions, target, optional win requirement, public team opinions and captain confirmation are the only review inputs. The match win, closed imposter vote and confirmed task result determine points; unknown/unconfirmed tasks are not treated as failed and booking stays blocked until all reviews. Legacy non-captain sessions retain their old input path for compatibility. Winner correction uses the existing confirmed task judgments, recalculating any win-dependent awards. No extra server or API.
+
+Manual-review score card displays configured task reward/failure and awarded task points after confirmation, including the optional win gate. Public opinions are optional (Discord discussion may be sufficient). Three-round manual-only regression includes both verdicts and winner correction undo/redo; old stats are not recreated by corrections.
