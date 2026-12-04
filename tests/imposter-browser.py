@@ -27,11 +27,20 @@ with tempfile.TemporaryDirectory() as data:
                     return json.load(r)
             h=page();h.goto(base);h.locator('input[name="name"]').fill("Host")
             h.locator('input[name="playing"]').uncheck()
+            expect(h.locator('input[name="moderator"]')).to_be_enabled()
             h.locator('input[name="rounds"]').fill("1")
             h.locator('input[name="autoAdvance"]').uncheck()
             h.get_by_role("button",name="Lobby erstellen",exact=True).click()
             expect(h.get_by_role("heading",name="Crew",exact=True)).to_be_visible(timeout=10000)
             code=snapshot(h)["code"]
+            h.get_by_role('button',name='Alle Spezialrollen aus',exact=True).click()
+            h.get_by_role('button',name='Lobby-Einstellungen speichern',exact=True).click()
+            expect(h.locator('.pool-count')).to_have_text('0 / 8 Spezialrollen aktiviert')
+            assert snapshot(h)['settings']['enabled']==[]
+            h.get_by_role('button',name='Alle Spezialrollen an',exact=True).click()
+            h.get_by_role('button',name='Lobby-Einstellungen speichern',exact=True).click()
+            expect(h.locator('.pool-count')).to_have_text('8 / 8 Spezialrollen aktiviert')
+            assert len(snapshot(h)['settings']['enabled'])==8
             players=[]
             for i in range(10):
                 p=page();p.goto(base+"/?code="+code)
@@ -87,6 +96,9 @@ with tempfile.TemporaryDirectory() as data:
                 except AssertionError:
                     print("Voting debug", i, snapshot(p).get("phase"), snapshot(p).get("hasVoted"), p.locator("#status").inner_text())
                     raise
+            for _ in range(50):
+                if len(snapshot(h)['voted'])==10: break
+                time.sleep(.1)
             h.get_by_role("button",name="Voting abschließen",exact=True).click()
             for i in range(10):
                 h.get_by_role("button",name="Nächste Rolle aufdecken",exact=True).click(timeout=10000)

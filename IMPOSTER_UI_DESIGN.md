@@ -22,3 +22,5 @@ Follow-up: shared HUD phase timer and connection status, per-round scoreboard, l
 
 ## Matte contrast / scoring update
 All role palettes and neutral HUD reduced to matte dark surfaces with restrained accents; readable neutral headings, explicit team/status labels, no large neon glow. Native sprites unchanged. Independent configurable win, loss, task, and voting awards; default Imposter 0/2/3/0, other built-in roles 2/0/2/1. Before each draft, the host may set the special-role pool, individually or together. Base roles stay mandatory. Playing host is always blind, takes one player slot, cannot force close voting before all eligible votes or real automatic deadline. Explicit external moderator option only when not playing.
+
+Follow-up: points also editable in the first lobby, locked after first start; playing host cannot shorten a live voting timer. Vote-close accepts an otherwise stale revision when round/phase/attempt match, avoiding collisions with incoming ballots. External host can still explicitly close early. No claim of production deployment.
