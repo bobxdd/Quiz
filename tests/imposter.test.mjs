@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newRoom,join,act,view,actor} from '../imposter-server/engine.mjs';
+import {newRoom as createRoom,join,act,view,actor} from '../imposter-server/engine.mjs';
+const newRoom=(code,name,settings={},playing=true)=>createRoom(code,name,{captainReview:false,...settings},playing);
 function setup(){let r=newRoom('TEST','Host',{rounds:2,special:3,enabled:['Detective','Mayor','Bodyguard']},false);for(let i=0;i<10;i++)join(r,'P'+i);let h=r.players[0];act(r,h,{type:'random'});act(r,h,{type:'deal'});return {r,h}}
 test('one impostor per team; blind host and participant projections',()=>{const {r,h}=setup();for(const t of ['blue','red'])assert.equal(r.teams[t].filter(id=>r.roles[id].role==='Imposter').length,1);const v=view(r,h);assert.equal(v.own,null);assert.equal(v.revealed.length,0);assert.ok(!JSON.stringify(v).includes(h.token));let p=r.players[1];assert.deepEqual(view(r,p).own,r.roles[p.id]);assert.throws(()=>act(r,p,{type:'reset'}));assert.throws(()=>actor(r,'bad'))});
 test('private scan only once and no inspection leak',()=>{const {r,h}=setup();const d=r.players.find(p=>r.roles[p.id]?.role==='Detective'),t=r.players.find(p=>p.playing&&p.id!==d.id);act(r,d,{type:'inspect',id:t.id});assert.equal(view(r,d).own.inspection.role,r.roles[t.id].role);assert.equal(view(r,h).own,null);assert.throws(()=>act(r,d,{type:'inspect',id:t.id}))});

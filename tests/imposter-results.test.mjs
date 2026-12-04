@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newRoom,join,act,view} from '../docs/imposter-engine.mjs';
+import {newRoom as createRoom,join,act,view} from '../docs/imposter-engine.mjs';
+const newRoom=(code,name,settings={},playing=true)=>createRoom(code,name,{captainReview:false,...settings},playing);
 import {verdictFor,sessionRows} from '../docs/imposter-ui.mjs';
 test('three games: sealed ballots, direct scoring, tie, mirrored roles, correction and final totals',()=>{
  const r=newRoom('TEST','Host',{rounds:3,enabled:['Bodyguard'],special:1,imposters:{blue:2,red:2},autoAdvance:false},true),h=r.players[0];

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {coordinator} from '../docs/imposter-room.mjs';
 test('browser host coordinator: private single vote, two imposters, restore and undo',()=>{
  let saved=null;let room=coordinator(null,r=>saved=structuredClone(r));
- const h=room.create({name:'Host',playing:true,settings:{rounds:1,imposters:{blue:2,red:2},enabled:[],autoAdvance:false}});
+ const h=room.create({name:'Host',playing:true,settings:{captainReview:false,rounds:1,imposters:{blue:2,red:2},enabled:[],autoAdvance:false}});
  const players=[h,...Array.from({length:9},(_,i)=>room.request(h.code+'/join',{name:'P'+i}))];
  const a=(body,who=h)=>room.request(h.code+'/act',body,who.token),v=(who=h)=>room.request(h.code+'/view',undefined,who.token);
  a({type:'random'});a({type:'deal'});const projections=players.map(v);
