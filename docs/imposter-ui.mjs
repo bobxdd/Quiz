@@ -45,7 +45,7 @@ export function roleBrief(role,definition={},limit=4){if(role==='Detective')role
   Bodyguard:[match,'Dein zugeteilter Schützling darf höchstens '+limit+' Tode haben. Unterstütze ihn, ohne deine Rolle offenzulegen.'],
   Jester:[match,'Sorge dafür, dass dein Team dich nach dem Spiel als Imposter abwählt, ohne die League-Partie absichtlich zu verlieren.'],
   Lawyer:[match,'Verhindere, dass dein zugeteilter Mandant bei der Abstimmung abgewählt wird.'],
-  Pacifist:[match,'Erreiche die niedrigste Killbeteiligung im eigenen Team: (Kills + Assists) / Teamkills. Gleichstände zählen; ohne Teamkills gibt es keinen Aufgabenbonus.'],
+  Pacifist:[match,'Erreiche die niedrigste Killbeteiligung im eigenen Team: (Kills + Assists) / Teamkills. Kein absichtliches Nichtstun; Gleichstände und Null-Teamkills nach Hausregel bewerten.'],
   Hater:[match,'Sorge dafür, dass dein zugeteilter Rivale bei der einzigen Abstimmung abgewählt wird.'],
   Engineer:[match,'Erreiche die meisten Assists in deinem Team. Gleichstände zählen.']
  };
@@ -71,4 +71,4 @@ export function sessionRows(history,ranking,adjustments=[]){
  });
 }
 
-export function roleOrigin(role){return ({Imposter:'Kiboster-Grundprinzip · Punkte Hausregel',Crewmate:'Kiboster-Grundrolle · Punkte Hausregel',Spy:'Spion · Scan-Fähigkeit nicht originalverifiziert',Detective:'Spion (ältere Session) · Scan-Fähigkeit nicht originalverifiziert',Bodyguard:'Originalrolle · Todeslimit Hausregel, nicht verifiziert',Jester:'Originalrolle · genaue Siegbedingung nicht verifiziert',Lawyer:'Originalrolle (Anwalt) · genaue Bedingung nicht verifiziert',Mayor:'Originalrolle (Bürgermeister) · Stimmgewicht nicht verifiziert',Pacifist:'Kiboster · niedrigste Killbeteiligung, Details Hausregel',Hater:'Originalrolle · geheimer Rivale; genaue Wertung nicht verifiziert',Engineer:'Eigene BrainQuiz-Zusatzrolle · kein Kiboster-Original'})[role]??'Eigene Rolle'}
+export function roleOrigin(role){const origins={Imposter:'Kiboster-Grundprinzip · Punkte Hausregel',Crewmate:'Kiboster-Grundrolle · Punkte Hausregel',Spy:'Spion · Scan-Fähigkeit nicht originalverifiziert',Detective:'Spion (ältere Session) · Scan-Fähigkeit nicht originalverifiziert',Bodyguard:'Originalrolle · Todeslimit Hausregel, nicht verifiziert',Jester:'Kiboster · selbst gewählt werden und gewinnen; Punkte Hausregel',Lawyer:'Originalrolle (Anwalt) · genaue Bedingung nicht verifiziert',Mayor:'Originalrolle (Bürgermeister) · Stimmgewicht nicht verifiziert',Pacifist:'Kiboster · niedrigste Killbeteiligung, Details Hausregel',Hater:'Originalrolle · geheimer Rivale; genaue Wertung nicht verifiziert',Engineer:'Eigene BrainQuiz-Zusatzrolle · kein Kiboster-Original'};return Object.hasOwn(origins,role)?origins[role]:'Eigene Rolle'}

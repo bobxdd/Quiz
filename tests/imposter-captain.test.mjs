@@ -47,3 +47,5 @@ test('three games without KDA: manual review, positive and negative verdicts, wi
  }
  const v=view(r,h);assert.equal(v.phase,'finished');assert.equal(v.history.length,3);for(const x of v.ranking)assert.equal(x.total,v.history.reduce((n,h)=>n+h.scores.find(s=>s.id===x.id).total,0));
 });
+
+test('Jester win gate defaults on and remains explicitly configurable',()=>{assert.equal(newRoom('TEST','Host').settings.taskRequiresWin.Jester,true);assert.equal(newRoom('TEST','Host',{taskRequiresWin:{Jester:false}}).settings.taskRequiresWin.Jester,false)});

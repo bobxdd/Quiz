@@ -36,3 +36,4 @@ jobs:
           node-version: '22'
       - run: python -m pip install --disable-pip-version-check playwright==1.65.0
       - run: python tests/imposter-browser.py
+      - run: python tests/imposter-peer-browser.py

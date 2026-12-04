@@ -34,6 +34,8 @@ jobs:
           failed=0
           # Run the newest visual-UX guard first so a viewport regression fails
           # promptly rather than after the entire legacy browser suite.
+          timeout -k 10s 180s python tests/imposter-browser.py
+          timeout -k 10s 180s python tests/imposter-peer-browser.py
           timeout -k 10s 120s python tests/elimination-lobby-browser.py
           timeout -k 10s 120s python tests/visual-answer-usability-browser.py
           timeout -k 10s 120s python tests/joker-browser.py

@@ -16,13 +16,13 @@ export function peerTransport(){
   p.on('error',()=>{});try{await waitOpen(p)}catch(e){stopHost();throw e}hostTimer=setInterval(()=>{try{room.tick()}catch(e){console.error('Imposter timer',e)}},500);
  }
  async function ensureGuest(code){if(!safeCode(code))throw Error('Lobbycode muss acht Zeichen haben');if(conn?.open&&guestCode===code)return;if(connecting&&guestCode===code)return connecting;
-  stopGuest();guestCode=code;const task=(async()=>{const Peer=await loadPeerJS();const p=new Peer(peerOptions());guestPeer=p;p.on('error',()=>{});p.on('disconnected',()=>{if(!p.destroyed)try{p.reconnect()}catch{}});await waitOpen(p);if(guestPeer!==p)throw Error('Verbindung abgebrochen');
+  stopGuest();guestCode=code;let task;task=(async()=>{const Peer=await loadPeerJS();if(connecting!==task)throw Error('Verbindungsversuch ersetzt');const p=new Peer(peerOptions());guestPeer=p;p.on('error',()=>{});p.on('disconnected',()=>{if(!p.destroyed)try{p.reconnect()}catch{}});await waitOpen(p);if(guestPeer!==p)throw Error('Verbindung abgebrochen');
    const c=p.connect(prefix+code.toLowerCase(),{reliable:true,serialization:'json'});conn=c;const receive=stateReceiver(msg=>{const x=waiting.get(msg.rev);if(!x)return;waiting.delete(msg.rev);clearTimeout(x.timer);msg.error?x.reject(Error(msg.error)):x.resolve(msg.data)});
    c.on('data',receive);c.on('close',()=>{if(conn===c){conn=null;failPending()}});c.on('error',()=>{if(conn===c){conn=null;failPending()}});
    await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{c.close();reject(Error('WebRTC-Datenkanal konnte nicht verbunden werden. Netzwerk oder TURN prüfen.'))},26000);c.once('open',()=>{clearTimeout(timeout);resolve()});c.once('error',e=>{clearTimeout(timeout);reject(Error(peerError(e))) });c.once('close',()=>{clearTimeout(timeout);reject(Error('Verbindung geschlossen'))})});
-  })();connecting=task;try{await task}catch(e){stopGuest();throw e}finally{if(connecting===task)connecting=null}}
+  })();connecting=task;try{await task}catch(e){if(connecting===task)stopGuest();throw e}finally{if(connecting===task)connecting=null}}
  async function request(path,body,token){
-  if(path==='create'){stopGuest();stopHost();const room=coordinator(null,save),result=room.create(body);await openHost(room);return result}
+  if(path==='create'){stopGuest();stopHost();let initial,created=false;const room=coordinator(null,next=>{if(created)save(next);else initial=next}),result=room.create(body);await openHost(room);try{save(initial);created=true}catch(e){stopHost();throw Error('Lobby konnte nicht lokal gespeichert werden: '+e.message)}return result}
   const code=String(path).split('/')[0];
   if(hostRoom?.code()===code&&hostRoom.hostToken()===token)return hostRoom.request(path,body,token);
   if(token&&!hostRoom){let stored=null;try{stored=JSON.parse(localStorage.getItem(storage)||'null')}catch{}if(stored?.code===code&&stored.players.find(p=>p.id===stored.host)?.token===token){const room=coordinator(stored,save);await openHost(room);return room.request(path,body,token)}}
