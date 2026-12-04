@@ -17,3 +17,5 @@ Private role-dependent full HUD tokens for ten built-in roles and validated cust
 
 ## Remaining
 Formal visual/accessibility audit, full browser test result for this commit, exact original Kiboster Spokesman rules, additional original Hater art, production hosting. Themes use selected semantic colors matching earlier design, not an automatic recoloring of existing assets. UI shadows are CSS 2.5D, not 3D meshes.
+
+Follow-up: shared HUD phase timer and connection status, per-round scoreboard, leader strip, focus/disclosure retention on polling, explicit abstention confirmation, diagnostic browser test output. Browser automation disables phase auto-advance to avoid timing-dependent test failures; game default remains unchanged.

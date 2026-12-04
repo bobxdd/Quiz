@@ -28,6 +28,7 @@ with tempfile.TemporaryDirectory() as data:
             h=page();h.goto(base);h.locator('input[name="name"]').fill("Host")
             h.locator('input[name="playing"]').uncheck()
             h.locator('input[name="rounds"]').fill("1")
+            h.locator('input[name="autoAdvance"]').uncheck()
             h.get_by_role("button",name="Lobby erstellen",exact=True).click()
             expect(h.get_by_role("heading",name="Crew",exact=True)).to_be_visible(timeout=10000)
             code=snapshot(h)["code"]
@@ -81,7 +82,11 @@ with tempfile.TemporaryDirectory() as data:
                     idx=next(j for j,x in enumerate(initial) if x["team"]==v["team"] and x["own"]["role"]=="Imposter")
                     p.locator('.candidate').filter(has_text='P'+str(idx)).click()
                     p.get_by_role('button',name='Stimme verbindlich abgeben',exact=True).click()
-                expect(p.get_by_text("Stimme verbindlich abgegeben.",exact=True)).to_be_visible(timeout=10000)
+                try:
+                    expect(p.get_by_text("Stimme verbindlich abgegeben.",exact=True)).to_be_visible(timeout=10000)
+                except AssertionError:
+                    print("Voting debug", i, snapshot(p).get("phase"), snapshot(p).get("hasVoted"), p.locator("#status").inner_text())
+                    raise
             h.get_by_role("button",name="Voting abschließen",exact=True).click()
             for i in range(10):
                 h.get_by_role("button",name="Nächste Rolle aufdecken",exact=True).click(timeout=10000)
