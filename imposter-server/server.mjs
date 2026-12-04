@@ -19,7 +19,7 @@ const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');
  if(!url.pathname.startsWith('/api/')){
   const path=url.pathname==='/'?'imposter.html':url.pathname.slice(1);
-  if(!['imposter.html','imposter.css','imposter.mjs','imposter-ui.mjs'].includes(path)&&!/^imposter-assets\/[a-z]+\.png$/.test(path)){res.writeHead(404);return res.end()}
+  if(!['imposter.html','imposter.css','imposter.mjs','imposter-ui.mjs','imposter-engine.mjs','imposter-rules.mjs'].includes(path)&&!/^imposter-assets\/[a-z]+\.png$/.test(path)){res.writeHead(404);return res.end()}
   try{const content=readFileSync(resolve(root,path));res.writeHead(200,{'Content-Type':{'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.png':'image/png'}[extname(path)]});return res.end(content)}catch{res.writeHead(404);return res.end()}
  }
  try{

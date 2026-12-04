@@ -135,6 +135,7 @@ export function act(r,p,a){
  case 'voting':host(r,p);phase(r,'discussion');r.phase='vote';r.deadline=Date.now()+(r.settings.voting??60)*1000;break;
  case 'vote':phase(r,'vote','runoff');{const t=teamOf(r,p.id);assert(t&&r.roles[p.id],'Kein Teilnehmer');const candidates=r.phase==='runoff'?r.runoff[t]:r.teams[t];assert(candidates&&(a.id===null||a.id!==p.id&&candidates.includes(a.id)),'Ungültiger Vote');assert(!Object.hasOwn(r.votes,p.id),'Stimme bereits abgegeben');r.votes[p.id]=a.id}break;
  case 'close':host(r,p);phase(r,'vote','runoff');{const eligible=ids(r).filter(id=>r.phase==='vote'||r.runoff[teamOf(r,id)]);assert(a.expired===true&&r.settings.autoAdvance!==false&&r.deadline&&Date.now()>=r.deadline||eligible.every(id=>Object.hasOwn(r.votes,id))||a.force===true&&!p.playing,'Noch nicht alle Stimmen abgegeben');}closeVotes(r);if(r.phase==='runoff')r.deadline=Date.now()+(r.settings.voting??60)*1000;break;
+ case 'evaluate':host(r,p);phase(r,'reveal');r.reveal=10;book(r);break;
  case 'undo-book':host(r,p);phase(r,'score','finished');assert(!r.adjustments.some(x=>x.round===r.round),'Zuerst Punkteänderungen rückgängig machen');assert(r.history.at(-1)?.round===r.round,'Keine Buchung');r.history.pop();r.phase='reveal';break;
  case 'undo-reveal':host(r,p);phase(r,'reveal');assert(r.reveal>0,'Nichts zum Zurückgehen');r.reveal--;break;
  case 'reveal':host(r,p);phase(r,'reveal');assert(r.reveal<10,'Alle Rollen aufgedeckt');r.reveal++;break;
