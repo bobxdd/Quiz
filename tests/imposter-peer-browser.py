@@ -30,6 +30,7 @@ try:
         host.locator('input[name=rounds]').fill('1')
         host.locator('input[name=autoAdvance]').uncheck()
         host.locator('input[name=special]').fill('1')
+        host.get_by_text('Rollen- und Punkteeditor',exact=True).click()
         button(host,'Alle Spezialrollen aus').click()
         host.locator('input[name=role][value=Bodyguard]').check()
         button(host,'Lobby erstellen').click()
@@ -50,6 +51,10 @@ try:
         # A non-host reload must reconnect with the same role.
         guest=players[1];guest_id=next(x['id'] for x in r['players'] if x['token']==get(guest)['token'])
         guest.reload();expect(guest.locator('.role:visible h2')).to_have_text(r['roles'][guest_id]['role'],timeout=15000)
+        host_role=r['roles'][r['host']]['role']
+        host.reload()
+        expect(host.locator('.role:visible h2')).to_have_text(host_role,timeout=15000)
+        expect(guest.locator('.role:visible h2')).to_have_text(r['roles'][guest_id]['role'],timeout=15000)
         host.locator('#match-result > summary').click()
         host.locator('#stats input[name=winner][value=blue]').check()
         button(host,'Ergebnis speichern').click();button(host,'Voting öffnen').click(timeout=15000)
