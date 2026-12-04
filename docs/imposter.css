@@ -56,3 +56,6 @@ button:active:not(:disabled){box-shadow:0 1px 0 var(--edge);transform:translateY
 @media(max-width:520px){.award-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rules-panel .role-gallery{grid-template-columns:1fr}}
 
 #pool-config .points-grid{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:520px){#pool-config .points-grid{grid-template-columns:repeat(2,minmax(0,1fr))}} .panel .role-gallery article{overflow-wrap:anywhere} .panel details{margin-top:12px} .panel details[open]>summary{margin-bottom:12px}
+
+/* League companion QoL: optional position selection, calm preparation, result entry. */
+.lane-grid{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.lane-grid button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 -3px var(--accent),0 3px 0 var(--edge)}.lane-tag{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:1px 5px;margin-left:4px}.league-prep .muted{margin:8px 0}.backend-notice{border-left:3px solid #b8a480}.backend-notice a{color:var(--highlight)}textarea{width:100%;resize:vertical;min-height:100px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:10px;font:inherit}.league-prep h3{margin-top:16px}#match-result summary{font-weight:700;color:var(--text)}

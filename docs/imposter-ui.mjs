@@ -19,3 +19,17 @@ const info={lobby:'Sammle die Crew und bereite den Einsatz vor.',draft:'Captains
 export const phaseInfo=p=>info[p]??'Warte auf den nächsten Schritt.';
 export function menuFor(s,streamer=false){return [['mission','Einsatz','01'],['teams','Teams','02'],...(!streamer&&s.playing?[['role','Meine Rolle','03']]:[]),['results','Rangliste','04'],['rules','Rollen & Regeln','05'],...(s.host?[['host','Host-Zentrale','06']]:[]),['settings','Einstellungen','07']]}
 export function sectionFor(title,phase,grid=false){if(grid)return ['lobby','draft','ready'].includes(phase)?'mission':'teams';if(title==='Deine geheime Rolle'||title==='Privater Bereich')return phase==='match'?'mission':'role';if(['Rangliste','Session-Statistik'].includes(title))return ['score','finished'].includes(phase)?'mission':'results';if(['Host-Werkzeuge','Timer','Privater Moderatorbereich','Matchdaten korrigieren'].includes(title))return 'host';if(title==='Host-Korrekturen')return 'mission';return 'mission'}
+
+export function parseKda(text,players){
+ const rows=String(text).trim().split(/\r?\n/).filter(x=>x.trim());
+ if(rows.length!==players.length)throw Error('Genau '+players.length+' Zeilen erforderlich.');
+ const out={};
+ for(let i=0;i<rows.length;i++){
+  const m=rows[i].trim().match(/^(?:(.*?)\s+)?(\d{1,3})\s*[\/,;\t ]\s*(\d{1,3})\s*[\/,;\t ]\s*(\d{1,3})$/);
+  if(!m)throw Error('Zeile '+(i+1)+': Name (optional) und K/D/A erwartet.');
+  const p=m[1]?players.find(x=>x.name.toLowerCase()===m[1].trim().toLowerCase()):players[i];
+  if(!p||Object.hasOwn(out,p.id))throw Error('Zeile '+(i+1)+': unbekannter oder doppelter Spieler.');
+  out[p.id]=m.slice(2).map(Number);
+ }
+ return out;
+}

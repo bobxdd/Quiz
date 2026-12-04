@@ -80,6 +80,9 @@ with tempfile.TemporaryDirectory() as data:
             players[0].get_by_role("button",name="Zur Startseite",exact=True).click()
             players[0].get_by_role("button",name="Wiederverbinden",exact=True).click()
             expect(players[0].locator(".role:visible h2")).to_have_text(initial[0]["own"]["role"],ignore_case=True,timeout=10000)
+            players[0].get_by_role("button",name="Rolle verstanden",exact=True).click()
+            assert snapshot(players[0])["roleAcknowledged"]
+            h.locator("#match-result summary").click()
             h.get_by_role("button",name="Ergebnis speichern",exact=True).click()
             h.get_by_role("button",name="Voting öffnen",exact=True).click(timeout=10000)
             for i,p in enumerate(players):

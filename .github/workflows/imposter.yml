@@ -1,7 +1,7 @@
 name: Imposter focused tests
 on:
   push:
-    branches: [league-imposter-v1]
+    branches: [main, league-imposter-v1]
   pull_request:
     paths:
       - 'imposter-server/**'
