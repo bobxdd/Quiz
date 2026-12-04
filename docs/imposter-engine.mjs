@@ -2,7 +2,7 @@ import {randomInt,randomHex,roleRules} from './imposter-rules.mjs';
 export const roles={
  Imposter:{color:'#ff334e',goal:'escape',match:'loss',text:'Verliere das Match, ohne abgewählt zu werden.'},
  Crewmate:{color:'#a7d7d4',goal:'catch',text:'Gewinne und enttarne den Imposter.'},
- Detective:{color:'#8da7ff',goal:'catch',ability:'inspect',text:'Überprüfe einmal geheim einen anderen Spieler.'},
+ Spy:{color:'#8da7ff',goal:'catch',ability:'inspect',text:'Überprüfe einmal geheim einen anderen Spieler.'},
  Bodyguard:{color:'#e4bc75',goal:'protect',target:true,text:'Dein Schützling darf das Todeslimit nicht überschreiten.'},
  Jester:{color:'#ed64cb',goal:'self',text:'Gewinne, aber lass dich als Imposter abwählen.'},
  Lawyer:{color:'#54bcb9',goal:'defend',target:true,text:'Verhindere die Abwahl deines Mandanten.'},
@@ -17,12 +17,12 @@ const goalNames={catch:'Team enttarnt Imposter',protect:'Todeslimit des Zielspie
 const catalog=r=>r.catalog??roles;
 function buildCatalog(settings){
  const out=structuredClone(roles),custom=settings.custom??[];
- for(const role of ['Crewmate','Imposter','Detective','Mayor']){out[role].goal=null;out[role].kind=['Crewmate','Imposter'].includes(role)?'base':'ability'}
+ for(const role of ['Crewmate','Imposter','Spy','Mayor']){out[role].goal=null;out[role].kind=['Crewmate','Imposter'].includes(role)?'base':'ability'}
  for(const role of Object.keys(out))out[role].kind??='task';
  assert(Array.isArray(custom)&&custom.length<=12,'Maximal 12 eigene Rollen');
  for(const item of custom){
   const n=String(item.name??'').trim(),goal=item.goal;
-  assert(/^[A-Za-z][A-Za-z0-9 _-]{1,23}$/.test(n)&&!Object.keys(out).some(x=>x.toLowerCase()===n.toLowerCase())&&n.toLowerCase()!=='spokesman','Ungültiger oder bereits verwendeter Rollenname');
+  assert(/^[A-Za-z][A-Za-z0-9 _-]{1,23}$/.test(n)&&!Object.keys(out).some(x=>x.toLowerCase()===n.toLowerCase())&&!['spokesman','detective'].includes(n.toLowerCase()),'Ungültiger oder bereits verwendeter Rollenname');
   assert(Object.hasOwn(goalNames,goal)&&['win','loss'].includes(item.match),'Ungültiges Rollenziel');
   assert(/^#[0-9a-f]{6}$/i.test(item.color)&&integer(item.weight??1,1,2),'Ungültige Darstellung oder Stimme');
   const target=['protect','defend','rival'].includes(goal);
@@ -35,8 +35,17 @@ const assert=(ok,msg)=>{if(!ok)throw new Error(msg)};
 const pick=a=>a[randomInt(a.length)];
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
 const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+// Accept old Detective presets without renaming roles already dealt in saved games.
+function normalizeRoleSettings(settings){
+ const s={...settings},rename=x=>x==='Detective'?'Spy':x,keys=o=>Object.fromEntries(Object.entries(o??{}).map(([k,v])=>[rename(k),v]));
+ if(Array.isArray(s.enabled))s.enabled=s.enabled.map(rename);
+ for(const k of ['points','outcomes','failures','taskRequiresWin','weights','copies'])if(s[k])s[k]=keys(s[k]);
+ if(s.guaranteed)s.guaranteed={blue:keys(s.guaranteed.blue),red:keys(s.guaranteed.red)};
+ return s;
+}
 export function newRoom(code,name,settings={},playing=true){
  const p={id:token().slice(0,16),token:token(),name:cleanName(name),playing:!!playing};
+ settings=normalizeRoleSettings(settings);
  const definitions=buildCatalog(settings),selectable=Object.keys(definitions).filter(r=>!['Imposter','Crewmate'].includes(r));
  const maxRounds=settings.rounds??3,limit=settings.limit??4,special=settings.special??3;
  const discussion=settings.discussion??180,voting=settings.voting??60;assert(integer(discussion,15,3600)&&integer(voting,15,3600),'Ungültige Zeit');
@@ -144,7 +153,7 @@ export function act(r,p,a){
  case 'evaluate':host(r,p);phase(r,'reveal');assert(!r.settings.captainReview,'Kapitäne müssen die Rollen einzeln aufdecken und bewerten');r.reveal=10;book(r);break;
  case 'undo-book':host(r,p);phase(r,'score','finished');assert(!r.adjustments.some(x=>x.round===r.round),'Zuerst Punkteänderungen rückgängig machen');assert(r.history.at(-1)?.round===r.round,'Keine Buchung');r.history.pop();r.phase='reveal';break;
  case 'undo-reveal':host(r,p);phase(r,'reveal');assert(!r.settings.captainReview,'Bekannte Rollen können nicht wieder geheim werden');assert(r.reveal>0,'Nichts zum Zurückgehen');r.reveal--;break;
- case 'reveal':phase(r,'reveal');if(r.settings.captainReview){assert(!reviewPending(r),'Aktuelle Sonderaufgabe zuerst bewerten');const next=r.revealOrder[r.reveal];assert(next&&r.captains[teamOf(r,next)]===p.id,'Der jeweilige Kapitän deckt auf')}else host(r,p);assert(r.reveal<10,'Alle Rollen aufgedeckt');r.reveal++;break;
+ case 'reveal':phase(r,'reveal');if(r.settings.captainReview){assert(!reviewPending(r),'Aktuelle Sonderaufgabe zuerst bewerten');const next=r.revealOrder[r.reveal];assert(next&&r.captains[teamOf(r,next)]===p.id,'Der jeweilige Kapitän deckt auf');if(a.id)assert(a.id===next,'Auflösung hat sich geändert – erneut versuchen')}else host(r,p);assert(r.reveal<10,'Alle Rollen aufgedeckt');r.reveal++;break;
  case 'book':phase(r,'reveal');if(r.settings.captainReview)assert(p.id===r.host||Object.values(r.captains).includes(p.id),'Nur Kapitän oder Host');else host(r,p);assert(r.reveal===10,'Zuerst alle Rollen aufdecken');book(r);break;
  case 'review-vote':phase(r,'reveal');{assert(r.settings.captainReview,'Keine Kapitänswertung');const id=reviewPending(r);assert(id&&a.id===id&&p.id!==id&&teamOf(r,p.id)===teamOf(r,id),'Nur Mitspieler des aufgedeckten Spielers');assert(typeof a.met==='boolean','Ja oder Nein erforderlich');r.reviewVotes??={};r.reviewVotes[id]??={};r.reviewVotes[id][p.id]=a.met;}break;
  case 'review-confirm':phase(r,'reveal');{assert(r.settings.captainReview,'Keine Kapitänswertung');const id=reviewPending(r);assert(id&&a.id===id&&reviewJudge(r,id)===p.id,'Nur zuständiger Kapitän oder Stellvertreter');assert(typeof a.met==='boolean','Erfüllt oder nicht erfüllt wählen');const reason=String(a.reason??'').trim().slice(0,200);r.taskReviews??={};const votes=Object.values(r.reviewVotes?.[id]??{});r.taskReviews[id]={met:a.met,by:p.id,reason,yes:votes.filter(x=>x).length,no:votes.filter(x=>!x).length};r.reviewUndo??=[];r.reviewUndo.push(id);r.reviewRedo=[];}break;

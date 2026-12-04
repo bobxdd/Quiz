@@ -30,15 +30,21 @@ async def fit(page):
     }""")
 
 async def assert_fits(page, label):
-    # A resize schedules a full DOM redraw; a locator may briefly resolve to
-    # the detached previous scene. Wait for the replacement to be laid out,
-    # then keep all original geometry assertions below.
-    await page.wait_for_function("""() => {
+    # Measure and validate the same connected scene in one browser operation.
+    # A resize triggers a redraw; a detached scene must not be used as evidence.
+    handle = await page.wait_for_function("""() => {
       const scene=document.querySelector('.bq-question-panel .se-scene');
-      const box=scene?.getBoundingClientRect();
-      return scene?.isConnected && box?.height >= 110;
+      if(!scene?.isConnected)return false;
+      const stage=scene.closest('.bq-question-panel'),content=stage?.querySelector('.bq-scene-content');
+      if(!content)return false;
+      const box=scene.getBoundingClientRect(),rect=stage.getBoundingClientRect();
+      if(box.height<110||!content.clientHeight)return false;
+      return {top:box.top,bottom:box.bottom,left:box.left,right:box.right,
+        outerTop:rect.top,outerBottom:rect.bottom,client:content.clientHeight,
+        scroll:content.scrollHeight,viewport:innerHeight,sceneHeight:box.height};
     }""",timeout=7000)
-    metrics = await fit(page)
+    metrics = await handle.json_value()
+    await handle.dispose()
     assert metrics['top'] >= metrics['outerTop'] - 3, (label, metrics)
     assert metrics['bottom'] <= metrics['outerBottom'] + 3, (label, metrics)
     assert metrics['bottom'] <= metrics['viewport'] + 2, (label, metrics)

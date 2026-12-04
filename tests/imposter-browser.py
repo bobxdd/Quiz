@@ -95,7 +95,7 @@ with tempfile.TemporaryDirectory() as data:
             wait_state(players[0],lambda s:s["roleAcknowledged"])
             assert snapshot(h)["settings"]["scoreVersion"]==2
             for i,v in enumerate(initial):
-                if v["own"]["role"] in ["Crewmate","Imposter","Detective","Mayor"]:
+                if v["own"]["role"] in ["Crewmate","Imposter","Spy","Mayor"]:
                     assert players[i].locator(".role:visible .role-objective").count()==1
                     assert "SONDERAUFGABE" not in players[i].locator(".role:visible .role-objective").inner_text()
             h.locator("#match-result > summary").click()
@@ -128,17 +128,17 @@ with tempfile.TemporaryDirectory() as data:
             for step in range(10):
                 review=snapshot(h)["review"]
                 cap=by_id[review["next"]["captain"]]
-                cap.get_by_role("button",name="Nächste Rolle aufdecken",exact=True).click(timeout=15000)
+                cap.locator('[data-action="reveal"][data-id="'+review["next"]["id"]+'"]').click(timeout=15000)
                 current=wait_state(h,lambda s:len(s["revealed"])==step+1)
                 task=current["review"]["active"]
                 if task["taskApplicable"]:
                     voter=next(p for v,p in zip(initial,players) if v["team"]==task["team"] and v["me"]!=task["id"])
-                    voter.get_by_role("button",name="Erfüllt",exact=True).click(timeout=15000)
-                    wait_state(h,lambda s:s["review"]["active"]["yes"]==1)
+                    voter.locator('[data-action="review-yes"][data-id="'+task["id"]+'"]').click(timeout=15000)
+                    wait_state(h,lambda s:s["review"]["active"]["id"]==task["id"] and s["review"]["active"]["yes"]==1)
                     judge=by_id[task["judge"]]
                     assert "automatic" not in task and "evidence" not in task
                     label="Als erfüllt bestätigen"
-                    judge.get_by_role("button",name=label,exact=True).click(timeout=15000)
+                    judge.locator('[data-action="review-confirm-yes"][data-id="'+task["id"]+'"]').click(timeout=15000)
                     wait_state(h,lambda s:s["review"]["pending"] is None)
             h.get_by_role("button",name="Rundenauswertung abschließen",exact=True).click(timeout=15000)
             expect(h.locator(".round-outcome .session-end-label")).to_have_text("Session beendet",timeout=10000)
