@@ -10,3 +10,6 @@ Ten players, optional non-playing host, 1–20 rounds. One Imposter, at least on
  
 ## Test
 `node --test tests/imposter.test.mjs`. Real remote browser/HTTPS/persistence/10-device testing and security review still required before production. Frontend is initial functional dark UI, not final sprite-art polish. No live backend provisioned. 
+
+## Pixel assets
+Extract the previously generated 64×64 sprite ZIP into `docs/imposter-assets/` (lowercase role names). Cards automatically display PNGs with pixelated scaling; missing files are hidden. The original nine sprites are not committed by this change; Hater has no original sprite. The UI remains usable without them. Never put the server data directory in docs.
