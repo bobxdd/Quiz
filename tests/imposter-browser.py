@@ -112,6 +112,26 @@ with tempfile.TemporaryDirectory() as data:
                 if len(snapshot(h)['voted'])==10: break
                 time.sleep(.1)
             h.get_by_role("button",name="Voting abschließen",exact=True).click()
+            assert snapshot(h)["phase"]=="reveal"
+            assert snapshot(h)["revealed"]==[]
+            assert snapshot(h)["history"]==[]
+            by_id={v["me"]:p for p,v in zip(players,initial)}
+            for step in range(10):
+                review=snapshot(h)["review"]
+                cap=by_id[review["next"]["captain"]]
+                cap.get_by_role("button",name="Nächste Rolle aufdecken",exact=True).click(timeout=15000)
+                current=snapshot(h)
+                assert len(current["revealed"])==step+1
+                task=current["review"]["active"]
+                if task["taskApplicable"]:
+                    voter=next(p for v,p in zip(initial,players) if v["team"]==task["team"] and v["me"]!=task["id"])
+                    voter.get_by_role("button",name="Erfüllt",exact=True).click(timeout=15000)
+                    assert snapshot(h)["review"]["active"]["yes"]==1
+                    judge=by_id[task["judge"]]
+                    label="Als erfüllt bestätigen" if task["automatic"] else "Als nicht erfüllt bestätigen"
+                    judge.get_by_role("button",name=label,exact=True).click(timeout=15000)
+                    assert snapshot(h)["review"]["pending"] is None
+            h.get_by_role("button",name="Rundenauswertung abschließen",exact=True).click(timeout=15000)
             expect(h.locator(".round-outcome .session-end-label")).to_have_text("Session beendet",timeout=10000)
             assert snapshot(h)["phase"]=="finished"
             expect(h.locator(".report-body .vote-bar")).to_have_count(10)
