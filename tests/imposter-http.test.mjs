@@ -9,7 +9,7 @@ import {once} from 'node:events';
 async function port(){const s=net.createServer();s.listen(0,'127.0.0.1');await once(s,'listening');const p=s.address().port;await new Promise(r=>s.close(r));return p}
 test('real HTTP: private views, ten clients, restart, voting and persistence', {timeout:30000}, async()=>{
  const dir=await mkdtemp(join(tmpdir(),'brainquiz-imposter-'));const p=await port(),base='http://127.0.0.1:'+p;
- let proc;const stop=async()=>{if(proc&&proc.exitCode===null){proc.kill();await once(proc,'exit')}};
+ let proc;const stop=async()=>{if(proc&&proc.exitCode===null&&proc.signalCode===null){proc.kill();await once(proc,'exit')}};
  async function start(){proc=spawn(process.execPath,['imposter-server/server.mjs'],{env:{...process.env,PORT:String(p),IMPOSTER_DATA:join(dir,'rooms.json')},stdio:'ignore'});for(let i=0;i<80;i++){try{if((await fetch(base+'/api/health')).ok)return}catch{}await new Promise(r=>setTimeout(r,50))}throw Error('server unavailable')}
  async function req(path,body,token,expected=200){const r=await fetch(base+'/api/'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});const j=await r.json();assert.equal(r.status,expected,JSON.stringify(j));return j}
  try{

@@ -1,0 +1,80 @@
+"""Actual browser smoke/E2E: ten independent player contexts, host, reconnect, role privacy and scoring."""
+import json, os, socket, subprocess, tempfile, time
+from urllib.request import urlopen, Request
+from playwright.sync_api import sync_playwright, expect
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+with socket.socket() as s:
+    s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
+base=f"http://127.0.0.1:{port}"
+with tempfile.TemporaryDirectory() as data:
+    proc=subprocess.Popen(["node","imposter-server/server.mjs"],cwd=ROOT,env={**os.environ,"PORT":str(port),"IMPOSTER_DATA":os.path.join(data,"rooms.json")},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                with urlopen(base+"/api/health",timeout=1) as r:
+                    if r.status==200: break
+            except Exception: time.sleep(.05)
+        else: raise AssertionError("Server not ready")
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,args=["--no-sandbox"])
+            def page():
+                context=browser.new_context(viewport={"width":1000,"height":780})
+                p=context.new_page(); p.on("dialog",lambda d:d.accept())
+                return p
+            def snapshot(p):
+                saved=p.evaluate("JSON.parse(localStorage.getItem('brainquiz-imposter-v1'))")
+                with urlopen(Request(base+"/api/"+saved["code"]+"/view",headers={"Authorization":"Bearer "+saved["token"]}),timeout=5) as r:
+                    return json.load(r)
+            h=page();h.goto(base);h.locator('input[name="name"]').fill("Host")
+            h.locator('input[name="playing"]').uncheck()
+            h.locator('input[name="rounds"]').fill("1")
+            h.get_by_role("button",name="Lobby erstellen",exact=True).click()
+            expect(h.get_by_role("heading",name="Crew",exact=True)).to_be_visible(timeout=10000)
+            code=snapshot(h)["code"]
+            players=[]
+            for i in range(10):
+                p=page();p.goto(base+"/?code="+code)
+                p.locator('input[name="name"]').fill("P"+str(i))
+                p.get_by_role("button",name="Beitreten",exact=True).click()
+                expect(p.get_by_role("heading",name="Crew",exact=True)).to_be_visible(timeout=10000)
+                players.append(p)
+            expect(h.locator(".session-hero")).to_contain_text("10/10 Spieler",timeout=15000)
+            h.get_by_role("button",name="Zufällige Teams",exact=True).click()
+            h.get_by_role("button",name="Geheime Rollen auslosen",exact=True).click(timeout=10000)
+            expect(players[0].get_by_role("heading",name="Deine geheime Rolle",exact=True)).to_be_visible(timeout=10000)
+            initial=[snapshot(p) for p in players]
+            assert sum(v["own"]["role"]=="Imposter" for v in initial)==2
+            assert snapshot(h)["own"] is None
+            assert h.locator(".role").count()==0
+            for i,p in enumerate(players):
+                expect(p.locator(".role h2")).to_have_text(initial[i]["own"]["role"],ignore_case=True,timeout=10000)
+                assert snapshot(p)["revealed"]==[]
+            players[0].reload();expect(players[0].locator(".role h2")).to_have_text(initial[0]["own"]["role"],ignore_case=True,timeout=10000)
+            players[0].get_by_role("button",name="Zur Startseite",exact=True).click()
+            players[0].get_by_role("button",name="Wiederverbinden",exact=True).click()
+            expect(players[0].locator(".role h2")).to_have_text(initial[0]["own"]["role"],ignore_case=True,timeout=10000)
+            h.get_by_role("button",name="Ergebnis speichern",exact=True).click()
+            h.get_by_role("button",name="Voting öffnen",exact=True).click(timeout=10000)
+            for i,p in enumerate(players):
+                v=initial[i]
+                expect(p.get_by_role("heading",name="Geheimes Voting",exact=True)).to_be_visible(timeout=10000)
+                if v["own"]["role"]=="Imposter":
+                    p.get_by_role("button",name="Enthalten",exact=True).click()
+                else:
+                    idx=next(j for j,x in enumerate(initial) if x["team"]==v["team"] and x["own"]["role"]=="Imposter")
+                    p.get_by_role("button",name="P"+str(idx),exact=True).click()
+                expect(p.get_by_text("Stimme verbindlich abgegeben.",exact=True)).to_be_visible(timeout=10000)
+            h.get_by_role("button",name="Voting abschließen",exact=True).click()
+            for i in range(10):
+                h.get_by_role("button",name="Nächste Rolle aufdecken",exact=True).click(timeout=10000)
+                expect(h.locator(".reveal-tile")).to_have_count(i+1,timeout=10000)
+            h.get_by_role("button",name="Punkte buchen",exact=True).click()
+            expect(h.get_by_text("Session beendet",exact=True)).to_be_visible(timeout=10000)
+            assert snapshot(h)["phase"]=="finished"
+            h.reload()
+            expect(h.get_by_text("Session beendet",exact=True)).to_be_visible(timeout=10000)
+            assert len(snapshot(h)["history"])==1
+            browser.close()
+            print("PASS: 10 independent browsers, host, reload/reconnect, private votes, reveal and score")
+    finally:
+        proc.terminate();proc.wait(timeout=10)
