@@ -92,6 +92,8 @@ with tempfile.TemporaryDirectory() as data:
                     assert players[i].locator(".role:visible .role-objective").count()==1
                     assert "SONDERAUFGABE" not in players[i].locator(".role:visible .role-objective").inner_text()
             h.locator("#match-result > summary").click()
+            assert h.locator("#stats input[type=number]").count()==0
+            h.locator("#stats input[name=winner][value=blue]").check()
             h.get_by_role("button",name="Ergebnis speichern",exact=True).click()
             h.get_by_role("button",name="Voting öffnen",exact=True).click(timeout=10000)
             for i,p in enumerate(players):
@@ -128,7 +130,8 @@ with tempfile.TemporaryDirectory() as data:
                     voter.get_by_role("button",name="Erfüllt",exact=True).click(timeout=15000)
                     assert snapshot(h)["review"]["active"]["yes"]==1
                     judge=by_id[task["judge"]]
-                    label="Als erfüllt bestätigen" if task["automatic"] else "Als nicht erfüllt bestätigen"
+                    assert "automatic" not in task and "evidence" not in task
+                    label="Als erfüllt bestätigen"
                     judge.get_by_role("button",name=label,exact=True).click(timeout=15000)
                     assert snapshot(h)["review"]["pending"] is None
             h.get_by_role("button",name="Rundenauswertung abschließen",exact=True).click(timeout=15000)
