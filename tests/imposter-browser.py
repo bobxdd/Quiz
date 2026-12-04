@@ -45,14 +45,31 @@ with tempfile.TemporaryDirectory() as data:
             initial=[snapshot(p) for p in players]
             assert sum(v["own"]["role"]=="Imposter" for v in initial)==2
             assert snapshot(h)["own"] is None
+            assert h.locator('html').get_attribute('data-theme')=='neutral'
+            imp=players[next(i for i,v in enumerate(initial) if v['own']['role']=='Imposter')]
+            expect(imp.locator('html')).to_have_attribute('data-theme','private')
+            imp.get_by_role('button',name='Streamer: AUS',exact=True).click()
+            expect(imp.locator('html')).to_have_attribute('data-theme','neutral')
+            assert imp.locator('.role').count()==0
+            assert code not in imp.locator('.session-hero').inner_text()
+            imp.reload();expect(imp.locator('html')).to_have_attribute('data-streamer','on')
+            imp.get_by_role('button',name='Streamer: AN',exact=True).click()
+            expect(imp.locator('html')).to_have_attribute('data-theme','private')
+            imp.get_by_role('tab',name='Einstellungen').click()
+            expect(imp.get_by_role('tabpanel',name='Einstellungen')).to_be_visible()
+            imp.get_by_role('tab',name='Einstellungen').press('Home')
+            expect(imp.get_by_role('tab',name='Einsatz')).to_have_attribute('aria-selected','true')
+            imp.set_viewport_size({'width':390,'height':844})
+            assert imp.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            imp.set_viewport_size({'width':1000,'height':780})
             assert h.locator(".role").count()==0
             for i,p in enumerate(players):
-                expect(p.locator(".role h2")).to_have_text(initial[i]["own"]["role"],ignore_case=True,timeout=10000)
+                expect(p.locator(".role:visible h2")).to_have_text(initial[i]["own"]["role"],ignore_case=True,timeout=10000)
                 assert snapshot(p)["revealed"]==[]
-            players[0].reload();expect(players[0].locator(".role h2")).to_have_text(initial[0]["own"]["role"],ignore_case=True,timeout=10000)
+            players[0].reload();expect(players[0].locator(".role:visible h2")).to_have_text(initial[0]["own"]["role"],ignore_case=True,timeout=10000)
             players[0].get_by_role("button",name="Zur Startseite",exact=True).click()
             players[0].get_by_role("button",name="Wiederverbinden",exact=True).click()
-            expect(players[0].locator(".role h2")).to_have_text(initial[0]["own"]["role"],ignore_case=True,timeout=10000)
+            expect(players[0].locator(".role:visible h2")).to_have_text(initial[0]["own"]["role"],ignore_case=True,timeout=10000)
             h.get_by_role("button",name="Ergebnis speichern",exact=True).click()
             h.get_by_role("button",name="Voting öffnen",exact=True).click(timeout=10000)
             for i,p in enumerate(players):
@@ -62,7 +79,8 @@ with tempfile.TemporaryDirectory() as data:
                     p.get_by_role("button",name="Enthalten",exact=True).click()
                 else:
                     idx=next(j for j,x in enumerate(initial) if x["team"]==v["team"] and x["own"]["role"]=="Imposter")
-                    p.get_by_role("button",name="P"+str(idx),exact=True).click()
+                    p.locator('.candidate').filter(has_text='P'+str(idx)).click()
+                    p.get_by_role('button',name='Stimme verbindlich abgeben',exact=True).click()
                 expect(p.get_by_text("Stimme verbindlich abgegeben.",exact=True)).to_be_visible(timeout=10000)
             h.get_by_role("button",name="Voting abschließen",exact=True).click()
             for i in range(10):

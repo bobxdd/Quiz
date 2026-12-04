@@ -32,3 +32,6 @@ Basis: ursprünglicher 864-zeiliger Konzepttext vom 4.12.2026. Dieser Audit unte
 - Engineer: meiste Assists, optional. Bei Pacifist mit null Teamkills kein Zielbonus. Stichwahl entscheidet Abwahl, erste Wahl den persönlichen Bonus.
 - Alte Quizmodi bleiben unverändert bis auf Navigation und statischen Shell-Cache.
 - Keine öffentliche Veröffentlichung ohne getesteten Server und Hosting-Konfiguration.
+
+## HUD V3
+Siehe [Design und Recherche](IMPOSTER_UI_DESIGN.md): private rollenabhängige HUD-Themes, Streamer-Sichtschutz, getrennte Menüs, physische Buttons, Auswahl/Bestätigung beim Voting, responsive Darstellung und Anzeigeoptionen. Kein Wechsel der Spielregeln. Tests separat prüfen.

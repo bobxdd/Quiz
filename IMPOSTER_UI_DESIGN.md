@@ -1,0 +1,19 @@
+# League Imposter – HUD V3 / Research and implementation
+
+## Research decisions
+- Innersloth official rules and anonymous voting: https://www.innersloth.com/games/among-us/ and https://www.innersloth.com/a-match-made-in-update-16-0-0-emergency-meeting-40/ — separated discussion, ballot and reveal. No role or vote identity in candidate cards. Select first, then confirm. No gameplay scoring changes.
+- Innersloth streamer mode: https://www.innersloth.com/bug-bashing-bonanza-update/amp/ — hide lobby code, and extend to private role color, role card, moderator panel and ballot selection. This is a local visual guard, NOT authorization or a substitute for a spectator account. Browser URL and devtools remain outside its guarantee.
+- Blood on the Clocktower: https://wiki.bloodontheclocktower.com/Rules_Explanation and https://bloodontheclocktower.com/pages/online-terms-of-use — private and moderator/public information separated. Discord discussion stays external.
+- Xbox XAG 114/112/102: https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/114 , https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/112 , https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/102 — contextual phase HUD, predictable menus, labeled teams and statuses, readable text, focus.
+- W3C APG tabs https://www.w3.org/WAI/ARIA/apg/patterns/tabs/ — tablist, selected state, tabpanel, arrow/home/end keys; mobile wraps instead of forcing horizontal scroll.
+- WCAG https://www.w3.org/TR/wcag/ — focus, contrast and controls. High contrast preference included; no claim of formal WCAG conformance without audit.
+- MDN https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascading_variables/Using_custom_properties and https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/box-shadow — design tokens, layered edges, physical pressed state; no WebGL required.
+- MDN https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/image-rendering — native 64x64 sprites shown at 128/192px with pixelated scaling; no blur on sprite cards.
+- MDN https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-reduced-motion — OS preference plus local motion toggle.
+- OWASP https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html — frontend themes never grant privileges; server remains authoritative.
+
+## Implemented
+Private role-dependent full HUD tokens for ten built-in roles and validated custom colors, neutral lobby/public views, persistent role-theme/streamer/motion/contrast preferences, phase-based default view, seven contextual menu areas, responsive desktop/mobile workspace, tactile buttons, status indicators, candidate cards with separate confirmation, reveal panels, sprite archive. Existing game rules unchanged. The nine original sprites remain; Hater/custom placeholder unchanged. New menu and theme module, unit tests and expanded browser tests. No new backend hosting or release.
+
+## Remaining
+Formal visual/accessibility audit, full browser test result for this commit, exact original Kiboster Spokesman rules, additional original Hater art, production hosting. Themes use selected semantic colors matching earlier design, not an automatic recoloring of existing assets. UI shadows are CSS 2.5D, not 3D meshes.
