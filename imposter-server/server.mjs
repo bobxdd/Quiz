@@ -1,0 +1,45 @@
+import http from 'node:http';
+import {randomBytes} from 'node:crypto';
+import {readFileSync,writeFileSync,renameSync,mkdirSync} from 'node:fs';
+import {resolve,dirname,extname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {newRoom,join,actor,act,view} from './engine.mjs';
+const root=fileURLToPath(new URL('../docs/',import.meta.url));
+const file=process.env.IMPOSTER_DATA??'./imposter-data/rooms.json';
+let rooms={};try{rooms=JSON.parse(readFileSync(file,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
+const persist=()=>{mkdirSync(dirname(file),{recursive:true});writeFileSync(file+'.tmp',JSON.stringify(rooms),{mode:0o600});renameSync(file+'.tmp',file)};
+const origin=process.env.IMPOSTER_ORIGIN??'https://bobxdd.github.io';
+function json(res,status,body){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body))}
+const rates=new Map();
+const server=http.createServer(async(req,res)=>{
+ const o=req.headers.origin;if(o===origin)res.setHeader('Access-Control-Allow-Origin',o);
+ res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
+ if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
+ const url=new URL(req.url,'http://localhost');
+ if(!url.pathname.startsWith('/api/')){
+  const path=url.pathname==='/'?'imposter.html':url.pathname.slice(1);
+  if(!['imposter.html','imposter.css','imposter.mjs'].includes(path)){res.writeHead(404);return res.end()}
+  try{const content=readFileSync(resolve(root,path));res.writeHead(200,{'Content-Type':{'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8'}[extname(path)]});return res.end(content)}catch{res.writeHead(404);return res.end()}
+ }
+ try{
+  if(o&&o!==origin&&o!=='http://'+req.headers.host&&o!=='https://'+req.headers.host)return json(res,403,{error:'Origin nicht erlaubt'});
+  const ip=req.socket.remoteAddress,now=Date.now();let rate=rates.get(ip);if(!rate||now-rate.at>60000){rate={at:now,n:0};rates.set(ip,rate)}if(++rate.n>900)return json(res,429,{error:'Zu viele Anfragen'});
+  if(req.method==='GET'&&url.pathname==='/api/health')return json(res,200,{ok:true});
+  if(req.method!=='POST'&&req.method!=='GET')return json(res,405,{error:'Methode nicht erlaubt'});
+  let body={};if(req.method==='POST'){let s='';for await(const chunk of req){s+=chunk;if(s.length>65536)return json(res,413,{error:'Anfrage zu groß'})}body=JSON.parse(s||'{}')}
+  const path=url.pathname.split('/').filter(Boolean);
+  if(path.length===2&&path[1]==='create'&&req.method==='POST'){
+   let code;do{code=randomBytes(4).toString('hex').toUpperCase()}while(rooms[code]);
+   const r=newRoom(code,body.name,body.settings,body.playing!==false);rooms[code]=r;persist();return json(res,200,{code,token:r.players[0].token});
+  }
+  const code=String(path[1]??'').toUpperCase(),r=rooms[code];if(!r)return json(res,404,{error:'Lobby nicht gefunden'});
+  if(path[2]==='join'&&req.method==='POST'){const p=join(r,body.name);persist();return json(res,200,{code,token:p.token})}
+  const p=actor(r,String(req.headers.authorization??'').replace(/^Bearer /,''));
+  if(path[2]==='view'&&req.method==='GET')return json(res,200,view(r,p));
+  if(path[2]==='act'&&req.method==='POST'){
+   const next=structuredClone(r);act(next,actor(next,p.token),body);rooms[code]=next;persist();return json(res,200,view(next,actor(next,p.token)))
+  }
+  return json(res,404,{error:'Unbekannter Endpunkt'})
+ }catch(e){return json(res,400,{error:e.message})}
+});
+server.listen(Number(process.env.PORT??8787),'0.0.0.0',()=>console.log('Imposter server listening'));

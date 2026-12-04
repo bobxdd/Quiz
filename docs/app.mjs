@@ -854,7 +854,7 @@ function landing(){
  const drafts=boardLibrary?.boards||[];
  const invite=hasValidRoom(roomFromLink);
  return `<div class="start-shell"><header class="start-head"><div class="brand"><div class="logo">B</div><div><strong>BrainQuiz Studio</strong><small>Version ${VERSION}</small></div></div></header>
- <main class="start-main">${!invite?`<nav class="bq-mode-tabs" aria-label="Spielmodus"><a href="./index.html" aria-current="page">Klassisches Quiz</a><a href="./elimination.html">Der Dümmste fliegt</a></nav>`:''}<h1>${invite?'Quiz beitreten':'Quiz erstellen oder beitreten'}</h1>
+ <main class="start-main">${!invite?`<nav class="bq-mode-tabs" aria-label="Spielmodus"><a href="./index.html" aria-current="page">Klassisches Quiz</a><a href="./elimination.html">Der Dümmste fliegt</a><a href="./imposter.html">League Imposter</a></nav>`:''}<h1>${invite?'Quiz beitreten':'Quiz erstellen oder beitreten'}</h1>
  ${invite?`<p class="small muted">Raum ${e(roomFromLink)} · Gib deinen Namen ein, um dem Quiz beizutreten.</p>`:'<p class="small muted">Erstelle dein Quiz. Klicke anschließend auf „Lobby hosten“ und teile den Code mit deinen Mitspielern.</p>'}
  <div class="start-grid ${invite?'bq-invite-landing':''}">
   ${!invite?savedQuizzesStart(drafts,libraryError,hostCode):''}
