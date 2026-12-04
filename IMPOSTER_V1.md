@@ -13,3 +13,6 @@ Ten players, optional non-playing host, 1–20 rounds. One Imposter, at least on
 
 ## Pixel assets
 Extract the previously generated 64×64 sprite ZIP into `docs/imposter-assets/` (lowercase role names). Cards automatically display PNGs with pixelated scaling; missing files are hidden. The original nine sprites are not committed by this change; Hater has no original sprite. The UI remains usable without them. Never put the server data directory in docs.
+
+## Erweiterungen
+Pause/Fortsetzen (mit Restzeit), Draft-/Reveal-Zurück, Enthaltung, Host-Revisionen, Aktionsprotokoll, archivierte ausgeschiedene Spieler, Zuschauer mit eingeschränkter Sicht, Präsenzanzeige, Spezialrollen-Gewichte und einstellbare Timer. Rollen bleiben nach einem Scan bekannt; ein Reveal-Zurück kann bereits gesehenes Wissen nicht löschen. Polling alle zwei Sekunden, keine framegenaue Live-Synchronisation. Zuschauer erhalten keine eigenen Rollen oder Abstimmungsrechte. Die Spielregeln bleiben nach Lobbyerstellung unverändert.

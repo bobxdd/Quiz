@@ -20,10 +20,12 @@ const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 export function newRoom(code,name,settings={},playing=true){
  const p={id:token().slice(0,16),token:token(),name:cleanName(name),playing:!!playing};
  const maxRounds=settings.rounds??3,limit=settings.limit??4,special=settings.special??3;
+ const discussion=settings.discussion??180,voting=settings.voting??60;assert(integer(discussion,15,3600)&&integer(voting,15,3600),'Ungültige Zeit');
+ const weights={};for(const role of Object.keys(roles)){const w=settings.weights?.[role]??1;assert(integer(w,1,100),'Ungültiges Rollengewicht');weights[role]=w}
  assert(integer(maxRounds,1,20)&&integer(limit,1,20)&&integer(special,0,3),'Ungültige Einstellungen');
  const enabled=(settings.enabled??specialties.filter(r=>r!=='Engineer')).filter(r=>specialties.includes(r));
  const points={};for(const r of Object.keys(roles)){const v=settings.points?.[r]??[2,2,1];assert(Array.isArray(v)&&v.length===3&&v.every(x=>integer(x,0,20)),'Ungültige Punkte');points[r]=v}
- return {code,host:p.id,players:[p],round:1,phase:'lobby',settings:{rounds:maxRounds,limit,special,enabled:[...new Set(enabled)],points},teams:{blue:[],red:[]},captains:{},history:[],adjustments:[],roles:{},votes:{},firstVotes:{},reveal:0};
+ return {code,host:p.id,players:[p],round:1,phase:'lobby',settings:{rounds:maxRounds,limit,special,enabled:[...new Set(enabled)],points,weights,discussion,voting},revision:0,archive:[],audit:[],paused:false,undone:[],teams:{blue:[],red:[]},captains:{},history:[],adjustments:[],roles:{},votes:{},firstVotes:{},reveal:0};
 }
 function cleanName(s){s=String(s??'').trim();assert(s.length>=1&&s.length<=28,'Name muss 1–28 Zeichen haben');return s}
 export function join(r,name){
@@ -31,6 +33,7 @@ export function join(r,name){
  name=cleanName(name);assert(!r.players.some(p=>p.name.toLowerCase()===name.toLowerCase()),'Name bereits vergeben');
  const p={id:token().slice(0,16),token:token(),name,playing:true};r.players.push(p);return p;
 }
+export function spectator(r,name){assert(r.players.filter(p=>p.spectator).length<20,'Zuschauerlimit erreicht');const p={id:token().slice(0,16),token:token(),name:cleanName(name),playing:false,spectator:true};r.players.push(p);return p}
 export function actor(r,t){const p=r.players.find(p=>p.token===t);assert(p,'Ungültiger Zugang');return p}
 const ids=r=>r.players.filter(p=>p.playing).map(p=>p.id);
 const teamOf=(r,id)=>['blue','red'].find(t=>r.teams[t].includes(id));
@@ -43,16 +46,17 @@ function setTeams(r,blue,red){
 }
 function deal(r){
  for(const team of ['blue','red']){
-  const members=shuffle(r.teams[team]);const pool=shuffle(r.settings.enabled).slice(0,r.settings.special);
+  const members=shuffle(r.teams[team]);const available=[...r.settings.enabled],pool=[];while(pool.length<r.settings.special&&available.length){const role=weighted(available,x=>r.settings.weights?.[x]??1);pool.push(role);available.splice(available.indexOf(role),1)}
   const imp=weighted(members,id=>1/(1+3*r.history.filter(h=>h.scores.some(s=>s.id===id&&s.role==='Imposter')).length));
-  const others=shuffle(members.filter(id=>id!==imp));r.roles[imp]={role:'Imposter'};
-  for(let i=0;i<others.length;i++){const id=others[i],role=pool[i]??'Crewmate';r.roles[id]={role,...(roles[role].target?{target:pick(members.filter(x=>x!==id))}:{})}}
+  const others=members.filter(id=>id!==imp);r.roles[imp]={role:'Imposter'};
+  for(const role of pool){const id=weighted(others,x=>1/(1+3*r.history.filter(h=>h.scores.some(s=>s.id===x&&s.role===role)).length));others.splice(others.indexOf(id),1);r.roles[id]={role,...(roles[role].target?{target:pick(members.filter(x=>x!==id))}:{})}}
+  for(const id of others)r.roles[id]={role:'Crewmate'}
  }r.phase='match';
 }
 function weighted(a,w){const entries=a.map(x=>[x,w(x)]);let n=randomInt(1000000)/1000000*entries.reduce((s,x)=>s+x[1],0);for(const [x,v] of entries){n-=v;if(n<0)return x}return a.at(-1)}
 function tally(r,team,votes,candidates){
  const count=Object.fromEntries(candidates.map(id=>[id,0]));
- for(const id of r.teams[team]){const v=votes[id];if(Object.hasOwn(count,v))count[v]+=roles[r.roles[id].role].weight??1}
+ for(const id of r.teams[team]){const v=votes[id];if(v!==null&&Object.hasOwn(count,v))count[v]+=roles[r.roles[id].role].weight??1}
  const max=Math.max(0,...Object.values(count));return {count,leaders:max?Object.keys(count).filter(id=>count[id]===max):[]}
 }
 function closeVotes(r){
@@ -76,39 +80,48 @@ function score(r){
  })
 }
 function book(r){assert(!r.history.some(h=>h.round===r.round),'Runde bereits gebucht');r.history.push({round:r.round,winner:r.winner,scores:score(r),out:{...r.out},teams:structuredClone(r.teams),stats:structuredClone(r.stats),tallies:structuredClone(r.firstTallies),runoffTallies:structuredClone(r.runoffTallies??{})});r.phase=r.round===r.settings.rounds?'finished':'score'}
-function reset(r){r.phase='lobby';r.teams={blue:[],red:[]};r.captains={};r.roles={};r.votes={};r.firstVotes={};r.reveal=0;for(const k of ['winner','stats','out','runoff','firstTallies','runoffTallies','revealOrder','deadline'])delete r[k]}
+function reset(r){r.paused=false;r.remaining=null;r.undone=[];r.phase='lobby';r.teams={blue:[],red:[]};r.captains={};r.roles={};r.votes={};r.firstVotes={};r.reveal=0;for(const k of ['winner','stats','out','runoff','firstTallies','runoffTallies','revealOrder','deadline'])delete r[k]}
 function readStats(r,a){assert(['blue','red'].includes(a.winner),'Sieger fehlt');assert(ids(r).every(id=>Array.isArray(a.stats?.[id])&&a.stats[id].length===3&&a.stats[id].every(x=>integer(x,0,999))),'KDA für alle Spieler erforderlich');r.winner=a.winner;r.stats=Object.fromEntries(ids(r).map(id=>[id,a.stats[id]]))}
 export function act(r,p,a){
  assert(a&&typeof a.type==='string','Ungültige Aktion');
+ assert(!p.spectator,'Zuschauer können nicht eingreifen');assert(!r.paused||['resume','reset'].includes(a.type),'Runde pausiert');
+ if(a.revision!==undefined&&a.type!=='vote'&&a.type!=='inspect')assert(a.revision===r.revision,'Stand geändert – bitte erneut versuchen');
  switch(a.type){
- case 'kick':host(r,p);phase(r,'lobby');assert(a.id!==r.host,'Host kann nicht entfernt werden');r.players=r.players.filter(x=>x.id!==a.id);break;
+ case 'kick':host(r,p);phase(r,'lobby');assert(a.id!==r.host,'Host kann nicht entfernt werden');{const x=r.players.find(x=>x.id===a.id);assert(x,'Spieler nicht gefunden');r.archive??=[];r.archive.push({id:x.id,name:x.name,playing:false,retired:true});r.players=r.players.filter(x=>x.id!==a.id)}break;
+ case 'pause':host(r,p);phase(r,'draft','ready','match','discussion','vote','runoff','reveal');r.paused=true;r.remaining=r.deadline?Math.max(0,r.deadline-Date.now()):null;r.deadline=null;break;
+ case 'resume':host(r,p);assert(r.paused,'Nicht pausiert');r.paused=false;r.deadline=r.remaining===null?null:Date.now()+r.remaining;r.remaining=null;break;
+ case 'undo-pick':host(r,p);phase(r,'draft','ready');{assert(r.captains.blue&&r.captains.red,'Kein Captain-Draft');const t=r.teams.blue.length===r.teams.red.length?'red':'blue';assert(r.teams[t].length>1,'Keine Wahl rückgängig');r.teams[t].pop();r.phase='draft'}break;
+ case 'back':host(r,p);phase(r,'discussion','vote');assert(!Object.keys(r.votes).length,'Abstimmung läuft bereits');r.phase=r.phase==='discussion'?'match':'discussion';r.deadline=r.phase==='discussion'?Date.now()+(r.settings.discussion??180)*1000:null;break;
  case 'draft':host(r,p);phase(r,'lobby');assert(ids(r).length===10,'Genau zehn Spieler nötig');{const [blue,red]=shuffle(ids(r));r.captains={blue,red};r.teams={blue:[blue],red:[red]};r.phase='draft'}break;
  case 'pick':phase(r,'draft');{const t=currentTurn(r);assert(r.captains[t]===p.id||p.id===r.host,'Nicht an der Reihe');assert(ids(r).includes(a.id)&&!teamOf(r,a.id),'Spieler nicht verfügbar');r.teams[t].push(a.id);if(r.teams.blue.length===5&&r.teams.red.length===5)r.phase='ready'}break;
  case 'random':host(r,p);phase(r,'lobby');{const x=shuffle(ids(r));setTeams(r,x.slice(0,5),x.slice(5))}break;
  case 'manual':host(r,p);phase(r,'lobby');setTeams(r,a.blue??[],ids(r).filter(x=>!(a.blue??[]).includes(x)));break;
  case 'deal':host(r,p);phase(r,'ready');deal(r);break;
  case 'inspect':phase(r,'match');assert(r.roles[p.id]?.role==='Detective'&&!r.roles[p.id].inspection,'Keine Rollenabfrage verfügbar');assert(a.id!==p.id&&ids(r).includes(a.id),'Ungültiges Ziel');r.roles[p.id].inspection={id:a.id,role:r.roles[a.id].role};break;
- case 'result':host(r,p);phase(r,'match','discussion');readStats(r,a);if(r.phase==='match'){r.phase='discussion';r.deadline=Date.now()+180000}break;
+ case 'result':host(r,p);phase(r,'match','discussion');readStats(r,a);if(r.phase==='match'){r.phase='discussion';r.deadline=Date.now()+(r.settings.discussion??180)*1000}break;
  case 'timer':host(r,p);phase(r,'discussion','vote','runoff');assert(integer(a.seconds,0,3600),'Ungültiger Timer');r.deadline=Date.now()+a.seconds*1000;break;
- case 'voting':host(r,p);phase(r,'discussion');r.phase='vote';r.deadline=Date.now()+60000;break;
- case 'vote':phase(r,'vote','runoff');{const t=teamOf(r,p.id);assert(t&&r.roles[p.id],'Kein Teilnehmer');const candidates=r.phase==='runoff'?r.runoff[t]:r.teams[t];assert(candidates&&a.id!==p.id&&candidates.includes(a.id),'Ungültiger Vote');assert(!Object.hasOwn(r.votes,p.id),'Stimme bereits abgegeben');r.votes[p.id]=a.id}break;
- case 'close':host(r,p);phase(r,'vote','runoff');closeVotes(r);if(r.phase==='runoff')r.deadline=Date.now()+60000;break;
+ case 'voting':host(r,p);phase(r,'discussion');r.phase='vote';r.deadline=Date.now()+(r.settings.voting??60)*1000;break;
+ case 'vote':phase(r,'vote','runoff');{const t=teamOf(r,p.id);assert(t&&r.roles[p.id],'Kein Teilnehmer');const candidates=r.phase==='runoff'?r.runoff[t]:r.teams[t];assert(candidates&&(a.id===null||a.id!==p.id&&candidates.includes(a.id)),'Ungültiger Vote');assert(!Object.hasOwn(r.votes,p.id),'Stimme bereits abgegeben');r.votes[p.id]=a.id}break;
+ case 'close':host(r,p);phase(r,'vote','runoff');closeVotes(r);if(r.phase==='runoff')r.deadline=Date.now()+(r.settings.voting??60)*1000;break;
+ case 'undo-reveal':host(r,p);phase(r,'reveal');assert(r.reveal>0,'Nichts zum Zurückgehen');r.reveal--;break;
  case 'reveal':host(r,p);phase(r,'reveal');assert(r.reveal<10,'Alle Rollen aufgedeckt');r.reveal++;break;
  case 'book':host(r,p);phase(r,'reveal');assert(r.reveal===10,'Zuerst alle Rollen aufdecken');book(r);break;
- case 'adjust':host(r,p);phase(r,'score','finished');assert(r.players.some(x=>x.id===a.id)&&integer(a.delta,-100,100)&&String(a.reason??'').trim(),'Punkteänderung benötigt Begründung');r.adjustments.push({id:a.id,delta:a.delta,reason:String(a.reason).slice(0,200),round:r.round});break;
- case 'undo-adjust':host(r,p);phase(r,'score','finished');r.adjustments.pop();break;
+ case 'adjust':host(r,p);phase(r,'score','finished');assert(r.players.some(x=>x.id===a.id)&&integer(a.delta,-100,100)&&String(a.reason??'').trim(),'Punkteänderung benötigt Begründung');r.adjustments.push({id:a.id,delta:a.delta,reason:String(a.reason).slice(0,200),round:r.round});r.undone=[];break;
+ case 'undo-adjust':host(r,p);phase(r,'score','finished');{const x=r.adjustments.at(-1);assert(x?.round===r.round,'Keine aktuelle Änderung');r.undone??=[];r.undone.push(r.adjustments.pop())}break;
+ case 'redo-adjust':host(r,p);phase(r,'score','finished');assert(r.undone?.length,'Keine Änderung wiederherstellbar');r.adjustments.push(r.undone.pop());break;
  case 'correct':host(r,p);phase(r,'score','finished');readStats(r,a);{const h=r.history.at(-1);h.scores=score(r);h.winner=r.winner;h.stats=structuredClone(r.stats)}break;
  case 'next':host(r,p);phase(r,'score');r.round++;reset(r);break;
  case 'reset':host(r,p);phase(r,'draft','ready','match','discussion','vote','runoff');reset(r);break;
  default:throw new Error('Unbekannte Aktion');
  }
+ r.revision=(r.revision??0)+1;r.audit??=[];if(p.id===r.host&&!['vote','inspect'].includes(a.type))r.audit.push({round:r.round,action:a.type,at:Date.now()});
 }
 export function view(r,p){
  const own=r.roles[p.id],team=teamOf(r,p.id),revealing=['reveal','score','finished'].includes(r.phase);
  const published=revealing?(r.revealOrder??[]).slice(0,r.reveal).map(id=>({id,role:r.roles[id].role,target:r.roles[id].target??null})):[];
- const ranking=r.players.filter(x=>x.playing||r.history.some(h=>h.scores.some(s=>s.id===x.id))).map(x=>({id:x.id,name:x.name,total:r.history.reduce((s,h)=>s+(h.scores.find(y=>y.id===x.id)?.total??0),0)+r.adjustments.filter(a=>a.id===x.id).reduce((s,a)=>s+a.delta,0)})).sort((a,b)=>b.total-a.total);
- return {code:r.code,host:p.id===r.host,me:p.id,playing:p.playing,phase:r.phase,round:r.round,settings:r.settings,players:r.players.map(({id,name,playing})=>({id,name,playing})),teams:r.teams,captains:r.captains,turn:r.phase==='draft'?currentTurn(r):null,team,own:own??null,roles,deadline:r.deadline??null,
- voted:Object.keys(r.votes),myVote:r.votes[p.id]??null,candidates:r.phase==='runoff'?(r.runoff[team]??[]):(r.teams[team]??[]),revealed:published,reveal:r.reveal,
+ const ranking=[...r.players,...(r.archive??[])].filter(x=>x.playing||r.history.some(h=>h.scores.some(s=>s.id===x.id))).map(x=>({id:x.id,name:x.name,total:r.history.reduce((s,h)=>s+(h.scores.find(y=>y.id===x.id)?.total??0),0)+r.adjustments.filter(a=>a.id===x.id).reduce((s,a)=>s+a.delta,0)})).sort((a,b)=>b.total-a.total);
+ return {code:r.code,host:p.id===r.host,me:p.id,playing:p.playing,spectator:!!p.spectator,paused:!!r.paused,revision:r.revision??0,phase:r.phase,round:r.round,settings:r.settings,players:[...r.players,...(r.archive??[])].map(({id,name,playing,spectator,retired})=>({id,name,playing,spectator:!!spectator,retired:!!retired})),teams:r.teams,captains:r.captains,turn:r.phase==='draft'?currentTurn(r):null,team,own:own??null,roles,deadline:r.deadline??null,
+ voted:Object.keys(r.votes),myVote:r.votes[p.id]??null,hasVoted:Object.hasOwn(r.votes,p.id),candidates:r.phase==='runoff'?(r.runoff[team]??[]):(r.teams[team]??[]),revealed:published,reveal:r.reveal,
  ...(revealing?{out:r.out,tallies:r.firstTallies,runoffTallies:r.runoffTallies}:{}),
- ...(p.id===r.host&&r.stats?{stats:r.stats,winner:r.winner}:{}),ranking,history:r.history,adjustments:r.adjustments}
+ ...(p.id===r.host&&r.stats?{stats:r.stats,winner:r.winner}:{}),ranking,history:r.history,adjustments:r.adjustments,...(p.id===r.host?{audit:r.audit??[],canRedo:!!r.undone?.length}: {})}
 }

@@ -3,14 +3,15 @@ import {randomBytes} from 'node:crypto';
 import {readFileSync,writeFileSync,renameSync,mkdirSync} from 'node:fs';
 import {resolve,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {newRoom,join,actor,act,view} from './engine.mjs';
+import {newRoom,join,spectator,actor,act,view} from './engine.mjs';
 const root=fileURLToPath(new URL('../docs/',import.meta.url));
 const file=process.env.IMPOSTER_DATA??'./imposter-data/rooms.json';
-let rooms={};try{rooms=JSON.parse(readFileSync(file,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
+let rooms=Object.create(null);try{rooms=Object.assign(Object.create(null),JSON.parse(readFileSync(file,'utf8')))}catch(e){if(e.code!=='ENOENT')throw e}
 const persist=()=>{mkdirSync(dirname(file),{recursive:true});writeFileSync(file+'.tmp',JSON.stringify(rooms),{mode:0o600});renameSync(file+'.tmp',file)};
 const origin=process.env.IMPOSTER_ORIGIN??'https://bobxdd.github.io';
 function json(res,status,body){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body))}
-const rates=new Map();
+const rates=new Map(),presence=new Map();const touch=(r,p)=>presence.set(r.code+':'+p.id,Date.now());const projected=(r,p)=>{touch(r,p);const v=view(r,p);v.players=v.players.map(x=>({...x,online:!x.retired&&Date.now()-(presence.get(r.code+':'+x.id)??0)<12000}));return v};
+setInterval(()=>{const now=Date.now();for(const [k,v] of rates)if(now-v.at>120000)rates.delete(k);for(const [k,v] of presence)if(now-v>60000)presence.delete(k)},60000).unref();
 const server=http.createServer(async(req,res)=>{
  const o=req.headers.origin;if(o===origin)res.setHeader('Access-Control-Allow-Origin',o);
  res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
@@ -32,12 +33,12 @@ const server=http.createServer(async(req,res)=>{
    let code;do{code=randomBytes(4).toString('hex').toUpperCase()}while(rooms[code]);
    const r=newRoom(code,body.name,body.settings,body.playing!==false);rooms[code]=r;persist();return json(res,200,{code,token:r.players[0].token});
   }
-  const code=String(path[1]??'').toUpperCase(),r=rooms[code];if(!r)return json(res,404,{error:'Lobby nicht gefunden'});
-  if(path[2]==='join'&&req.method==='POST'){const p=join(r,body.name);persist();return json(res,200,{code,token:p.token})}
+  const code=String(path[1]??'').toUpperCase();if(!/^[A-F0-9]{8}$/.test(code))return json(res,404,{error:'Lobby nicht gefunden'});const r=rooms[code];if(!r)return json(res,404,{error:'Lobby nicht gefunden'});
+  if(['join','spectate'].includes(path[2])&&req.method==='POST'){const next=structuredClone(r),p=path[2]==='join'?join(next,body.name):spectator(next,body.name);next.revision=(next.revision??0)+1;rooms[code]=next;persist();touch(next,p);return json(res,200,{code,token:p.token})}
   const p=actor(r,String(req.headers.authorization??'').replace(/^Bearer /,''));
-  if(path[2]==='view'&&req.method==='GET')return json(res,200,view(r,p));
+  if(path[2]==='view'&&req.method==='GET')return json(res,200,projected(r,p));
   if(path[2]==='act'&&req.method==='POST'){
-   const next=structuredClone(r);act(next,actor(next,p.token),body);rooms[code]=next;persist();return json(res,200,view(next,actor(next,p.token)))
+   const next=structuredClone(r);act(next,actor(next,p.token),body);rooms[code]=next;persist();return json(res,200,projected(next,actor(next,p.token)))
   }
   return json(res,404,{error:'Unbekannter Endpunkt'})
  }catch(e){return json(res,400,{error:e.message})}
