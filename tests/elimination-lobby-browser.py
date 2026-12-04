@@ -139,6 +139,12 @@ async def main():
    await page.locator('[data-act=host]').click()
    await page.evaluate("""() => {for(let i=1;i<=2;i++){let id=String(i).repeat(32);window.__elLobby.add(id,'Finalist '+i);window.__elLobby.ready(id)}}""")
    await page.clock.install()
+   await expect(page.locator('[data-act=begin]')).to_be_disabled()
+   await expect(page.locator('.final-order-panel')).to_contain_text('Herzgleichstand')
+   await page.locator('[data-act=final-first][data-id="'+'2'*32+'"]').click()
+   await expect(page.locator('.final-order-selected')).to_contain_text('1. Finalist 2')
+   await page.locator('[data-act=final-first][data-id="'+'1'*32+'"]').click()
+   await expect(page.locator('.final-order-selected')).to_contain_text('1. Finalist 1')
    await page.locator('[data-act=begin]').click()
    await page.locator('[data-act=reveal]').click()
    first=[]
