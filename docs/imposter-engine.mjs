@@ -66,13 +66,14 @@ function setTeams(r,blue,red){
 }
 function deal(r){
  const config=roleRules(r.settings,r.settings.enabled,r.settings.special);
+ const slots=config.imposters.blue,pool=[],available=[...new Set(r.settings.enabled)];
+ for(const role of available)for(let i=0;i<(config.guaranteed.blue[role]??0);i++)pool.push(role);
+ const target=Math.min(r.settings.special,4-slots);
+ while(pool.length<target){const candidates=available.filter(x=>pool.filter(y=>y===x).length<(config.copies[x]??1));if(!candidates.length)break;pool.push(weighted(candidates,x=>r.settings.weights?.[x]??1))}
+ const shared=[...Array(slots).fill('Imposter'),...pool];
  for(const team of ['blue','red']){
-  const members=shuffle(r.teams[team]),slots=config.imposters[team],pool=[],available=[...r.settings.enabled];
-  for(const role of available)for(let i=0;i<(config.guaranteed[team]?.[role]??0);i++)pool.push(role);
-  const target=Math.min(r.settings.special,4-slots);
-  while(pool.length<target){const candidates=available.filter(x=>pool.filter(y=>y===x).length<(config.copies[x]??1));if(!candidates.length)break;pool.push(weighted(candidates,x=>r.settings.weights?.[x]??1))}
-  const others=[...members];
-  for(const role of [...Array(slots).fill('Imposter'),...pool]){const id=weighted(others,x=>1/(1+3*r.history.filter(h=>h.scores.some(s=>s.id===x&&s.role===role)).length));others.splice(others.indexOf(id),1);r.roles[id]={role,...(catalog(r)[role].target?{target:pick(members.filter(x=>x!==id))}:{})}}
+  const members=shuffle(r.teams[team]),others=[...members];
+  for(const role of shared){const id=weighted(others,x=>1/(1+3*r.history.filter(h=>h.scores.some(s=>s.id===x&&s.role===role)).length));others.splice(others.indexOf(id),1);r.roles[id]={role,...(catalog(r)[role].target?{target:pick(members.filter(x=>x!==id))}:{})}}
   for(const id of others)r.roles[id]={role:'Crewmate'};
  }r.phase='match';
 }

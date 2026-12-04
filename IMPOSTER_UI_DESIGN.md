@@ -37,3 +37,6 @@ Public GitHub Pages defaults to the existing PeerJS signaling/ICE configuration 
 Round evaluation presents both teams' players, role, actual match outcome, applicable task completion and correct/incorrect single vote or imposter non-elimination. No task row for normal crewmates or abilities. Separate coordinator integration test uses ten identities and a restored checkpoint. HTTP tests use lazy peer import to avoid loading unrelated quiz modules.
 
 The normal single-ballot UI closes voting and evaluates in the same action (also on timer expiry). Undo booking retains already disclosed roles and the closed ballot; re-evaluation is possible without another vote.
+
+## Mirrored team composition (V9)
+Both teams MUST use the same role multiset: one shared imposter count, one shared fixed-role count per specialty, and one weighted specialty draw per round. Player assignments and personal targets remain independently randomized. Validation rejects unequal team counts; existing asymmetric lobby configurations must be saved using the shared controls before dealing. Previously played rounds are not retroactively changed. Voting remains one ballot per player.
