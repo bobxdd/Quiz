@@ -19,3 +19,6 @@ Pause/Fortsetzen (mit Restzeit), Draft-/Reveal-Zurück, Enthaltung, Host-Revisio
 
 ## Eigene Rollen und Historie
 Bis zu 12 eigene Rollen aus bestehenden Zieltypen, Matchzielen, optionalem Scan, einfachem/doppeltem Stimmgewicht und eigener Farbe. Eine Instanz pro Team, nur aus aktivierten Rollen. Eigene Rollen erhalten Standardpunkte und Auslosungsgewicht 1. Session-Statistik und JSON-Export im Finale. Alte Runden bleiben auch bei Ersatzspielern erhalten. Die serverseitige Persistenz wird vor Veröffentlichung eines neuen Zustands atomar ersetzt. Alle Client-Aktionen tragen Runde, Versuch und Phase zum Schutz vor verspäteten Anfragen.
+
+## Pixelgrafiken und Onlineprüfung
+Neun originale 64×64-Rollen-PNGs (24 sichtbare Farben und Transparenz) sind jetzt verlustfrei als Indexed-PNGs eingecheckt. Karten, Auflösung und Galerie verwenden pixelgenaues Upscaling. Hater und eigene Rollen haben einen neutralen Platzhalter. Zusätzlich: optional sichtbarer externer Moderator (niemals bei mitspielendem Host), automatische Timer-Phasen, KDA-Konsistenzprüfung, eigene Punkte/Chancen und ein HTTP-Integrationstest mit zehn getrennten Tokens und Serverneustart. Die früheren Hinweise zur nicht integrierten Grafik sind damit überholt.

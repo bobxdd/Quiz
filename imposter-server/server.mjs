@@ -3,7 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {readFileSync,writeFileSync,renameSync,mkdirSync} from 'node:fs';
 import {resolve,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {newRoom,join,spectator,actor,act,view} from './engine.mjs';
+import {newRoom,join,spectator,actor,act,view,expire} from './engine.mjs';
 const root=fileURLToPath(new URL('../docs/',import.meta.url));
 const file=process.env.IMPOSTER_DATA??'./imposter-data/rooms.json';
 let rooms=Object.create(null);try{rooms=Object.assign(Object.create(null),JSON.parse(readFileSync(file,'utf8')))}catch(e){if(e.code!=='ENOENT')throw e}
@@ -43,4 +43,5 @@ const server=http.createServer(async(req,res)=>{
   return json(res,404,{error:'Unbekannter Endpunkt'})
  }catch(e){return json(res,400,{error:e.message})}
 });
+setInterval(()=>{for(const [code,r] of Object.entries(rooms)){try{if(r.paused||!r.deadline||r.deadline>Date.now()||r.settings.autoAdvance===false||!['discussion','vote','runoff'].includes(r.phase))continue;const next=structuredClone(r);if(expire(next))persist(code,next)}catch(e){console.error('Timer update failed:',e.message)}}},500).unref();
 server.listen(Number(process.env.PORT??8787),'0.0.0.0',()=>console.log('Imposter server listening'));
