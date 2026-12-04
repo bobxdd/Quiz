@@ -16,3 +16,6 @@ Extract the previously generated 64×64 sprite ZIP into `docs/imposter-assets/` 
 
 ## Erweiterungen
 Pause/Fortsetzen (mit Restzeit), Draft-/Reveal-Zurück, Enthaltung, Host-Revisionen, Aktionsprotokoll, archivierte ausgeschiedene Spieler, Zuschauer mit eingeschränkter Sicht, Präsenzanzeige, Spezialrollen-Gewichte und einstellbare Timer. Rollen bleiben nach einem Scan bekannt; ein Reveal-Zurück kann bereits gesehenes Wissen nicht löschen. Polling alle zwei Sekunden, keine framegenaue Live-Synchronisation. Zuschauer erhalten keine eigenen Rollen oder Abstimmungsrechte. Die Spielregeln bleiben nach Lobbyerstellung unverändert.
+
+## Eigene Rollen und Historie
+Bis zu 12 eigene Rollen aus bestehenden Zieltypen, Matchzielen, optionalem Scan, einfachem/doppeltem Stimmgewicht und eigener Farbe. Eine Instanz pro Team, nur aus aktivierten Rollen. Eigene Rollen erhalten Standardpunkte und Auslosungsgewicht 1. Session-Statistik und JSON-Export im Finale. Alte Runden bleiben auch bei Ersatzspielern erhalten. Die serverseitige Persistenz wird vor Veröffentlichung eines neuen Zustands atomar ersetzt. Alle Client-Aktionen tragen Runde, Versuch und Phase zum Schutz vor verspäteten Anfragen.
