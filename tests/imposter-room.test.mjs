@@ -13,5 +13,5 @@ test('browser host coordinator: private single vote, two imposters, restore and 
  room=coordinator(saved,r=>saved=structuredClone(r));assert.deepEqual(v().own,projections[0].own);
  a({type:'result',winner:'blue',stats:Object.fromEntries(projections.map(p=>[p.me,[1,1,1]]))});a({type:'voting'});
  for(let i=0;i<players.length;i++){const p=projections[i],target=projections.find(x=>x.team===p.team&&x.me!==p.me&&x.own.role==='Imposter');assert.throws(()=>a({type:'vote',id:[target.me,p.me]},players[i]));a({type:'vote',id:target.me},players[i]);assert.throws(()=>a({type:'vote',id:target.me},players[i]))}
- assert.ok(!('votes' in v()));a({type:'close'});assert.equal(v().phase,'reveal');a({type:'evaluate'});assert.equal(v().phase,'finished');assert.equal(v().history[0].scores.length,10);assert.equal(v().revealed.length,10);a({type:'undo-book'});assert.equal(v().history.length,0);a({type:'evaluate'});assert.equal(v().history.length,1);
+ assert.ok(!('votes' in v()));a({type:'close',evaluate:true});assert.equal(v().phase,'finished');assert.equal(v().history[0].scores.length,10);assert.equal(v().revealed.length,10);a({type:'undo-book'});assert.equal(v().history.length,0);a({type:'evaluate'});assert.equal(v().history.length,1);
 });

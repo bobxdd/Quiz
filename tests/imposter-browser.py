@@ -108,7 +108,6 @@ with tempfile.TemporaryDirectory() as data:
                 if len(snapshot(h)['voted'])==10: break
                 time.sleep(.1)
             h.get_by_role("button",name="Voting abschließen",exact=True).click()
-            h.get_by_role("button",name="Alle Rollen & Punkte auswerten",exact=True).click(timeout=10000)
             expect(h.get_by_text("Session beendet",exact=True)).to_be_visible(timeout=10000)
             assert snapshot(h)["phase"]=="finished"
             h.reload()

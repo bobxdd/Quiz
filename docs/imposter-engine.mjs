@@ -134,7 +134,7 @@ export function act(r,p,a){
  case 'timer':host(r,p);phase(r,'discussion','vote','runoff');assert(!p.playing||r.phase==='discussion','Mitspielender Host kann laufende Abstimmung nicht verkürzen');assert(integer(a.seconds,0,3600),'Ungültiger Timer');r.deadline=Date.now()+a.seconds*1000;break;
  case 'voting':host(r,p);phase(r,'discussion');r.phase='vote';r.deadline=Date.now()+(r.settings.voting??60)*1000;break;
  case 'vote':phase(r,'vote','runoff');{const t=teamOf(r,p.id);assert(t&&r.roles[p.id],'Kein Teilnehmer');const candidates=r.phase==='runoff'?r.runoff[t]:r.teams[t];assert(candidates&&(a.id===null||a.id!==p.id&&candidates.includes(a.id)),'Ungültiger Vote');assert(!Object.hasOwn(r.votes,p.id),'Stimme bereits abgegeben');r.votes[p.id]=a.id}break;
- case 'close':host(r,p);phase(r,'vote','runoff');{const eligible=ids(r).filter(id=>r.phase==='vote'||r.runoff[teamOf(r,id)]);assert(a.expired===true&&r.settings.autoAdvance!==false&&r.deadline&&Date.now()>=r.deadline||eligible.every(id=>Object.hasOwn(r.votes,id))||a.force===true&&!p.playing,'Noch nicht alle Stimmen abgegeben');}closeVotes(r);if(r.phase==='runoff')r.deadline=Date.now()+(r.settings.voting??60)*1000;break;
+ case 'close':host(r,p);phase(r,'vote','runoff');{const eligible=ids(r).filter(id=>r.phase==='vote'||r.runoff[teamOf(r,id)]);assert(a.expired===true&&r.settings.autoAdvance!==false&&r.deadline&&Date.now()>=r.deadline||eligible.every(id=>Object.hasOwn(r.votes,id))||a.force===true&&!p.playing,'Noch nicht alle Stimmen abgegeben');}closeVotes(r);if(r.phase==='runoff')r.deadline=Date.now()+(r.settings.voting??60)*1000;else if(r.settings.singleVote&&a.evaluate===true){r.reveal=10;book(r)}break;
  case 'evaluate':host(r,p);phase(r,'reveal');r.reveal=10;book(r);break;
  case 'undo-book':host(r,p);phase(r,'score','finished');assert(!r.adjustments.some(x=>x.round===r.round),'Zuerst Punkteänderungen rückgängig machen');assert(r.history.at(-1)?.round===r.round,'Keine Buchung');r.history.pop();r.phase='reveal';break;
  case 'undo-reveal':host(r,p);phase(r,'reveal');assert(r.reveal>0,'Nichts zum Zurückgehen');r.reveal--;break;
@@ -150,7 +150,7 @@ export function act(r,p,a){
  }
  r.revision=(r.revision??0)+1;r.audit??=[];if(p.id===r.host&&!['vote','inspect'].includes(a.type))r.audit.push({round:r.round,action:a.type,at:Date.now()});
 }
-export function expire(r,now=Date.now()){if(r.settings.autoAdvance===false||r.paused||!r.deadline||now<r.deadline)return false;const action=r.phase==='discussion'?'voting':['vote','runoff'].includes(r.phase)?'close':null;if(!action)return false;act(r,r.players.find(x=>x.id===r.host),{type:action,expired:true});return true}
+export function expire(r,now=Date.now()){if(r.settings.autoAdvance===false||r.paused||!r.deadline||now<r.deadline)return false;const action=r.phase==='discussion'?'voting':['vote','runoff'].includes(r.phase)?'close':null;if(!action)return false;act(r,r.players.find(x=>x.id===r.host),{type:action,expired:true,evaluate:r.settings.singleVote===true});return true}
 export function view(r,p){
  const own=r.roles[p.id],team=teamOf(r,p.id),revealing=['reveal','score','finished'].includes(r.phase);
  const published=revealing?(r.revealOrder??[]).slice(0,r.reveal).map(id=>({id,role:r.roles[id].role,target:r.roles[id].target??null})):[];
