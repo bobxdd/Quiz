@@ -19,3 +19,6 @@ Private role-dependent full HUD tokens for ten built-in roles and validated cust
 Formal visual/accessibility audit, full browser test result for this commit, exact original Kiboster Spokesman rules, additional original Hater art, production hosting. Themes use selected semantic colors matching earlier design, not an automatic recoloring of existing assets. UI shadows are CSS 2.5D, not 3D meshes.
 
 Follow-up: shared HUD phase timer and connection status, per-round scoreboard, leader strip, focus/disclosure retention on polling, explicit abstention confirmation, diagnostic browser test output. Browser automation disables phase auto-advance to avoid timing-dependent test failures; game default remains unchanged.
+
+## Matte contrast / scoring update
+All role palettes and neutral HUD reduced to matte dark surfaces with restrained accents; readable neutral headings, explicit team/status labels, no large neon glow. Native sprites unchanged. Independent configurable win, loss, task, and voting awards; default Imposter 0/2/3/0, other built-in roles 2/0/2/1. Before each draft, the host may set the special-role pool, individually or together. Base roles stay mandatory. Playing host is always blind, takes one player slot, cannot force close voting before all eligible votes or real automatic deadline. Explicit external moderator option only when not playing.
