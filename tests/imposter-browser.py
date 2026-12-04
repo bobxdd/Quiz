@@ -82,6 +82,11 @@ with tempfile.TemporaryDirectory() as data:
             expect(players[0].locator(".role:visible h2")).to_have_text(initial[0]["own"]["role"],ignore_case=True,timeout=10000)
             players[0].get_by_role("button",name="Rolle verstanden",exact=True).click()
             assert snapshot(players[0])["roleAcknowledged"]
+            assert snapshot(h)["settings"]["scoreVersion"]==2
+            for i,v in enumerate(initial):
+                if v["own"]["role"] in ["Crewmate","Imposter","Detective","Mayor"]:
+                    assert players[i].locator(".role:visible .role-objective").count()==1
+                    assert "SONDERAUFGABE" not in players[i].locator(".role:visible .role-objective").inner_text()
             h.locator("#match-result > summary").click()
             h.get_by_role("button",name="Ergebnis speichern",exact=True).click()
             h.get_by_role("button",name="Voting öffnen",exact=True).click(timeout=10000)
