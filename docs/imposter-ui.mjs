@@ -18,7 +18,7 @@ export function themeFor(role,color){const a=Object.hasOwn(palettes,role)?palett
 const info={lobby:'Sammle die Crew und bereite den Einsatz vor.',draft:'Captains stellen die beiden Teams zusammen.',ready:'Geheime Rollen werden persönlich verteilt.',match:'Spiele dein League-Custom. Nur Aufgabenrollen haben ein zusätzliches Ziel.',discussion:'Diskutiert getrennt im Discord. Noch keine Stimmen.',vote:'Entscheide geheim, wem du im eigenen Team misstraust.',runoff:'Die betroffenen Teams stimmen erneut ab.',reveal:'Die Stimmen stehen fest. Rollen werden nacheinander aufgedeckt.',score:'Prüfe die Punkte, bevor die nächste Runde beginnt.',finished:'Der Einsatz ist beendet. Die Gesamtwertung steht fest.'};
 export const phaseInfo=p=>info[p]??'Warte auf den nächsten Schritt.';
 export function menuFor(s,streamer=false){return [['mission','Einsatz','01'],['teams','Teams','02'],...(!streamer&&s.playing?[['role','Meine Rolle','03']]:[]),['results','Rangliste','04'],['rules','Rollen & Regeln','05'],...(s.host?[['host','Host-Zentrale','06']]:[]),['settings','Einstellungen','07']]}
-export function sectionFor(title,phase,grid=false){if(grid)return ['lobby','draft','ready'].includes(phase)?'mission':'teams';if(title==='Deine geheime Rolle'||title==='Privater Bereich')return phase==='match'?'mission':'role';if(['Rangliste','Session-Statistik'].includes(title))return ['score','finished'].includes(phase)?'mission':'results';if(['Host-Werkzeuge','Timer','Privater Moderatorbereich','Matchdaten korrigieren'].includes(title))return 'host';if(title==='Host-Korrekturen')return 'mission';return 'mission'}
+export function sectionFor(title,phase,grid=false){if(grid)return ['lobby','draft','ready'].includes(phase)?'mission':'teams';if(title==='Deine geheime Rolle'||title==='Privater Bereich')return phase==='match'?'mission':'role';if(['Rangliste','Session-Statistik','Rundenarchiv'].includes(title))return 'results';if(['Host-Werkzeuge','Timer','Privater Moderatorbereich','Matchdaten korrigieren'].includes(title))return 'host';if(title==='Host-Korrekturen')return 'host';return 'mission'}
 
 export function parseKda(text,players){
  const rows=String(text).trim().split(/\r?\n/).filter(x=>x.trim());
@@ -51,4 +51,22 @@ export function roleBrief(role,definition={},limit=4){
  };
  const [play,after]=Object.hasOwn(instructions,role)?instructions[role]:[match,definition.text??'Erfülle deine konfigurierte Sonderaufgabe.'];
  return {play,after,targetLabel:({protect:'Dein Schützling',defend:'Dein Mandant',rival:'Dein Rivale'})[definition.goal]??'Deine Zielperson'};
+}
+
+/* Read-only presentation models; never expose raw ballots or recalculate awards in the UI. */
+export function verdictFor(h,t){
+ const ids=h.teams?.[t]??[],counts=h.tallies?.[t]??{},scores=h.scores??[];
+ const rows=ids.map(id=>({id,name:h.names?.[id]??id,votes:counts[id]??0})).sort((a,b)=>b.votes-a.votes||a.name.localeCompare(b.name));
+ const total=rows.reduce((n,x)=>n+x.votes,0),top=rows[0]?.votes??0,leaders=rows.filter(x=>top>0&&x.votes===top);
+ const out=h.out?.[t]??null,imposters=scores.filter(x=>ids.includes(x.id)&&x.role==='Imposter').map(x=>x.id);
+ return {rows,total,out,imposters,found:imposters.includes(out),reason:out?'unique':total===0?'empty':leaders.length>1?'tie':'unresolved',participation:h.participation?.[t]??null};
+}
+export function sessionRows(history,ranking,adjustments=[]){
+ let previous=null,rank=0;
+ return ranking.map((p,i)=>{
+  if(previous!==p.total)rank=i+1;previous=p.total;
+  const games=history.map(h=>{const s=h.scores.find(x=>x.id===p.id);const delta=adjustments.filter(a=>a.round===h.round&&a.id===p.id).reduce((n,a)=>n+a.delta,0);return {round:h.round,score:s??null,delta,total:s?s.total+delta:delta||null}});
+  const played=games.map(g=>g.score).filter(Boolean),tasks=played.filter(s=>s.taskApplicable===true||s.taskApplicable===undefined&&s.goalMet!==null),votes=played.filter(s=>s.role!=='Imposter'&&s.ballot!==false),escapes=played.filter(s=>s.role==='Imposter');
+  return {...p,rank,games,played:played.length,won:played.filter(s=>s.won).length,tasks:[tasks.filter(s=>s.goalMet??s.goal>0).length,tasks.length],votes:[votes.filter(s=>s.voteMet).length,votes.length],escapes:[escapes.filter(s=>s.voteMet).length,escapes.length],adjustment:games.reduce((n,g)=>n+g.delta,0)};
+ });
 }
