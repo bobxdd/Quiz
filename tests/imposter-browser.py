@@ -73,6 +73,10 @@ with tempfile.TemporaryDirectory() as data:
             assert imp.evaluate('document.documentElement.scrollWidth <= innerWidth')
             imp.set_viewport_size({'width':1000,'height':780})
             assert h.locator(".role").count()==0
+            assert sorted(v["own"]["role"] for v in initial if v["team"]=="blue")==sorted(v["own"]["role"] for v in initial if v["team"]=="red")
+            for p in players:
+                expect(p.locator(".private-brief:visible .brief-steps")).to_be_visible(timeout=10000)
+                expect(p.locator("html")).to_have_attribute("data-theme","private")
             for i,p in enumerate(players):
                 expect(p.locator(".role:visible h2")).to_have_text(initial[i]["own"]["role"],ignore_case=True,timeout=10000)
                 assert snapshot(p)["revealed"]==[]

@@ -40,3 +40,6 @@ The normal single-ballot UI closes voting and evaluates in the same action (also
 
 ## Mirrored team composition (V9)
 Both teams MUST use the same role multiset: one shared imposter count, one shared fixed-role count per specialty, and one weighted specialty draw per round. Player assignments and personal targets remain independently randomized. Validation rejects unequal team counts; existing asymmetric lobby configurations must be saved using the shared controls before dealing. Previously played rounds are not retroactively changed. Voting remains one ballot per player.
+
+## Private briefing V10
+Normal lobby configuration chooses a fixed shared imposter count and a random shared specialty pool (no fixed specialty selector). Duplicate limits retained. Legacy explicitly fixed configurations remain readable; saving the new settings clears fixed specialties. During match phase the private briefing precedes other mission panels. Each built-in role receives a League-specific explanation, voting instructions, named target if applicable, and configured scoring. Themes continue across private match/discussion/vote views and are neutral when hidden or streaming. Host tab must remain active; no new infrastructure. Existing Hater/custom art placeholders unchanged.

@@ -33,3 +33,22 @@ export function parseKda(text,players){
  }
  return out;
 }
+
+ // Personal briefing: public role rules only, never inspect other assignments.
+export function roleBrief(role,definition={},limit=4){
+ const match=definition.match==='loss'?'Verliere die Partie unauffällig.':'Spiele regulär auf Sieg.';
+ const instructions={
+  Imposter:['Verliere die League-Partie unauffällig.','Überzeuge dein Team, bei der Abstimmung jemand anderen zu wählen. Kein AFK, offensichtliches Feeding oder offenes Trollen.'],
+  Crewmate:['Spiele regulär auf Sieg.','Achte auf verdächtige Entscheidungen. Wähle nach der Partie einen Imposter. Du hast keine Sonderaufgabe.'],
+  Detective:[match,'Du darfst einmal während der Partie die Rolle eines anderen Spielers geheim prüfen. Nutze das Wissen bei der einzigen Abstimmung.'],
+  Mayor:[match,'Deine einzige Stimme zählt doppelt. Du musst keine zusätzliche Aufgabe erfüllen.'],
+  Bodyguard:[match,'Dein zugeteilter Schützling darf höchstens '+limit+' Tode haben. Unterstütze ihn, ohne deine Rolle offenzulegen.'],
+  Jester:[match,'Sorge dafür, dass dein Team dich nach dem Spiel als Imposter abwählt, ohne die League-Partie absichtlich zu verlieren.'],
+  Lawyer:[match,'Verhindere, dass dein zugeteilter Mandant bei der Abstimmung abgewählt wird.'],
+  Pacifist:[match,'Erreiche die niedrigste Killbeteiligung im eigenen Team: (Kills + Assists) / Teamkills. Gleichstände zählen; ohne Teamkills gibt es keinen Aufgabenbonus.'],
+  Hater:[match,'Sorge dafür, dass dein zugeteilter Rivale bei der einzigen Abstimmung abgewählt wird.'],
+  Engineer:[match,'Erreiche die meisten Assists in deinem Team. Gleichstände zählen.']
+ };
+ const [play,after]=Object.hasOwn(instructions,role)?instructions[role]:[match,definition.text??'Erfülle deine konfigurierte Sonderaufgabe.'];
+ return {play,after,targetLabel:({protect:'Dein Schützling',defend:'Dein Mandant',rival:'Dein Rivale'})[definition.goal]??'Deine Zielperson'};
+}
