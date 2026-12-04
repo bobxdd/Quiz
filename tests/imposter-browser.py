@@ -122,7 +122,7 @@ with tempfile.TemporaryDirectory() as data:
             h.get_by_role("button",name="Gesamtstand ansehen",exact=True).click()
             expect(h.locator(".report-body .session-table tbody tr")).to_have_count(10)
             h.reload()
-            expect(h.get_by_text("Session beendet",exact=True)).to_be_visible(timeout=10000)
+            expect(h.locator(".round-outcome .session-end-label")).to_have_text("Session beendet",timeout=10000)
             assert len(snapshot(h)["history"])==1
             browser.close()
             print("PASS: 10 independent browsers, host, reload/reconnect, private votes, reveal and score")
