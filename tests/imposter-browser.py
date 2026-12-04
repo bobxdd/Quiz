@@ -25,6 +25,13 @@ with tempfile.TemporaryDirectory() as data:
                 saved=p.evaluate("JSON.parse(localStorage.getItem('brainquiz-imposter-v1'))")
                 with urlopen(Request(base+"/api/"+saved["code"]+"/view",headers={"Authorization":"Bearer "+saved["token"]}),timeout=5) as r:
                     return json.load(r)
+            def wait_state(p,predicate,timeout=10):
+                end=time.monotonic()+timeout
+                while time.monotonic()<end:
+                    v=snapshot(p)
+                    if predicate(v): return v
+                    time.sleep(.1)
+                raise AssertionError("Expected state not reached: "+str(p.locator("#status").inner_text()))
             h=page();h.goto(base);h.locator('input[name="name"]').fill("Host")
             h.locator('input[name="playing"]').uncheck()
             expect(h.locator('input[name="moderator"]')).to_be_enabled()
@@ -85,7 +92,7 @@ with tempfile.TemporaryDirectory() as data:
             players[0].get_by_role("button",name="Wiederverbinden",exact=True).click()
             expect(players[0].locator(".role:visible h2")).to_have_text(initial[0]["own"]["role"],ignore_case=True,timeout=10000)
             players[0].get_by_role("button",name="Rolle verstanden",exact=True).click()
-            assert snapshot(players[0])["roleAcknowledged"]
+            wait_state(players[0],lambda s:s["roleAcknowledged"])
             assert snapshot(h)["settings"]["scoreVersion"]==2
             for i,v in enumerate(initial):
                 if v["own"]["role"] in ["Crewmate","Imposter","Detective","Mayor"]:
@@ -114,7 +121,7 @@ with tempfile.TemporaryDirectory() as data:
                 if len(snapshot(h)['voted'])==10: break
                 time.sleep(.1)
             h.get_by_role("button",name="Voting abschließen",exact=True).click()
-            assert snapshot(h)["phase"]=="reveal"
+            wait_state(h,lambda s:s["phase"]=="reveal")
             assert snapshot(h)["revealed"]==[]
             assert snapshot(h)["history"]==[]
             by_id={v["me"]:p for p,v in zip(players,initial)}
@@ -122,18 +129,17 @@ with tempfile.TemporaryDirectory() as data:
                 review=snapshot(h)["review"]
                 cap=by_id[review["next"]["captain"]]
                 cap.get_by_role("button",name="Nächste Rolle aufdecken",exact=True).click(timeout=15000)
-                current=snapshot(h)
-                assert len(current["revealed"])==step+1
+                current=wait_state(h,lambda s:len(s["revealed"])==step+1)
                 task=current["review"]["active"]
                 if task["taskApplicable"]:
                     voter=next(p for v,p in zip(initial,players) if v["team"]==task["team"] and v["me"]!=task["id"])
                     voter.get_by_role("button",name="Erfüllt",exact=True).click(timeout=15000)
-                    assert snapshot(h)["review"]["active"]["yes"]==1
+                    wait_state(h,lambda s:s["review"]["active"]["yes"]==1)
                     judge=by_id[task["judge"]]
                     assert "automatic" not in task and "evidence" not in task
                     label="Als erfüllt bestätigen"
                     judge.get_by_role("button",name=label,exact=True).click(timeout=15000)
-                    assert snapshot(h)["review"]["pending"] is None
+                    wait_state(h,lambda s:s["review"]["pending"] is None)
             h.get_by_role("button",name="Rundenauswertung abschließen",exact=True).click(timeout=15000)
             expect(h.locator(".round-outcome .session-end-label")).to_have_text("Session beendet",timeout=10000)
             assert snapshot(h)["phase"]=="finished"
