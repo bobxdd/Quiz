@@ -539,7 +539,7 @@ function buzzerAudioEvents(v){
  const current=v||{},r=roundKey(),b=current[r],before=buzzers?.[r];
  if(buzzWatchReady&&canHost()&&publicState?.phase==='question'&&b?.uid&&
     (before?.uid!==b.uid||before?.at!==b.at))sfx.play('buzz');
- buzzWatchReady=true;buzzers=current;schedule();
+ const splashAdvance=buzzWatchReady&&canHost()&&publicState?.phase==='question'&&activeQuestion()?.type==='splash'&&b?.uid&&(before?.uid!==b.uid||before?.at!==b.at);buzzWatchReady=true;buzzers=current;schedule();if(splashAdvance)void hostSplashNext().catch(error);
 }
 function soundMenu(){
  const v=sfx.values(),types=[['master','Gesamt'],['buzz','Buzzer'],['correct','Richtig'],['wrong','Falsch']];
@@ -1260,7 +1260,8 @@ function renderStage(readOnly=false,previewQuestion=null){let q=previewQuestion|
  if(!q.scene&&q.type==='order')html+=`<div class="ordergrid" aria-label="Einträge zum Sortieren">${(q.displayItems||[]).map((item,i)=>`<button class="orderitem ${pickedOrder.includes(i)&&!canHost()?'chosen':''}" data-action="pick-order" data-index="${i}" ${guestCanAnswer()&&!pickedOrder.includes(i)?'':'disabled'}><b>${String.fromCharCode(65+i)}</b><span>${e(item)}</span>${!canHost()&&pickedOrder.includes(i)?`<strong>${pickedOrder.indexOf(i)+1}.</strong>`:''}</button>`).join('')}</div>${guestCanAnswer()?`<div class="small muted">Klicke die Einträge in deiner gewünschten Reihenfolge an. ${pickedOrder.length}/${(q.displayItems||[]).length} gewählt.</div>`:''}`;
  if(q.type==='audio')html+=readOnly?'<p class="small muted">Der Host steuert die Wiedergabe.</p>':soundQuizMarkup(q);
  if((q.hints||[]).length)html+=`<div class="hintlist">${q.hints.map((h,i)=>`<p><b>Tipp ${i+1}:</b> ${e(h)}</p>`).join('')}</div>`;
- if(q.type==='splash'&&!showAnswer)html+=`<p class="small muted">Bildstufe ${Number(q.visualStep||0)+1} von 3 · Der Originalausschnitt bleibt bis zur Auflösung beim Host.</p>`;
+ if(q.video)html+=`<video class="bq-question-video" controls playsinline preload="metadata" src="${e(q.video)}" aria-label="Video zur Quizfrage"></video>`;
+ if(q.type==='splash'&&!showAnswer)html+=`<p class="small muted">Bildstufe ${Number(q.visualStep||0)+1} von 5 · Das Original bleibt bis zur Auflösung beim Host.</p>`;
  html+=showAnswer?'</section></div>':'</div>';return html;}
 function scores(){const teams=Object.entries(publicState?.teams||{}).sort((a,b)=>(publicState?.scores?.[b[0]]||0)-(publicState?.scores?.[a[0]]||0));return teams.map(([id,label])=>`<div class="scoreline"><span class="team"><span class="marker" style="background:${teamColor(id)}"></span><span>${e(label)}</span></span><b>${Number(publicState?.scores?.[id]||0).toLocaleString('de-DE')}</b></div>`).join('')||'<div class="empty">Keine Teams</div>';}
 function scoreControls(){
@@ -1298,7 +1299,7 @@ function hostPrivateSolution(){
  const {text,image,alt,explanation}=answerViewContent(q);
  const point=q.type==='map'&&q.mapTargetSet?normalizePoint({x:q.mapTargetX,y:q.mapTargetY}):null;
  const map=point?`<span class="bq-host-solution-map" role="img" aria-label="Kartenlösung bei ${point.x} Prozent von links und ${point.y} Prozent von oben"><img src="./world-map.svg" alt=""><span style="left:${point.x}%;top:${point.y}%"></span></span>`:'';
- const photo=image?`<img class="bq-host-solution-image" src="${image}" alt="${e(alt)}">`:'';
+ const photo=(image||(q.type==='splash'&&safeImage(q.image)))?`<img class="bq-host-solution-image" src="${image||safeImage(q.image)}" alt="${e(alt)}">`:'';
  const label=text||(map?'Kartenlösung':photo?'':'Keine Lösung hinterlegt.');
  return `${hint}<section class="bq-host-solution" aria-label="Spickzettel für den Host">
   <span class="bq-host-solution-label">Spickzettel <small>Nur Host</small></span>
@@ -1791,7 +1792,7 @@ function renderHostLive(){
  return `<section class="bq-session-scene bq-question-scene" data-scene="question"><div class="bq-scene-heading"><div><span class="bq-eyebrow">FRAGE ${e(p.round)}</span><h2>${e(q.category)} · ${e(q.points)} Punkte</h2></div><span class="pill ${isOpen()?'good':''}">${p.phase==='paused'?'Pausiert':isOpen()?'Frage offen':'Auflösung'}</span>${roundTimerMarkup()}</div>
   ${hostPrivateSolution()}${p.phase==='reveal'?'':hostBuzzerControl()}${q.type==='map'&&p.phase!=='reveal'?mapPinLog():''}<section class="glass panel bq-question-panel"><div class="bq-scene-content">${renderStage()}</div></section>
  <div class="bq-action-bar bq-host-action-bar" aria-label="Host-Steuerung"><span class="bq-action-step">${p.buzzerResolved?.[roundKey()]?.result==='undone'?'Wertung zurückgenommen':p.phase==='reveal'&&p.buzzerResolved?.[roundKey()]?.result==='wrong'?'Falsch bewertet':'Spiel steuern'}</span>${roundMode(q)==='written'&&!isOffline()&&['question','paused'].includes(p.phase)&&answerProgress(p.answerParticipants,responses?.[roundKey()]).total?btn('Antwortübersicht öffnen','start-review','primary'):' ' }${p.phase==='reveal'?(p.solutionVisible===false?btn('Lösung erneut zeigen','solution-forward','primary'):btn('Schritt zurück · Frage ansehen','reveal-prev','small')):btn(q?.firstAnswerPending?'Erst Erstantwort bewerten':awaitingVerdict?'Erst Buzzer bewerten':'Lösung zeigen','reveal',!isOffline()&&isOpen()&&answerProgress(p.answerParticipants,responses?.[roundKey()]).total?'small':'primary',hasQuestion&&!awaitingVerdict?'':'disabled title="Erst den offenen Buzzer bewerten"')}${btn(p.phase==='reveal'?'Weiter zum Quizbrett':'Frage als gespielt beenden','back',p.phase==='reveal'?'primary':'small',awaitingVerdict?'disabled title="Buzzerentscheidung ausstehend"':'')}${canCancelQuestion?btn('Ungespielt zurücklegen','cancel-question','small'):''}
- ${canHost()&&isOpen()&&(Number(q?.scene?.step||0)>0||Number(q?.hintStep||0)>0||Number(q?.visualStep||0)>0)?btn('Schritt zurück','reveal-prev','small'):''}${q?.scene&&isOpen()&&sceneHasStep(quiz.questions.find(x=>x.id===q.id),Number(q.scene?.step||0))?btn('Inhalt weiter aufdecken','scene-next','small'):''}${q?.type==='splash'&&isOpen()&&Number(q.visualStep||0)<2?btn('Bild weiter aufdecken','splash-next','small'):''}${isOpen()&&quiz.questions.find(x=>x.id===q?.id)?.hints?.slice(Number(q.hintStep||0)).some(Boolean)?btn('Tipp '+Math.min(4,Number(q.hintStep||0)+1)+' freigeben','hint-next','primary'):''}
+ ${canHost()&&isOpen()&&(Number(q?.scene?.step||0)>0||Number(q?.hintStep||0)>0||Number(q?.visualStep||0)>0)?btn('Schritt zurück','reveal-prev','small'):''}${q?.scene&&isOpen()&&sceneHasStep(quiz.questions.find(x=>x.id===q.id),Number(q.scene?.step||0))?btn('Inhalt weiter aufdecken','scene-next','small'):''}${q?.type==='splash'&&isOpen()&&Number(q.visualStep||0)<4?btn('Bild weiter aufdecken','splash-next','small'):''}${isOpen()&&quiz.questions.find(x=>x.id===q?.id)?.hints?.slice(Number(q.hintStep||0)).some(Boolean)?btn('Tipp '+Math.min(4,Number(q.hintStep||0)+1)+' freigeben','hint-next','primary'):''}
  <details class="bq-auxiliary" data-bq-persist="hostmore"><summary>Mehr · Timer, Chat, Buzzer & Punkte</summary><div class="bq-host-detail"><section><h3>Timer und Buzzer</h3>${buzzerStatus()}<div class="row">${btn(p.settings?.buzzerEnabled?'Buzzer deaktivieren':'Buzzer aktivieren','toggle-buzz','small')}${btn(p.settings?.chatOpen?'Chat sperren':'Chat öffnen','toggle-chat','small')}</div><div class="row">${liveTimerControls()}</div>${buzzerReleaseControls()}${oralBuzzerControls()}</section><section><h3>Antworten</h3>${renderResponses()}${renderChat()}</section><section class="bq-host-info-wrap">${hostVisibilityCard()}</section>${scorePanel()}</div></details></div>
  ${sessionFooter()}</section>`;
 }
@@ -2193,7 +2194,7 @@ async function hostReveal(){
  await game.updateCurrent(room,Number(publicState.round),q.id,buildRevealPatch(q),['question','answered','paused','review']);
 }
 async function hostHint(){const q=quiz.questions.find(x=>x.id===activeQuestion()?.id);if(!q||!isOpen())return;const current=Number(activeQuestion()?.hintStep||0);if(current>=4)return;const next=(q.hints||[]).findIndex((h,i)=>i>=current&&h.trim());if(next<0)return;const v=q.type==='order'?(stagedOrderItems(q)||activeQuestion().displayItems):activeQuestion().image||'';const pub=publicQuestion(q,false,v,next+1,Number(activeQuestion()?.scene?.step||0));if(q.type==='splash')pub.visualStep=Number(activeQuestion().visualStep||0);await game.updateCurrent(room,Number(publicState.round),q.id,{current:pub},['question']);}
-async function hostSplashNext(){const q=quiz.questions.find(x=>x.id===activeQuestion()?.id);if(!q||q.type!=='splash'||!isOpen())return;const expectedRound=Number(publicState.round);const next=Math.min(2,Number(activeQuestion().visualStep||0)+1);const visual=await splashPreview(q.image,{...q,zoom:splashStageZoom(q.zoom,next)},false);const pub=publicQuestion(q,false,visual,Number(activeQuestion().hintStep)||0,Number(activeQuestion()?.scene?.step||0));pub.visualStep=next;await game.updateCurrent(room,expectedRound,q.id,{current:pub},['question']);}
+async function hostSplashNext(){const q=quiz.questions.find(x=>x.id===activeQuestion()?.id);if(!q||q.type!=='splash'||!isOpen()||Number(activeQuestion().visualStep||0)>=4)return;const expectedRound=Number(publicState.round);const next=Math.min(4,Number(activeQuestion().visualStep||0)+1);const visual=await splashPreview(q.image,{...q,zoom:splashStageZoom(q.zoom,next)},false);const pub=publicQuestion(q,false,visual,Number(activeQuestion().hintStep)||0,Number(activeQuestion()?.scene?.step||0));pub.visualStep=next;if(isOffline()){if(publicState.round===expectedRound&&activeQuestion()?.id===q.id){publicState.current={...publicState.current,image:visual,visualStep:next};schedule();}return;}await game.updateCurrent(room,expectedRound,q.id,{'current/image':visual,'current/visualStep':next},['question']);}
 async function hostSceneNext(){const source=quiz.questions.find(x=>x.id===activeQuestion()?.id);if(!source?.scene||!isOpen())return;const step=Number(activeQuestion()?.scene?.step||0);if(step>=5)return;const next=step+1;const v=source.type==='order'?(stagedOrderItems(source)||activeQuestion().displayItems):activeQuestion().image||'';const pub=publicQuestion(source,false,v,Number(activeQuestion()?.hintStep||0),next);if(source.type==='splash')pub.visualStep=Number(activeQuestion().visualStep||0);if(isOffline()){publicState.current={...pub,points:activeQuestion().points,basePoints:activeQuestion().basePoints,doublePoints:activeQuestion().doublePoints};schedule();}else await game.updateCurrent(room,Number(publicState.round),source.id,{current:pub},['question']);}
 async function hostPreviousReveal(){
  if(!canHost()||!activeQuestion())return;
@@ -2260,9 +2261,10 @@ const studio=createStudioEditor({
   quiz.categories=collectCategories(quiz.categories,quiz.questions.concat(q));
   if(template!=='text'){
    q.type=Object.hasOwn(MODES,template)?template:'text';
-   if(['image','map','order'].includes(template)||isTeamChallenge(template))q.scene=templateScene(template,q);
+   if(['image','map','order','splash'].includes(template)||isTeamChallenge(template))q.scene=templateScene(template,q);
    if(['written','map','order'].includes(template))q.roundMode='written';
    if(template==='order')q.seconds=60;
+   if(template==='splash'){q.zoom=6;q.roundMode='buzzer';}
    if(template===TEAM_EMOJI){q.roundMode=TEAM_EMOJI;q.teamEmoji=normalizeTeamEmoji();}
    if(template===TEAM_DRAW){q.roundMode=TEAM_DRAW;q.teamDraw=normalizeTeamDraw();}
   }

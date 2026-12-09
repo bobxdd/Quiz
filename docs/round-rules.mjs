@@ -5,7 +5,7 @@ export {roundMode};
 export const scoreMode=state=>state?.scoreMode==='individual'?'individual':'team';
 export function buzzerCoverActive(state,buzzers){
  const round=String(state?.round||0);
- return ['question','paused'].includes(state?.phase)&&roundMode(state.current)==='buzzer'&&
+ return ['question','paused'].includes(state?.phase)&&state.current?.type!=='splash'&&roundMode(state.current)==='buzzer'&&
   !!buzzers?.[round]&&!buzzers[round].oral&&!state.buzzerResolved?.[round];
 }
 export function buzzerLocked(state,uid,team){

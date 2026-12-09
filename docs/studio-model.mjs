@@ -1,7 +1,7 @@
 /* BrainQuiz 1.6: standalone question canvas schema. No HTML accepted, no secret answer sent before reveal. */
 import {mapMarkup} from './map-viewport.mjs';
 export const SCENE_WIDTH=1000,SCENE_HEIGHT=560;
-export const TEMPLATE_NAMES={text:'Freitext',multiple:'A / B / C / D',order:'Reihenfolge',hints:'Hinweise aufdecken',image:'Bildfrage',imposter:'Bild-Imposter (auch Abilities)',quote:'Zitat',emoji:'Emoji','team-emoji':'Emoji-Teamrunde','team-draw':'Champion zeichnen',estimate:'Schätzfrage',audio:'Audio',map:'Karte / Ort auswählen'};
+export const TEMPLATE_NAMES={text:'Freitext',multiple:'A / B / C / D',order:'Reihenfolge',hints:'Hinweise aufdecken',image:'Bildfrage',splash:'Champion erraten · Bild aufdecken',imposter:'Bild-Imposter (auch Abilities)',quote:'Zitat',emoji:'Emoji','team-emoji':'Emoji-Teamrunde','team-draw':'Champion zeichnen',estimate:'Schätzfrage',audio:'Audio',map:'Karte / Ort auswählen'};
 const TYPES=new Set(['text','image','shape','choice','order']);
 const COLORS=new Set(['#ffffff','#d4d6e2','#adb0c5','#9c8cff','#ff95a7','#75d7b6','#20212d','#343644']);
 const safeHexColor=(value,fallback)=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)?value.toLowerCase():fallback;
@@ -31,7 +31,7 @@ export function normalizeScene(raw){if(!raw||typeof raw!=='object')return null;
 const question=(text='Frage eingeben')=>element('text',{role:'question',x:58,y:34,w:884,h:106,font:38,text,align:'center',bg:'#252c30'});
 export function templateScene(name='text',q={}){
  const template=Object.hasOwn(TEMPLATE_NAMES,name)?name:'text';
- const prompt=template==='team-draw'?'Welchen Champion zeichnet dein Team?':template==='team-emoji'?'Welchen Champion oder Begriff beschreibt dein Team?':q.prompt||'Frage eingeben';
+ const prompt=template==='splash'?'Welcher Champion ist das?':template==='team-draw'?'Welchen Champion zeichnet dein Team?':template==='team-emoji'?'Welchen Champion oder Begriff beschreibt dein Team?':q.prompt||'Frage eingeben';
  const elements=[question(prompt)];
  let sortCorrect='ABCDEFG'.split('');
  const options=(q.options||[]).filter(Boolean);
@@ -46,7 +46,7 @@ export function templateScene(name='text',q={}){
    text:display[i]||`Eintrag ${letter}`,font:21,bg:'#363e43'})));
  }
  if(template==='hints')elements.push(...[1,2,3,4].map((n,i)=>element('text',{x:90+(i%2)*420,y:180+Math.floor(i/2)*143,w:395,h:112,text:`Hinweis ${n}`,step:n,bg:'#363e43'}))); 
- if(template==='image')elements.push(element('image',{x:140,y:164,w:720,h:340,alt:'Bild hinzufügen'}));
+ if(template==='image'||template==='splash')elements.push(element('image',{x:140,y:164,w:720,h:340,src:template==='splash'?q.image||'':'',alt:'Bild hinzufügen'}));
  if(template==='imposter'){
   const icons=Array.isArray(q.icons)&&q.icons.some(Boolean)?q.icons.slice(0,8):['','','',''];
   const labels=icons.length===4?['Q','W','E','R']:['Passiv','Q','W','E','R'];
@@ -60,7 +60,7 @@ export function templateScene(name='text',q={}){
  if(template==='audio')elements.push(element('text',{x:180,y:230,w:640,h:120,font:28,text:'Audioquiz',align:'center'}));
  return normalizeScene({template,elements,sortCorrect});
 }
-export function ensureScene(q){if(!q.scene)q.scene=templateScene(q.type==='splash'?'image':q.type,q);return q.scene;}
+export function ensureScene(q){if(!q.scene)q.scene=templateScene(q.type,q);return q.scene;}
 export function reconcileQuestion(q){const scene=normalizeScene(q.scene);if(!scene)return q;q.scene=scene;
  if(['team-emoji','team-draw'].includes(scene.template)){q.type=scene.template;q.roundMode=scene.template;return q;}
  const heading=scene.elements.find(x=>x.kind==='text'&&x.role==='question')||scene.elements.find(x=>x.kind==='text'&&x.step===0);
@@ -73,7 +73,7 @@ export function reconcileQuestion(q){const scene=normalizeScene(q.scene);if(!sce
   q.type='order';q.roundMode='written';const entries=scene.elements.filter(x=>x.kind==='order').slice(0,10);
   const byLetter=new Map(entries.map(el=>[el.letter,el.text]));q.orderDisplayItems=entries.slice().sort((a,b)=>a.letter.localeCompare(b.letter)).map(el=>el.text);
   const order=scene.sortCorrect.filter(letter=>byLetter.has(letter));q.orderItems=order.map(letter=>byLetter.get(letter));
- }else if(scene.template==='imposter'){q.type='imposter';const images=scene.elements.filter(el=>el.kind==='image').slice(0,8);q.icons=images.map(el=>el.src||'');q.abilityNames=images.map((el,i)=>el.alt||['Passiv','Q','W','E','R'][i]||`Bild ${i+1}`);}else if(scene.template==='quote'||scene.template==='emoji'){q.type=scene.template;const clue=scene.elements.find(x=>x.kind==='text'&&x.role==='clue')||scene.elements.find(x=>x.kind==='text'&&x.role!=='question');q.clue=clue?.text||'';}else if(scene.template==='estimate'){q.type='estimate';}else if(scene.template==='audio'){q.type='audio';}else if(scene.template==='map'){q.type='map';q.roundMode='written';}else if(scene.template==='image'){q.type='text';}else q.type='text';
+ }else if(scene.template==='splash'){q.type='splash';q.image=scene.elements.find(el=>el.kind==='image')?.src||'';q.roundMode='buzzer';}else if(scene.template==='imposter'){q.type='imposter';const images=scene.elements.filter(el=>el.kind==='image').slice(0,8);q.icons=images.map(el=>el.src||'');q.abilityNames=images.map((el,i)=>el.alt||['Passiv','Q','W','E','R'][i]||`Bild ${i+1}`);}else if(scene.template==='quote'||scene.template==='emoji'){q.type=scene.template;const clue=scene.elements.find(x=>x.kind==='text'&&x.role==='clue')||scene.elements.find(x=>x.kind==='text'&&x.role!=='question');q.clue=clue?.text||'';}else if(scene.template==='estimate'){q.type='estimate';}else if(scene.template==='audio'){q.type='audio';}else if(scene.template==='map'){q.type='map';q.roundMode='written';}else if(scene.template==='image'){q.type='text';}else q.type='text';
  return q;
 }
 export function publicScene(raw,step=0,showAnswers=false){const scene=normalizeScene(raw);if(!scene)return null;
