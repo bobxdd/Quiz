@@ -1105,7 +1105,7 @@ export class PeerGame{
   d.public={...next,jokerEvent:null,jokerRerollRequest:null,jokerRerollExclude:null,chronoBreak:null,oracleCalls:{}};
   if(emoji)emoji.points=next.current.points;
   delete d.meme;delete d.public.meme;
-  if(question.type==='meme'&&!covered){d.meme=createMemeRound(next.round,writtenParticipants(d,next.round),next.current.points);d.public.meme=publicMeme(d.meme);d.public.deadline=0;}
+  if(question.type==='meme'&&!covered){d.meme=createMemeRound(next.round,Object.fromEntries(Object.keys(writtenParticipants(d,next.round)).map(uid=>[uid,d.roster[uid]])),next.current.points);d.public.meme=publicMeme(d.meme);d.public.deadline=0;}
   if(covered){
    delete d.teamEmoji;delete next.teamEmoji;
    d.pendingQuestion={round:next.round,id:question.id,
@@ -1155,7 +1155,7 @@ export class PeerGame{
     answerParticipants:mode==='written'?writtenParticipants(d):null,
     deadline:!emoji&&duration?Date.now()+duration:0,buzzerArmed:!d.public.current?.firstAnswerPending&&!d.public.settings?.manualBuzzer};
   if(emoji){d.teamEmoji=emoji;this._syncTeamEmoji();}
-  if(question.type==='meme'){d.meme=createMemeRound(d.public.round,writtenParticipants(d),d.public.current.points);d.public.meme=publicMeme(d.meme);d.public.deadline=0;}
+  if(question.type==='meme'){d.meme=createMemeRound(d.public.round,Object.fromEntries(Object.keys(writtenParticipants(d)).map(uid=>[uid,d.roster[uid]])),d.public.current.points);d.public.meme=publicMeme(d.meme);d.public.deadline=0;}
   d.public=drawJokerForQuestion(d.public,id,d.jokerDrops);
   delete d.pendingQuestion;
   this._changed();return clone(d.public);

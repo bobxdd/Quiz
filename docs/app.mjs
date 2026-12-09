@@ -192,6 +192,7 @@ function preserveForm(draw){
  const focused=document.activeElement,id=focused?.id,value=focused?.value,selection=(()=>{try{return [focused.selectionStart,focused.selectionEnd]}catch{return null}})();
  const previousScene=document.querySelector('#app .bq-session-scene')?.dataset.scene||'';
  const previousRound=document.querySelector('#app .bq-live-layout')?.dataset.round;
+ const oldVideo=document.querySelector('#app .bq-question-video'),oldVideoSource=oldVideo?.getAttribute('src');const playback=oldVideo?{time:oldVideo.currentTime,paused:oldVideo.paused,muted:oldVideo.muted,volume:oldVideo.volume,rate:oldVideo.playbackRate}:null;
  const focusSurface=['[data-map-viewport]','.bq-answer-question'].find(selector=>focused?.matches(selector));
  const actionSelector=focused?.matches('#app button[data-action]')?
   'button'+[...focused.attributes].filter(attr=>attr.name.startsWith('data-'))
@@ -203,6 +204,7 @@ function preserveForm(draw){
  draw();
  const nextScene=document.querySelector('#app .bq-session-scene')?.dataset.scene||'';
  const nextRound=document.querySelector('#app .bq-live-layout')?.dataset.round;
+ const newVideo=document.querySelector('#app .bq-question-video');if(playback&&newVideo&&previousRound===nextRound&&newVideo.getAttribute('src')===oldVideoSource){if(newVideo!==oldVideo){newVideo.muted=playback.muted;newVideo.volume=playback.volume;newVideo.playbackRate=playback.rate;const restore=()=>{try{newVideo.currentTime=playback.time;if(!playback.paused)void newVideo.play().catch(()=>{});}catch{}};if(newVideo.readyState)restore();else newVideo.addEventListener('loadedmetadata',restore,{once:true});}}
  for(const key of expanded){if(previousScene===nextScene||key.endsWith('-jokers')){const item=document.querySelector('#app details[data-bq-persist="'+CSS.escape(key)+'"]');if(item)item.open=true;}}
  const next=id?document.getElementById(id):null;
  if(next&&['INPUT','TEXTAREA','SELECT'].includes(next.tagName)&&next.type!=='file'&&previousRound===nextRound){
@@ -765,7 +767,7 @@ function soundQuizMarkup(q){
 
 function paintLiveShell(app,markup){
  const input=document.activeElement;
- if(role==='guest'&&input?.matches('#answer-text,#answer-number,#team-emoji-guess,#team-emoji-text')){
+ if(role==='guest'&&input?.matches('#answer-text,#answer-number,#team-emoji-guess,#team-emoji-text,[data-meme-field="text"]')){
   const template=document.createElement('template');
   template.innerHTML=markup;
   const replacement=template.content.querySelector('#'+input.id);
@@ -1240,7 +1242,7 @@ let memeDraftRound=-1,memeDraft=[];
  function memePicture(image,captions){return '<div class="bq-meme-picture"><img src="'+safeImage(image)+'" alt="Meme-Vorlage">'+captions.map((v,i)=>'<span class="bq-meme-caption" data-meme-caption="'+i+'" style="left:'+Number(v.x)+'%;top:'+Number(v.y)+'%;font-size:'+Number(v.size)+'cqw">'+e(v.text)+'</span>').join('')+'</div>';}
  function memeStage(readOnly=false){const q=activeQuestion(),s=publicState?.meme;if(!s||!q)return '<p>Warte auf die Meme-Runde.</p>';const host=canHost()&&!readOnly,guest=role==='guest'&&!readOnly,create=s.phase==='create';
   let body='<h2>'+e(q.prompt||'Meme Battle')+'</h2><p class="muted">'+(create?s.submitted+' / '+s.total+' Memes abgegeben':s.voted+' / '+s.total+' Stimmen abgegeben')+'</p>';
-  if(create){const draft=guest&&s.eligible&&!s.ownId?memeDraftFor():[];body+=memePicture(q.image,draft);if(guest&&s.eligible&&!s.ownId){body+='<div class="bq-meme-fields">'+draft.map((v,i)=>'<div><label>Textfeld '+(i+1)+'<textarea rows="2" maxlength="240" data-meme-field="text" data-meme-index="'+i+'">'+e(v.text)+'</textarea></label><div class="bq-meme-sliders">'+[['x','Horizontal',10,90],['y','Vertikal',5,95],['size','Größe',3,9]].map(([key,label,min,max])=>'<label>'+label+'<input type="range" min="'+min+'" max="'+max+'" step="1" value="'+v[key]+'" data-meme-field="'+key+'" data-meme-index="'+i+'"></label>').join('')+'</div>'+btn('Textfeld entfernen','meme-remove','small','data-index="'+i+'" '+(draft.length===1?'disabled':''))+'</div>').join('')+'</div>'+btn('+ Textfeld','meme-add','small',draft.length>=4?'disabled':'')+btn('Meme verbindlich abgeben','meme-submit','primary',connected?'':'disabled');}else if(guest&&s.ownId)body+='<p>Dein Meme wurde abgegeben. Warte auf die Abstimmung.</p>';if(host)body+=btn('Anonyme Abstimmung starten','meme-advance','primary',s.submitted<2?'disabled':'');}
+  if(create){const draft=guest&&s.eligible&&!s.ownId?memeDraftFor():[];body+=memePicture(q.image,draft);if(guest&&s.eligible&&!s.ownId){body+='<div class="bq-meme-fields">'+draft.map((v,i)=>'<div><label>Textfeld '+(i+1)+'<textarea id="meme-text-'+i+'" rows="2" maxlength="240" data-meme-field="text" data-meme-index="'+i+'">'+e(v.text)+'</textarea></label><div class="bq-meme-sliders">'+[['x','Horizontal',10,90],['y','Vertikal',5,95],['size','Größe',3,9]].map(([key,label,min,max])=>'<label>'+label+'<input type="range" min="'+min+'" max="'+max+'" step="1" value="'+v[key]+'" data-meme-field="'+key+'" data-meme-index="'+i+'"></label>').join('')+'</div>'+btn('Textfeld entfernen','meme-remove','small','data-index="'+i+'" '+(draft.length===1?'disabled':''))+'</div>').join('')+'</div>'+btn('+ Textfeld','meme-add','small',draft.length>=4?'disabled':'')+btn('Meme verbindlich abgeben','meme-submit','primary',connected?'':'disabled');}else if(guest&&s.ownId)body+='<p>Dein Meme wurde abgegeben. Warte auf die Abstimmung.</p>';if(host)body+=btn('Anonyme Abstimmung starten','meme-advance','primary',s.submitted<2?'disabled':'');}
   else{body+='<div class="bq-meme-gallery">'+s.gallery.map((v,i)=>'<article><h3>Meme '+(i+1)+'</h3>'+memePicture(q.image,v.captions)+(s.phase==='result'?'<p>'+Number(s.results.counts[v.id]||0)+' Stimmen'+(s.results.winners.includes(v.id)?' · Gewinner':'')+'</p>':guest&&s.eligible&&!s.hasVoted?btn('Für dieses Meme stimmen','meme-vote','primary','data-id="'+e(v.id)+'" '+(v.id===s.ownId||!connected?'disabled':'')):'')+'</article>').join('')+'</div>';if(guest&&s.hasVoted&&s.phase==='vote')body+='<p>Deine Stimme wurde gespeichert.</p>';if(host&&s.phase==='vote')body+=btn('Abstimmung beenden & Punkte vergeben','meme-advance','primary');}
   return '<div class="bq-meme-stage">'+body+'</div>';}
  function memeScene(){return '<section class="bq-session-scene bq-question-scene"><div class="bq-scene-heading"><h2>Meme Battle · '+e(activeQuestion()?.points)+' Punkte</h2></div><section class="glass panel bq-question-panel">'+memeStage()+'</section>'+(canHost()?btn(publicState.meme?.phase==='result'?'Weiter zum Quizbrett':'Runde abbrechen','meme-back','small'):'')+sessionFooter()+'</section>';}

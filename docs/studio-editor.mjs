@@ -99,7 +99,7 @@ export function createStudioEditor(api){
  }
 
  function setType(name){flushDraft();const item=current();if(!item)return;if(editorRound===3&&['map','order','meme','team-emoji','team-draw','written'].includes(name))throw Error('Im Ausgleichs-Board sind nur Buzzerfragen zulässig.'); if(item.scene?.elements?.length&&!confirm('Vorlage wechseln? Die bisherigen Elemente dieser Frage werden durch die Vorlage ersetzt.')){draw();return;}
-  snapshot();item.scene=templateScene(name,item);
+  snapshot();item.scene=templateScene(name,item);if(name==='splash'){item.zoom=6;item.roundMode='buzzer';}
   item.type=['multiple','order','imposter','quote','emoji','audio','estimate','map','splash','meme',TEAM_EMOJI,TEAM_DRAW].includes(name)?name:'text';
   if(['map','order'].includes(name))item.roundMode='written';
   else if(name===TEAM_EMOJI){item.roundMode=TEAM_EMOJI;item.teamEmoji=normalizeTeamEmoji(item.teamEmoji);}
