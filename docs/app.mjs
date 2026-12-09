@@ -20,7 +20,7 @@ import {createHistoryEntry,historyRows,responseStatus,historyCsv,csvSafeCell} fr
 import {participantSnapshot,answerProgress,makeAnswerReview,revealAnswer,reviewIsCurrent,answerCardState,shouldAutoBeginAnswerReview} from './answer-review.mjs';
 import {renderScene,ensureScene,templateScene,reconcileQuestion,sceneHasStep,publicScene,imposterPublicScene,escape as sceneEscape} from './studio-model.mjs';
 import {BLOCK_TYPES,newBlock,blockId,normalizeBlocks,normalizeBlock,renderBlocks,validateBlocks} from './layout.mjs';
-import {sceneForPublicState,isBoardCellPlayed,pageBoardColumns,VERSION,MODES,ABILITIES,TEAM_COLORS,escapeHTML as e,roomCode,uid,emptyQuiz,normalizedQuiz,buildPublicBoard,buildTeams,buildScores,publicQuestion,splashPreview,optimizeImage,safeDownload,validateQuestion,isImageData,isAudioData,shuffledOrderItems,orderReady,orderResponseIndices,orderResponseText,splashStageZoom,SPLASH_STAGES,rankEstimates,optimizeAudio,quickBoard,categoryColumns,STANDARD_POINTS,DEFAULT_CATEGORIES,judgementDelta,updatePlayerScore,manualPlayerLabels,questionSeconds,MAX_QUESTION_SECONDS,normalizeAnswerTolerance} from './core.mjs';
+import {sceneForPublicState,isBoardCellPlayed,pageBoardColumns,VERSION,MODES,ABILITIES,TEAM_COLORS,escapeHTML as e,roomCode,uid,emptyQuiz,normalizedQuiz,buildPublicBoard,buildTeams,buildScores,publicQuestion,splashPreview,splashCropRect,readVideoClip,optimizeImage,safeDownload,validateQuestion,isImageData,isAudioData,shuffledOrderItems,orderReady,orderResponseIndices,orderResponseText,splashStageZoom,SPLASH_STAGES,rankEstimates,optimizeAudio,quickBoard,categoryColumns,STANDARD_POINTS,DEFAULT_CATEGORIES,judgementDelta,updatePlayerScore,manualPlayerLabels,questionSeconds,MAX_QUESTION_SECONDS,normalizeAnswerTolerance} from './core.mjs';
 const $=id=>document.getElementById(id),configured=true; // PeerJS/WebRTC requires no Firebase setup.
 const hostActionLease=createActionLease();
 const sfx=createSoundEffects();let buzzWatchReady=false;
@@ -2281,7 +2281,7 @@ const studio=createStudioEditor({
   return result;
  }),
  save:()=>saveLocal(),saveStatus:()=>saveState,isSaving:()=>boardWrites>0,notice,newId:uid,snapshot:()=>snapshotLayout(),discardSnapshot:()=>{undoStack.pop();},undo:()=>undoLayout('undo'),redo:()=>undoLayout('redo'),error:error,isOffline,onlineReady:()=>configured,
- optimizeImage,optimizeAudio,backup:()=>{studio.flush();safeDownload(backupFilename('BrainQuiz_Backup'),JSON.stringify(normalizedQuiz(quiz),null,2));},
+ optimizeImage,optimizeAudio,splashCropRect,splashPreview,readVideoClip,backup:()=>{studio.flush();safeDownload(backupFilename('BrainQuiz_Backup'),JSON.stringify(normalizedQuiz(quiz),null,2));},
  makeQuestion:(category,template='text',boardRound=1)=>{
   if(quiz.questions.length>=180)throw Error('Maximal 180 Fragen pro Quiz.');
   snapshotLayout();

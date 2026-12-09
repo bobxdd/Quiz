@@ -1,4 +1,3 @@
-import {splashCropRect,splashPreview} from './core.mjs';
 import {changeSelectedQuestions,reuseQuestion,quizAudit} from './editor-workflows.mjs';
 import {JOKER_TYPES,JOKER_META,normalizeJokerConfig,jokerSetupSummary,jokerIconMarkup} from './joker-system.mjs';
 import {renderAnswerView,hasRequiredAnswer,answerViewContent} from './answer-view.mjs';
@@ -151,14 +150,14 @@ export function createStudioEditor(api){
  }
  function splashFocusMarkup(item){
  const image=item.image||item.scene?.elements.find(el=>el.kind==='image')?.src;if(!image)return '';
- const r=splashCropRect(item.cropX??50,item.cropY??50,item.zoom||12);
+ const r=api.splashCropRect(item.cropX??50,item.cropY??50,item.zoom||12);
  return '<p class="se-muted">Tippe oder klicke auf das Original, um den Startfokus festzulegen. 40 gleichmäßige Zoomschritte bis zum ganzen Bild.</p><div class="se-splash-focus" data-se-splash-focus><img src="'+image+'" alt="Original zur Fokuswahl"><span data-se-splash-window style="left:'+r.x*100+'%;top:'+r.y*100+'%;width:'+r.w*100+'%;height:'+r.h*100+'%"></span></div><div class="se-muted">Startausschnitt · '+(r.w*r.h*100).toFixed(2)+' % Bildfläche</div><img class="se-splash-preview" data-se-splash-preview alt="Vorschau des Startausschnitts">';
  }
  function refreshSplashFocus(){
  const item=current(),root=document.getElementById('se-root');if(item?.type!=='splash'||!item.image||!root)return;
- const r=splashCropRect(item.cropX??50,item.cropY??50,item.zoom||12),box=root.querySelector('[data-se-splash-window]'),img=root.querySelector('[data-se-splash-preview]');
+ const r=api.splashCropRect(item.cropX??50,item.cropY??50,item.zoom||12),box=root.querySelector('[data-se-splash-window]'),img=root.querySelector('[data-se-splash-preview]');
  if(box)Object.assign(box.style,{left:r.x*100+'%',top:r.y*100+'%',width:r.w*100+'%',height:r.h*100+'%'});
- if(img){const version=String(item.cropX)+':'+item.cropY+':'+item.zoom;img.dataset.version=version;void splashPreview(item.image,item).then(src=>{if(img.isConnected&&img.dataset.version===version)img.src=src;}).catch(()=>{});}
+ if(img){const version=String(item.cropX)+':'+item.cropY+':'+item.zoom;img.dataset.version=version;void api.splashPreview(item.image,item).then(src=>{if(img.isConnected&&img.dataset.version===version)img.src=src;}).catch(()=>{});}
  }
  function propsPanel(item){const el=find(),scene=item.scene;
   const base=`<section class="se-properties"><h3>Frage</h3><div class="se-two">${input('category','Kategorie',item.category,{options:categories().map(name=>[name,name])})}${input('points','Punkte',item.points,{kind:'number',min:0,max:10000,step:50})}</div>${input('boardRound','Spielbrett',boardRoundOf(item),{options:[[1,'Runde 1'],...(quiz().balanceBoard?[[3,'Ausgleichs-Board']]:[]),[2,'Runde 2']]})}${input('title','Interner Fragetitel',item.title)}${item.type==='map'?'<p class="se-muted">Kartenrunde · Jeder setzt einen eigenen Pin.</p>':item.type==='order'?'<p class="se-muted">Sortierfrage · Verdeckte Abgabe</p>':`<label class="se-field"><span>Spielmodus</span><select data-se-roundmode><option value="buzzer" ${item.roundMode!=='written'?'selected':''}>Buzzer – Antwort durch Host bewerten</option><option value="written" ${item.roundMode==='written'?'selected':''}>Alle schreiben – Antworten verdeckt sammeln</option></select></label>`}
@@ -679,7 +678,7 @@ export function createStudioEditor(api){
    await applyImageFiles([file],{kind,targetId:kind==='image'?find()?.id||'':''});
    return;
   }
-  if(kind==='video'){const item=current(),id=item?.id;if(!id)return;const {readVideoClip}=await import('./core.mjs');const clip=await readVideoClip(file);if(current()?.id!==id)throw Error('Die Frage wurde gewechselt.');flushDraft();snapshot();current().video=clip;persist(true);return;}
+  if(kind==='video'){const item=current(),id=item?.id;if(!id)return;const clip=await api.readVideoClip(file);if(current()?.id!==id)throw Error('Die Frage wurde gewechselt.');flushDraft();snapshot();current().video=clip;persist(true);return;}
    if(kind!=='audio')return;
   const item=current();if(!item)return;
   const questionId=item.id,converted=await api.optimizeAudio(file,item.audioStart||0,item.audioDuration||8);
