@@ -1,3 +1,4 @@
+import {splashCropRect,splashPreview} from './core.mjs';
 import {changeSelectedQuestions,reuseQuestion,quizAudit} from './editor-workflows.mjs';
 import {JOKER_TYPES,JOKER_META,normalizeJokerConfig,jokerSetupSummary,jokerIconMarkup} from './joker-system.mjs';
 import {renderAnswerView,hasRequiredAnswer,answerViewContent} from './answer-view.mjs';
@@ -99,7 +100,7 @@ export function createStudioEditor(api){
  }
 
  function setType(name){flushDraft();const item=current();if(!item)return;if(editorRound===3&&['map','order','meme','team-emoji','team-draw','written'].includes(name))throw Error('Im Ausgleichs-Board sind nur Buzzerfragen zulässig.'); if(item.scene?.elements?.length&&!confirm('Vorlage wechseln? Die bisherigen Elemente dieser Frage werden durch die Vorlage ersetzt.')){draw();return;}
-  snapshot();item.scene=templateScene(name,item);if(name==='splash'){item.zoom=6;item.roundMode='buzzer';}
+  snapshot();item.scene=templateScene(name,item);if(name==='splash'){item.zoom=12;item.roundMode='buzzer';}
   item.type=['multiple','order','imposter','quote','emoji','audio','estimate','map','splash','meme',TEAM_EMOJI,TEAM_DRAW].includes(name)?name:'text';
   if(['map','order'].includes(name))item.roundMode='written';
   else if(name===TEAM_EMOJI){item.roundMode=TEAM_EMOJI;item.teamEmoji=normalizeTeamEmoji(item.teamEmoji);}
@@ -148,11 +149,22 @@ export function createStudioEditor(api){
     <button type="button" data-se-action="sort-remove" ${slots.length<=2?'disabled':''}>Letzten entfernen</button></div>
   </div>`;
  }
+ function splashFocusMarkup(item){
+ const image=item.image||item.scene?.elements.find(el=>el.kind==='image')?.src;if(!image)return '';
+ const r=splashCropRect(item.cropX??50,item.cropY??50,item.zoom||12);
+ return '<p class="se-muted">Tippe oder klicke auf das Original, um den Startfokus festzulegen. 40 gleichmäßige Zoomschritte bis zum ganzen Bild.</p><div class="se-splash-focus" data-se-splash-focus><img src="'+image+'" alt="Original zur Fokuswahl"><span data-se-splash-window style="left:'+r.x*100+'%;top:'+r.y*100+'%;width:'+r.w*100+'%;height:'+r.h*100+'%"></span></div><div class="se-muted">Startausschnitt · '+(r.w*r.h*100).toFixed(2)+' % Bildfläche</div><img class="se-splash-preview" data-se-splash-preview alt="Vorschau des Startausschnitts">';
+ }
+ function refreshSplashFocus(){
+ const item=current(),root=document.getElementById('se-root');if(item?.type!=='splash'||!item.image||!root)return;
+ const r=splashCropRect(item.cropX??50,item.cropY??50,item.zoom||12),box=root.querySelector('[data-se-splash-window]'),img=root.querySelector('[data-se-splash-preview]');
+ if(box)Object.assign(box.style,{left:r.x*100+'%',top:r.y*100+'%',width:r.w*100+'%',height:r.h*100+'%'});
+ if(img){const version=String(item.cropX)+':'+item.cropY+':'+item.zoom;img.dataset.version=version;void splashPreview(item.image,item).then(src=>{if(img.isConnected&&img.dataset.version===version)img.src=src;}).catch(()=>{});}
+ }
  function propsPanel(item){const el=find(),scene=item.scene;
   const base=`<section class="se-properties"><h3>Frage</h3><div class="se-two">${input('category','Kategorie',item.category,{options:categories().map(name=>[name,name])})}${input('points','Punkte',item.points,{kind:'number',min:0,max:10000,step:50})}</div>${input('boardRound','Spielbrett',boardRoundOf(item),{options:[[1,'Runde 1'],...(quiz().balanceBoard?[[3,'Ausgleichs-Board']]:[]),[2,'Runde 2']]})}${input('title','Interner Fragetitel',item.title)}${item.type==='map'?'<p class="se-muted">Kartenrunde · Jeder setzt einen eigenen Pin.</p>':item.type==='order'?'<p class="se-muted">Sortierfrage · Verdeckte Abgabe</p>':`<label class="se-field"><span>Spielmodus</span><select data-se-roundmode><option value="buzzer" ${item.roundMode!=='written'?'selected':''}>Buzzer – Antwort durch Host bewerten</option><option value="written" ${item.roundMode==='written'?'selected':''}>Alle schreiben – Antworten verdeckt sammeln</option></select></label>`}
   ${mainTemplate(scene)}
   ${scene.template==='meme'?'<div class="se-subpanel"><h4>Meme Battle</h4><p>Ziehe eine eigene Bildvorlage auf den Bildplatz. Alle Teilnehmer erstellen damit ihr eigenes Meme mit bis zu vier Textfeldern. Danach stimmen sie anonym ab. Kein Antworttext nötig.</p></div>':''}
-  ${scene.template==='splash'?`<div class="se-subpanel"><h4>Champion-Bild</h4><p class="se-muted">Bild auf den Bildplatz ziehen. Der Host sieht das Original; Gäste erhalten nur den jeweils freigegebenen Ausschnitt. Bei jedem gültigen Buzzer wird eine Stufe geöffnet.</p>${input('cropX','Ausschnitt horizontal (%)',item.cropX??50,{kind:'number',min:0,max:100})}${input('cropY','Ausschnitt vertikal (%)',item.cropY??50,{kind:'number',min:0,max:100})}${input('zoom','Startzoom',item.zoom>1?item.zoom:6,{kind:'number',min:1.1,max:9,step:.1})}</div>`:''}
+  ${scene.template==='splash'?`<div class="se-subpanel"><h4>Champion-Bild</h4><p class="se-muted">Bild auf den Bildplatz ziehen. Der Host sieht das Original; Gäste erhalten nur den jeweils freigegebenen Ausschnitt. Bei jedem gültigen Buzzer wird eine Stufe geöffnet.</p>${input('cropX','Ausschnitt horizontal (%)',item.cropX??50,{kind:'number',min:0,max:100})}${input('cropY','Ausschnitt vertikal (%)',item.cropY??50,{kind:'number',min:0,max:100})}${input('zoom','Startzoom',item.zoom>1?item.zoom:12,{kind:'number',min:1.1,max:16,step:.1})}${splashFocusMarkup(item)}</div>`:''}
   ${!['splash','meme'].includes(item.type)?`<div class="se-subpanel"><h4>Video / Clip (optional)</h4><label class="se-field"><span>MP4 / WebM · max. 1,2 MB</span><input type="file" accept="video/mp4,video/webm" data-se-upload="video"></label>${item.video?`<video controls playsinline preload="metadata" style="width:100%" src="${item.video}"></video><button type="button" data-se-action="video-remove">Clip entfernen</button>`:''}<p class="se-muted">Wird beim Aufdecken als eigenständig abspielbarer Clip angezeigt. Für längere Clips vorher komprimieren.</p></div>`:''}
   ${scene.template==='multiple'?`<div class="se-subpanel"><h4>Richtige Antwort</h4>${input('correct','Musterlösung',letterList[item.correct||0]||'A',{options:'ABCD'.split('').map(k=>[k,k])})}</div>`:''}
   ${scene.template==='order'?orderProperties(item):''}
@@ -453,7 +465,7 @@ export function createStudioEditor(api){
    deferDraft();return;
   }
   if(field.startsWith('hint-')){const i=Number(field.slice(5));if(Number.isInteger(i)&&i>=0&&i<4){item.hints??=[];item.hints[i]=String(value).slice(0,220);}return;}
-  if(['cropX','cropY','zoom'].includes(field)){item[field]=Math.max(field==='zoom'?1.1:0,Math.min(field==='zoom'?9:100,Number(value)||0));deferDraft();return;}
+  if(['cropX','cropY','zoom'].includes(field)){item[field]=Math.max(field==='zoom'?1.1:0,Math.min(field==='zoom'?16:100,Number(value)||0));deferDraft();refreshSplashFocus();return;}
   if(field==='answerTolerance'){
    if(value.trim()==='')delete item.answerTolerance;
    else item.answerTolerance=Math.max(0,Math.min(item.type==='map'?20100:1e12,Number(value)||0));
@@ -751,7 +763,8 @@ export function createStudioEditor(api){
    event.preventDefault();event.stopImmediatePropagation();stop();
   });
  }
- function mount(root){if(!root||root.dataset.bound)return;root.dataset.bound='yes';
+ function mount(root){
+  queueMicrotask(refreshSplashFocus);if(!root||root.dataset.bound)return;root.dataset.bound='yes';
   mountQuestionSorting(root);
   const map=root.querySelector('[data-map-viewport]');
   if(map){
@@ -822,7 +835,7 @@ export function createStudioEditor(api){
    }catch(err){api.error(err);}
   });
   root.addEventListener('submit',event=>{if(!event.target.matches('[data-se-category-form]'))return;event.preventDefault();try{const raw=event.target.querySelector('[data-se-category-name]')?.value||'';if(renamingCategory)renameCategory(raw);else addCategory(raw);}catch(err){api.error(err);}});
-  root.addEventListener('click',event=>{if((menu||libraryMenu)&&!event.target.closest('.se-context')){menu=null;libraryMenu=null;if(!event.target.closest('[data-se-action],[data-se-element]')){draw();return;}}const elementNode=event.target.closest('[data-se-element]');const control=event.target.closest('[data-se-action]');if(control){event.preventDefault();try{onAction(control.dataset.seAction,control)}catch(err){api.error(err)}return;}if(elementNode&&!preview&&!event.target.closest('[data-se-resize]')){sel=elementNode.dataset.seElement;draw();}});
+  root.addEventListener('click',event=>{const focus=event.target.closest('[data-se-splash-focus]');if(focus){const item=current(),r=focus.getBoundingClientRect();if(item?.type==='splash'&&r.width&&r.height){flushDraft();snapshot();item.cropX=Math.max(0,Math.min(100,(event.clientX-r.left)/r.width*100));item.cropY=Math.max(0,Math.min(100,(event.clientY-r.top)/r.height*100));persist(true);}return;}if((menu||libraryMenu)&&!event.target.closest('.se-context')){menu=null;libraryMenu=null;if(!event.target.closest('[data-se-action],[data-se-element]')){draw();return;}}const elementNode=event.target.closest('[data-se-element]');const control=event.target.closest('[data-se-action]');if(control){event.preventDefault();try{onAction(control.dataset.seAction,control)}catch(err){api.error(err)}return;}if(elementNode&&!preview&&!event.target.closest('[data-se-resize]')){sel=elementNode.dataset.seElement;draw();}});
   root.addEventListener('focusout',event=>{if(event.target===trackedInput)trackedInput=null;});
   root.addEventListener('change',async event=>{const t=event.target;try{if(t.matches('[data-joker-setting],[data-joker-drops],[data-joker-start]')){flushDraft();snapshot();const cfg=normalizeJokerConfig(quiz().jokerConfig);if(t.dataset.jokerSetting==='enabled')cfg.enabled=t.checked;else if(t.dataset.jokerSetting==='starting'){for(const type of JOKER_TYPES)cfg.startingByType[type]=t.checked;}else if(JOKER_TYPES.includes(t.dataset.jokerStart))cfg.startingByType[t.dataset.jokerStart]=t.checked;else if(JOKER_TYPES.includes(t.dataset.jokerDrops))cfg.drops[t.dataset.jokerDrops]=Number(t.value)===2?2:1;quiz().jokerConfig=normalizeJokerConfig(cfg);api.save();draw();return;}if(t.matches('[data-se-multi]')){if(t.checked)selectedQuestions.add(t.dataset.seMulti);else selectedQuestions.delete(t.dataset.seMulti);draw();return;}if(t.matches('.se-question-bank')){bankOpen=t.open;return;}if(t.matches('[data-se-template]')){setType(t.value);return;}if(t.matches('[data-se-roundmode]')){flushDraft();const item=current();if(!item||item.type==='map')return;if(editorRound===3&&t.value==='written')throw Error('Ausgleichs-Board: Buzzerfragen erforderlich.');snapshot();item.roundMode=t.value==='written'?'written':'buzzer';api.save();draw();return;}if(t.matches('[data-se-scoremode]')){flushDraft();snapshot();quiz().scoreMode=t.value==='individual'?'individual':'team';api.save();draw();return;}if(t.matches('[data-se-reveal]')){reveal=Number(t.value);draw();return;}if(t.matches('[data-se-snap]')){snap=t.checked;return;}if(t.matches('[data-se-upload]')){try{await onUpload(t);}finally{t.value='';}return;}if(t.matches('[data-se-field]')){if(trackedInput!==t){snapshot();trackedInput=t;}updateField(t.dataset.seField,t.value);flushDraft();refreshQuestionSummary();refreshAnswerPreview();if(['boardRound','category'].includes(t.dataset.seField))draw();}}catch(err){api.error(err)}});
   root.addEventListener('input',event=>{const t=event.target;if(t.matches('[data-se-search]')){search=t.value;const active=document.activeElement;const pos=active.selectionStart;draw();requestAnimationFrame(()=>{const next=document.querySelector('[data-se-search]');next?.focus();next?.setSelectionRange(pos,pos);});return;}if(t.matches('[data-se-bank-search]')){bankQuery=t.value;bankOpen=true;const position=t.selectionStart;draw();requestAnimationFrame(()=>{const next=document.querySelector('[data-se-bank-search]');next?.focus();next?.setSelectionRange(position,position);});return;}if(t.matches('[data-se-category-name]')){categoryDraft=t.value;return;}if(t.matches('[data-se-quiztitle]')){if(trackedInput!==t){snapshot();trackedInput=t;}quiz().title=t.value.slice(0,100);const heading=root.querySelector('.se-board-context>strong');if(heading){heading.textContent=quiz().title||'Unbenanntes Quizbrett';heading.title=quiz().title;}deferDraft();return;}if(t.matches('[data-se-field]')){if(trackedInput!==t){snapshot();trackedInput=t;}updateField(t.dataset.seField,t.value);refreshQuestionSummary();refreshAnswerPreview();}});

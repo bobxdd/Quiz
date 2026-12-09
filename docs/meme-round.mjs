@@ -3,7 +3,7 @@ const fail=(ok,message)=>{if(!ok)throw Error(message);};
 const cap=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||0));
 export function normalizeCaptions(raw){
  fail(Array.isArray(raw)&&raw.length>=1&&raw.length<=4,'Ein bis vier Textfelder erforderlich.');
- const captions=raw.map(x=>{fail(x&&typeof x.text==='string'&&x.text.length<=240,'Ungültiger Memetext.');return {text:x.text.trim(),x:cap(x.x,10,90),y:cap(x.y,5,95),size:cap(x.size,3,9)};}).filter(x=>x.text);
+ const captions=raw.map(x=>{fail(x&&typeof x.text==='string'&&x.text.length<=240,'Ungültiger Memetext.');return {text:x.text.trim(),x:cap(x.x,5,95),y:cap(x.y,5,95),size:cap(x.size,2,12),color:['white','black','yellow','red'].includes(x.color)?x.color:'white',align:['left','center','right'].includes(x.align)?x.align:'center',outline:x.outline!==false};}).filter(x=>x.text);
  fail(captions.length,'Mindestens einen Text eingeben.');return captions;
 }
 export function createMemeRound(round,roster,points){return {round,phase:'create',participants:Object.fromEntries(Object.entries(roster||{}).map(([id,p])=>[id,{team:p.team}])),points,submissions:{},votes:{},gallery:[],results:null};}
@@ -42,5 +42,5 @@ export function publicMeme(s,uid=''){
  return {phase:s.phase,total:Object.keys(s.participants).length,submitted:Object.keys(s.submissions).length,voted:Object.keys(s.votes).length,
   gallery:s.phase==='create'?[]:s.gallery.map(x=>({id:x.id,captions:x.captions.map(y=>({...y}))})),
   ...(s.results?{results:{counts:{...s.results.counts},winners:[...s.results.winners]}}:{}),
-  ...(eligible?{eligible:true,ownId:s.submissions[uid]?.id||'',hasVoted:Object.hasOwn(s.votes,uid)}:{})};
+  ...(eligible?{eligible:true,ownId:s.submissions[uid]?.id||'',hasVoted:Object.hasOwn(s.votes,uid),...(s.phase==='create'&&s.submissions[uid]?{ownCaptions:s.submissions[uid].captions.map(x=>({...x}))}:{})}:{})};
 }
