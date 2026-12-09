@@ -60,7 +60,7 @@ export function templateScene(name='text',q={}){
  if(template==='audio')elements.push(element('text',{x:180,y:230,w:640,h:120,font:28,text:'Audioquiz',align:'center'}));
  return normalizeScene({template,elements,sortCorrect});
 }
-export function ensureScene(q){if(!q.scene)q.scene=templateScene(q.type,q);return q.scene;}
+export function ensureScene(q){if(!q.scene||q.type==='splash'&&q.scene.template==='image')q.scene=templateScene(q.type,q);return q.scene;}
 export function reconcileQuestion(q){const scene=normalizeScene(q.scene);if(!scene)return q;q.scene=scene;
  if(['team-emoji','team-draw'].includes(scene.template)){q.type=scene.template;q.roundMode=scene.template;return q;}
  const heading=scene.elements.find(x=>x.kind==='text'&&x.role==='question')||scene.elements.find(x=>x.kind==='text'&&x.step===0);

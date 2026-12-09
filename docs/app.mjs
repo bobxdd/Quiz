@@ -2076,6 +2076,7 @@ async function rehearse(action,button){
  const isBuzzer=roundMode(q)==='buzzer';
  if(action==='probe-buzz'&&player&&canBuzz(p,demo.buzzers,id,player.team)){
   demo.buzzers[p.round]={uid:id,team:player.team,name:player.name,at:Date.now()};
+  if(q.type==='splash'){const stage=Math.min(SPLASH_STAGES-1,Number(p.current.visualStep||0)+1);const image=await splashPreview(q.image,{...q,zoom:splashStageZoom(q.zoom,stage)});if(publicState.round===p.round&&activeQuestion()?.id===q.id){p.current={...p.current,image,visualStep:stage};}}
  }else if(action==='probe-answer'&&!isBuzzer&&p.phase==='question'&&player){
   const second=id==='probe_2';
   const text=q.type==='map'?encodePoint({x:second?64:50,y:44}):q.type==='estimate'?(second?'42':'100'):
@@ -2128,7 +2129,8 @@ function renderPresenter(){
   <section class="glass panel bq-question-panel presenter-stage">${renderStage()}</section>
   <div class="row bq-action-bar">${publicState.phase!=='reveal'?btn('Lösung zeigen','reveal','primary'):(publicState.solutionVisible===false?btn('Lösung erneut zeigen','solution-forward','primary'):btn('Schritt zurück · Frage ansehen','reveal-prev','small'))}
    ${btn('Zurück zur Übersicht','back','primary')}
-   ${isOpen()&&(Number(activeQuestion().scene?.step||0)>0||Number(activeQuestion().hintStep||0)>0)?btn('Schritt zurück','reveal-prev','small'):''}
+   ${isOpen()&&(Number(activeQuestion().scene?.step||0)>0||Number(activeQuestion().hintStep||0)>0||Number(activeQuestion().visualStep||0)>0)?btn('Schritt zurück','reveal-prev','small'):''}
+   ${q?.type==='splash'&&isOpen()&&Number(activeQuestion().visualStep||0)<SPLASH_STAGES-1?btn('+1 Bildstufe','splash-next','small'):''}
    ${q?.scene&&isOpen()&&sceneHasStep(q,Number(activeQuestion().scene?.step||0))?btn('Inhalt weiter aufdecken','scene-next','small'):''}
   </div>${sessionFooter()}</section>`;
  return toolbar+`<div class="${rehearsal.compact?'bq-probe-compact':''}">${content}</div>`;
