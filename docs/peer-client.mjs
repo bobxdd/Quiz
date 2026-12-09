@@ -13,6 +13,8 @@ import {scoreEvent,appendScoreEvent,undoScoreEvent,regradeScoreEvent,isOralScore
 import {saveHostCheckpoint,loadHostCheckpoint,deleteHostCheckpoint,saveLocalHostQuiz,loadBestHostQuiz,isGuestResumeCode,rememberGuestResume} from './backup-store.mjs';
 import {TEAM_EMOJI,isTeamChallenge,newTeamEmojiRound,playTeamEmoji,advanceTeamEmoji,finishTeamEmoji,publicTeamEmoji,teamEmojiForPlayer} from './team-emoji.mjs';
 
+import {createMemeRound,submitMeme,beginMemeVote,voteMeme,finishMemeVote,publicMeme} from './meme-round.mjs';
+
 const HOST_PREFIX='brainquiz27-';
 const UID_RE=/^[a-zA-Z0-9_-]{8,100}$/;
 const safeUid=id=>UID_RE.test(id||'')&&!['__proto__','constructor','prototype'].includes(id);
@@ -696,12 +698,13 @@ export class PeerGame{
    const waiting=waitsForNextQuestion(publicState,member);
    if(waiting){
     display.current=null;display.answerParticipants=null;display.answerReview=null;display.teamEmoji=null;
-    display.preRevealDisplay=null;display.buzzerAnnouncement=null;display.audioPlayback=null;
+    display.preRevealDisplay=null;display.buzzerAnnouncement=null;display.audioPlayback=null;display.meme=null;
    }else if(buzzerCoverActive(publicState,this.data.buzzers)){
     const {id,category,type,points,roundMode,basePoints,doublePoints}=publicState.current;
     display.current={id,category,type,points,roundMode,basePoints,doublePoints};
     display.audioPlayback=null;
    }
+   if(!waiting&&approved&&this.data.meme?.round===publicState?.round&&publicState.current?.type==='meme')display.meme=publicMeme(this.data.meme,ctx.uid);
    return {member:clone(member),lobby:lobbySnapshot(this.data),public:display,roster:approved?clone(this.data.roster):{},presence:approved?clone(this.data.presence):{},buzzers:approved&&!waiting?clone(this.data.buzzers):{},ownResponse:clone(ownResponse),messages:clone(msgs),teamEmoji:waiting?null:clone(privateEmoji),emojiClock,hostTime:Date.now()};
  }
  async _sendHostMessage(ctx,message){
@@ -889,9 +892,14 @@ export class PeerGame{
    return true;
   }
   if(member?.status!=='approved'||this.data.roster?.[ctx.uid]?.team!==member.team)throw Error('Hostfreigabe erforderlich.');
-   if(waitsForNextQuestion(pub,member)&&['buzz','answer','joker',TEAM_EMOJI].includes(action))
+   if(waitsForNextQuestion(pub,member)&&['buzz','answer','joker',TEAM_EMOJI,'meme-submit','meme-vote'].includes(action))
     throw Error('Deine Teilnahme beginnt mit der nächsten Frage.');
   switch(action){
+   case 'meme-submit':case 'meme-vote':{
+    const meme=this.data.meme;if(pub?.phase!=='question'||pub.current?.type!=='meme'||meme?.round!==pub.round||String(payload.round)!==round)throw Error('Meme-Runde nicht mehr offen.');
+    if(action==='meme-submit')submitMeme(meme,ctx.uid,payload.captions,randomHex(12));else voteMeme(meme,ctx.uid,payload.id);
+    pub.meme=publicMeme(meme);return true;
+   }
    case TEAM_EMOJI:{
     const emoji=this.data.teamEmoji;
     if(!emoji||emoji.id!==payload.id||pub.phase!=='question')throw Error('Diese Teamrunde ist nicht mehr offen.');
@@ -1073,6 +1081,15 @@ export class PeerGame{
   delete d.roster[uid];delete d.presence[uid];this._changed();
  }
  async enterPresence(room){if(this.mode==='host'){this._assertHost(room);this.data.presence[this.uid]={connectedAt:Date.now()};this._changed();}else this._ensureGuest(room)}
+ async memeSubmit(room,round,captions){this._ensureGuest(room);return this._rpc('meme-submit',{round,captions});}
+ async memeVote(room,round,id){this._ensureGuest(room);return this._rpc('meme-vote',{round,id});}
+ async memeAdvance(room,round){const d=this._getHostData(room),p=d.public,s=d.meme;
+  if(p.current?.type!=='meme'||p.phase!=='question'||s?.round!==p.round||Number(round)!==p.round)throw Error('Meme-Runde nicht mehr offen.');
+  if(s.phase==='create'){beginMemeVote(s);p.meme=publicMeme(s);this._changed();return;}
+  const staged=clone(s),awards=finishMemeVote(staged,p.scoreMode),next=clone(p),events=[];
+  for(const award of awards){if(!award.points)continue;const before=clone(next);if(p.scoreMode==='individual'){next.playerScores??={};next.playerScores[award.id]=updatePlayerScore(next.playerScores[award.id],{kind:'judgement',round:p.round,questionId:p.current.id,points:award.points,result:'correct',at:Date.now()});}else{next.scores??={};const value=(Number(next.scores[award.id])||0)+award.points;if(Math.abs(value)>999999)throw Error('Punktelimit überschritten.');next.scores[award.id]=value;}events.push(scoreEvent(before,next,{id:'meme_'+randomHex(12),kind:'meme-vote',round:p.round,questionId:p.current.id,...(p.scoreMode==='individual'?{person:award.id}:{team:award.id})}));}
+  next.phase='reveal';next.deadline=0;next.meme=publicMeme(staged);d.meme=staged;d.public=next;for(const event of events)d.scoreEvents=appendScoreEvent(d.scoreEvents,event);this._changed();
+ }
  async buzzer(room,round,team,name){if(this.mode==='guest')return this._rpc('buzz',{round});throw Error('Buzzer nur für Teilnehmer.')}
  async answer(room,round,team,text,edit){if(this.mode==='guest')return this._rpc('answer',{round,text,edit});throw Error('Antworten nur für Teilnehmer.')}
  async message(room,team,name,text){if(this.mode==='guest')return this._rpc('message',{text});const d=this._getHostData(room);if(!d.public?.teams?.[team])throw Error('Unbekanntes Team.');const id='m_'+randomHex(9);d.messages[team]??={};d.messages[team][id]={uid:this.uid,name:'HOST',text:safeText(text,500),at:Date.now()};const keys=Object.keys(d.messages[team]);for(const key of keys.slice(0,-80))delete d.messages[team][key];this._changed()}
@@ -1087,6 +1104,8 @@ export class PeerGame{
   if(!next)throw Error('Die Frage wurde nicht geöffnet: Das Quizbrett oder die Runde hat sich geändert.');
   d.public={...next,jokerEvent:null,jokerRerollRequest:null,jokerRerollExclude:null,chronoBreak:null,oracleCalls:{}};
   if(emoji)emoji.points=next.current.points;
+  delete d.meme;delete d.public.meme;
+  if(question.type==='meme'&&!covered){d.meme=createMemeRound(next.round,writtenParticipants(d,next.round),next.current.points);d.public.meme=publicMeme(d.meme);d.public.deadline=0;}
   if(covered){
    delete d.teamEmoji;delete next.teamEmoji;
    d.pendingQuestion={round:next.round,id:question.id,
@@ -1136,6 +1155,7 @@ export class PeerGame{
     answerParticipants:mode==='written'?writtenParticipants(d):null,
     deadline:!emoji&&duration?Date.now()+duration:0,buzzerArmed:!d.public.current?.firstAnswerPending&&!d.public.settings?.manualBuzzer};
   if(emoji){d.teamEmoji=emoji;this._syncTeamEmoji();}
+  if(question.type==='meme'){d.meme=createMemeRound(d.public.round,writtenParticipants(d),d.public.current.points);d.public.meme=publicMeme(d.meme);d.public.deadline=0;}
   d.public=drawJokerForQuestion(d.public,id,d.jokerDrops);
   delete d.pendingQuestion;
   this._changed();return clone(d.public);
@@ -1170,7 +1190,7 @@ export class PeerGame{
   const previous=d.public,next=returnToBoardState(previous);
   if(!next)throw Error('Keine aktive Frage.');
   if(previous.phase==='ready')delete d.questionHistory[String(previous.round)];
-  d.public={...next,jokerEvent:null,jokerRerollRequest:null,chronoBreak:null,oracleCalls:{}};d.picks={};delete d.pendingQuestion;delete d.teamEmoji;
+  d.public={...next,jokerEvent:null,jokerRerollRequest:null,chronoBreak:null,oracleCalls:{}};d.picks={};delete d.pendingQuestion;delete d.teamEmoji;delete d.meme;delete d.public.meme;
   this._scheduleTeamEmojiDeadline();this._changed();
   return clone(next);
  }

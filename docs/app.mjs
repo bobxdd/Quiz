@@ -1235,8 +1235,18 @@ function coveredBuzzerStage(){
 function publicQuestionStage(){
  return buzzerCoverActive(publicState,buzzers)?coveredBuzzerStage():renderStage(true);
 }
-function renderStage(readOnly=false,previewQuestion=null){let q=previewQuestion||activeQuestion();const isReveal=publicState.phase==='reveal';if(q?.type==='map'&&mapCameraQuestion!==q.id){mapCamera={...DEFAULT_MAP_VIEW};mapCameraQuestion=q.id;}if(!q)return `<div class="stage"><h2>${canHost()?'Frage auswählen':'Keine Frage aktiv'}</h2></div>`;
+let memeDraftRound=-1,memeDraft=[];
+ function memeDraftFor(){if(memeDraftRound!==Number(publicState?.round)){memeDraftRound=Number(publicState?.round);memeDraft=[{text:'',x:50,y:15,size:6}];}return memeDraft;}
+ function memePicture(image,captions){return '<div class="bq-meme-picture"><img src="'+safeImage(image)+'" alt="Meme-Vorlage">'+captions.map((v,i)=>'<span class="bq-meme-caption" data-meme-caption="'+i+'" style="left:'+Number(v.x)+'%;top:'+Number(v.y)+'%;font-size:'+Number(v.size)+'cqw">'+e(v.text)+'</span>').join('')+'</div>';}
+ function memeStage(readOnly=false){const q=activeQuestion(),s=publicState?.meme;if(!s||!q)return '<p>Warte auf die Meme-Runde.</p>';const host=canHost()&&!readOnly,guest=role==='guest'&&!readOnly,create=s.phase==='create';
+  let body='<h2>'+e(q.prompt||'Meme Battle')+'</h2><p class="muted">'+(create?s.submitted+' / '+s.total+' Memes abgegeben':s.voted+' / '+s.total+' Stimmen abgegeben')+'</p>';
+  if(create){const draft=guest&&s.eligible&&!s.ownId?memeDraftFor():[];body+=memePicture(q.image,draft);if(guest&&s.eligible&&!s.ownId){body+='<div class="bq-meme-fields">'+draft.map((v,i)=>'<div><label>Textfeld '+(i+1)+'<textarea rows="2" maxlength="240" data-meme-field="text" data-meme-index="'+i+'">'+e(v.text)+'</textarea></label><div class="bq-meme-sliders">'+[['x','Horizontal',10,90],['y','Vertikal',5,95],['size','Größe',3,9]].map(([key,label,min,max])=>'<label>'+label+'<input type="range" min="'+min+'" max="'+max+'" step="1" value="'+v[key]+'" data-meme-field="'+key+'" data-meme-index="'+i+'"></label>').join('')+'</div>'+btn('Textfeld entfernen','meme-remove','small','data-index="'+i+'" '+(draft.length===1?'disabled':''))+'</div>').join('')+'</div>'+btn('+ Textfeld','meme-add','small',draft.length>=4?'disabled':'')+btn('Meme verbindlich abgeben','meme-submit','primary',connected?'':'disabled');}else if(guest&&s.ownId)body+='<p>Dein Meme wurde abgegeben. Warte auf die Abstimmung.</p>';if(host)body+=btn('Anonyme Abstimmung starten','meme-advance','primary',s.submitted<2?'disabled':'');}
+  else{body+='<div class="bq-meme-gallery">'+s.gallery.map((v,i)=>'<article><h3>Meme '+(i+1)+'</h3>'+memePicture(q.image,v.captions)+(s.phase==='result'?'<p>'+Number(s.results.counts[v.id]||0)+' Stimmen'+(s.results.winners.includes(v.id)?' · Gewinner':'')+'</p>':guest&&s.eligible&&!s.hasVoted?btn('Für dieses Meme stimmen','meme-vote','primary','data-id="'+e(v.id)+'" '+(v.id===s.ownId||!connected?'disabled':'')):'')+'</article>').join('')+'</div>';if(guest&&s.hasVoted&&s.phase==='vote')body+='<p>Deine Stimme wurde gespeichert.</p>';if(host&&s.phase==='vote')body+=btn('Abstimmung beenden & Punkte vergeben','meme-advance','primary');}
+  return '<div class="bq-meme-stage">'+body+'</div>';}
+ function memeScene(){return '<section class="bq-session-scene bq-question-scene"><div class="bq-scene-heading"><h2>Meme Battle · '+e(activeQuestion()?.points)+' Punkte</h2></div><section class="glass panel bq-question-panel">'+memeStage()+'</section>'+(canHost()?btn(publicState.meme?.phase==='result'?'Weiter zum Quizbrett':'Runde abbrechen','meme-back','small'):'')+sessionFooter()+'</section>';}
+ function renderStage(readOnly=false,previewQuestion=null){let q=previewQuestion||activeQuestion();const isReveal=publicState.phase==='reveal';if(q?.type==='map'&&mapCameraQuestion!==q.id){mapCamera={...DEFAULT_MAP_VIEW};mapCameraQuestion=q.id;}if(!q)return `<div class="stage"><h2>${canHost()?'Frage auswählen':'Keine Frage aktiv'}</h2></div>`;
  if(publicState.phase==='ready'&&!previewQuestion)return readyQuestionContent(false);
+ if(q.type==='meme'&&!previewQuestion)return memeStage(readOnly);
  if(isTeamChallenge(q.type)&&publicState.teamEmoji)return renderTeamEmoji(readOnly);
  const showAnswer=isReveal&&publicState.solutionVisible!==false;
  // For a step back, reproduce the previous public question display without
@@ -1780,6 +1790,7 @@ function teamEmojiScene(){
 function renderHostLive(){
  if(publicState?.phase==='finished')return renderFinalResults(true);
  if(publicState?.phase==='ready')return readyQuestionScene();
+ if(activeQuestion()?.type==='meme'&&publicState.meme)return memeScene();
  if(isTeamChallenge(activeQuestion()?.type)&&publicState.teamEmoji)return teamEmojiScene();
  if(!hasLiveQuestion()){
   const nextBoardPending=nextBoardRound(publicState)!==null;
@@ -1844,6 +1855,7 @@ function guestWritingControls(q,canWrite){
 function renderGuestLive(){
  if(publicState?.phase==='finished')return renderFinalResults(false);
  if(publicState?.phase==='ready')return readyQuestionScene();
+ if(activeQuestion()?.type==='meme'&&publicState.meme)return memeScene();
  if(isTeamChallenge(activeQuestion()?.type)&&publicState.teamEmoji)return teamEmojiScene();
  if(!hasLiveQuestion())return boardScene(false);
  if(reviewIsCurrent(publicState))return renderReviewView();
@@ -2135,6 +2147,7 @@ async function hostOpen(id){
  const q=quiz.questions.find(x=>x.id===id);
  if(!q||!validQuestionPair(publicState,q))throw Error('Dieses Fragenfeld ist nicht mehr verfügbar oder gehört nicht zum aktuellen Quizbrett.');
  const invalid=validateQuestion(q,quiz.scoreMode);if(invalid)throw Error('Diese Frage ist noch unvollständig: '+invalid);
+ if(q.type==='meme'&&isOffline())throw Error('Meme Battle benötigt eine Online-Lobby mit Teilnehmern.');
  if(isTeamChallenge(q.type)&&isOffline()&&!rehearsal)throw Error('Öffne die Generalprobe für diesen Fragetyp.');
  const expectedRound=Number(publicState.round)||0;
  openingQuestion=true;
@@ -2261,10 +2274,11 @@ const studio=createStudioEditor({
   quiz.categories=collectCategories(quiz.categories,quiz.questions.concat(q));
   if(template!=='text'){
    q.type=Object.hasOwn(MODES,template)?template:'text';
-   if(['image','map','order','splash'].includes(template)||isTeamChallenge(template))q.scene=templateScene(template,q);
+   if(['image','map','order','splash','meme'].includes(template)||isTeamChallenge(template))q.scene=templateScene(template,q);
    if(['written','map','order'].includes(template))q.roundMode='written';
    if(template==='order')q.seconds=60;
    if(template==='splash'){q.zoom=6;q.roundMode='buzzer';}
+   if(template==='meme')q.roundMode='meme';
    if(template===TEAM_EMOJI){q.roundMode=TEAM_EMOJI;q.teamEmoji=normalizeTeamEmoji();}
    if(template===TEAM_DRAW){q.roundMode=TEAM_DRAW;q.teamDraw=normalizeTeamDraw();}
   }
@@ -2275,6 +2289,12 @@ const studio=createStudioEditor({
  deleteQuestion:()=>{const old=currentQuestion();if(!old)return;snapshotLayout();quiz.questions=quiz.questions.filter(x=>x.id!==old.id);selected=quiz.questions[0]?.id||'';saveLocal();}
 });
 async function doAction(action,button){if(canHost()&&activeChronobreak(publicState,now()))throw Error('Chronobreak läuft noch.');if(isPublished()&&editorOnlyActions.has(action))throw Error('Das veröffentlichte Quiz ist gesperrt. Erstelle für weitere Fragen ein neues Quiz.');switch(action){
+ case 'meme-add':if(role==='guest'&&memeDraftFor().length<4){memeDraft.push({text:'',x:50,y:Math.min(90,15+23*memeDraft.length),size:6});schedule();}return;
+ case 'meme-remove':if(role==='guest'&&memeDraftFor().length>1){memeDraft.splice(Number(button.dataset.index),1);schedule();}return;
+ case 'meme-submit':if(role==='guest')await sendGuestAction('Meme abgeben',()=>game.memeSubmit(room,publicState.round,memeDraftFor()));return;
+ case 'meme-vote':if(role==='guest')await sendGuestAction('Stimme abgeben',()=>game.memeVote(room,publicState.round,button.dataset.id));return;
+ case 'meme-advance':if(canHost()){if(publicState.meme?.phase==='vote'&&publicState.meme.voted<publicState.meme.total&&!confirm('Noch nicht alle haben abgestimmt. Jetzt auswerten?'))return;await game.memeAdvance(room,publicState.round);}return;
+ case 'meme-back':if(canHost()&&(publicState.meme?.phase==='result'||confirm('Meme-Runde ohne weitere Punkte beenden?')))await game.returnToBoard(room,publicState.round,activeQuestion().id);return;
  case 'uncover-question':await uncoverSelectedQuestion();return;
  case 'joker-use':{if(canHost()||role!=='guest'||!connected)return;const type=button.dataset.type;if(!JOKER_TYPES.includes(type))return;await sendGuestAction('Joker',()=>game.guestJoker(room,type));notice(type==='oracle'?'Mündlicher Tipp angefragt.':JOKER_META[type].name+' eingesetzt oder angefragt.');return;}
  case 'oracle-confirm':{if(!canHost()||isOffline())return;await game.hostConfirmOracle(room,Number(button.dataset.round),button.dataset.team);return;}
@@ -3002,7 +3022,8 @@ function updateEmojiText(event){
  saveLiveEdit('clue',[...draft.symbols]);
  updateEmojiEntry(own,true);
 }
-document.addEventListener('input',updateEmojiText);
+document.addEventListener('input',ev=>{const t=ev.target,key=t.dataset?.memeField;if(!key||role!=='guest')return;const idx=Number(t.dataset.memeIndex),v=memeDraftFor()[idx];if(!v)return;v[key]=key==='text'?t.value:Number(t.value);const label=document.querySelector('.bq-meme-picture [data-meme-caption="'+idx+'"]');if(label){label.textContent=v.text;label.style.left=v.x+'%';label.style.top=v.y+'%';label.style.fontSize=v.size+'cqw';}});
+ document.addEventListener('input',updateEmojiText);
 document.addEventListener('input',saveAnswerInput);
 document.addEventListener('compositionstart',event=>{
  if(['answer-text','answer-number','team-emoji-guess','team-emoji-text'].includes(event.target.id))composingAnswer=event.target;

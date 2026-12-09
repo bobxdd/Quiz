@@ -15,7 +15,7 @@ export function normalizeAnswerTolerance(value,type){
  const amount=Number(value);
  return Number.isFinite(amount)&&amount>=0?Math.min(amount,type==='map'?20100:1e12):null;
 }
-export const MODES={text:'Freitext',multiple:'Multiple Choice',splash:'Splash-Art-Zoom',imposter:'Ability-Imposter',order:'Sortieren / Chronologie',estimate:'Schätzfrage',quote:'Champion-Zitat',emoji:'Emoji-Rätsel',[TEAM_EMOJI]:'Emoji-Teamrunde',[TEAM_DRAW]:'Champion zeichnen',audio:'Audio- / Login-Sound',map:'Kartenpunkt wählen'};
+export const MODES={text:'Freitext',multiple:'Multiple Choice',splash:'Splash-Art-Zoom',meme:'Meme Battle',imposter:'Ability-Imposter',order:'Sortieren / Chronologie',estimate:'Schätzfrage',quote:'Champion-Zitat',emoji:'Emoji-Rätsel',[TEAM_EMOJI]:'Emoji-Teamrunde',[TEAM_DRAW]:'Champion zeichnen',audio:'Audio- / Login-Sound',map:'Kartenpunkt wählen'};
 export const ABILITIES=['Passiv','Q','W','E','R'];
 export const TEAM_COLORS=['#79a8af','#b2a5dc','#b7ad83','#b79ab1','#8aa7a0','#b9a090'];
 export function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -72,6 +72,7 @@ export function publicQuestion(q,reveal=false,visual='',releasedHints=0,sceneSte
  // ONLY in the released correctIcon/answer view, never before reveal.
  if(q.scene&&q.type!=='splash')pub.scene=publicScene(q.scene,reveal?6:sceneStep,reveal);
  if(q.type==='splash')pub.prompt=q.prompt||'Welcher Champion ist das?';
+ if(q.type==='meme'){return {id:q.id,category:q.category,type:'meme',roundMode:'meme',points:q.points,prompt:q.prompt||'Erstelle das beste Meme!',image:isImageData(q.image)?q.image:''};}
  if(isVideoData(q.video)&&q.type!=='splash')pub.video=q.video;
  if(q.type==='multiple')pub.options=q.scene&&!reveal?'ABCD'.split('').map(letter=>q.scene.elements.some(el=>el.kind==='choice'&&el.letter===letter&&el.step<=sceneStep)?q.options['ABCD'.indexOf(letter)]:''):q.options.slice(0,4);
  if(q.type==='splash')pub.image=typeof visual==='string'?visual:'';
@@ -171,6 +172,7 @@ export async function optimizeAudio(file,start=0,duration=8){
 }
 export function safeDownload(name,text){const blob=new Blob([text],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);}
 export function validateQuestion(q,scoreMode='team'){
+ if(q.type==='meme')return !isImageData(q.image)?'Meme-Vorlage fehlt':boardRoundOf(q)===3?'Meme Battle ist im Ausgleichs-Board nicht verfügbar.':'';
  if(q.type==='order'&&['','Frage eingeben'].includes(sortingPrompt(q)))return 'Bitte einen Sortierauftrag für die Frage eingeben.';
  if(isTeamChallenge(q.type))return validateTeamEmoji(q,scoreMode);
  if(!q.prompt?.trim()&&!normalizeBlocks(q.blocks).some(b=>['heading','text','callout'].includes(b.type)&&b.text.trim()&&!b.revealOnly))return 'Fragetext oder sichtbarer Textblock fehlt';

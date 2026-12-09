@@ -84,7 +84,7 @@ export function advanceBoardState(state,{force=false}={}){
 }
 export function returnToBoardState(state){
  if(!state?.current||!['ready','question','answered','paused','review','reveal'].includes(state.phase))return null;
- const next={...state,phase:'board',current:null,deadline:0,pausedRemaining:0,answerReview:null,answerParticipants:null,teamEmoji:null,presentation:null,questionPick:null};
+ const next={...state,phase:'board',current:null,deadline:0,pausedRemaining:0,answerReview:null,answerParticipants:null,teamEmoji:null,meme:null,presentation:null,questionPick:null};
  const turnsLeft=(state.selectionTurn?.order?.length||0)-(Number(state.selectionTurn?.index)||0);
  if(state.current.firstAnswerTeam&&state.phase==='reveal'&&remainingBoardQuestions(next).length>=Math.max(1,turnsLeft)){
   next.balanceStrike={team:state.current.firstAnswerTeam,round:state.round};
