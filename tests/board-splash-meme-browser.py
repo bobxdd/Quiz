@@ -62,7 +62,9 @@ async def run(browser,root):
   assert 'results' not in public
   await page.evaluate("""room=>{const s=live.guestData.public.meme;return live.memeVote(room,1,s.gallery.find(x=>x.id!==s.ownId).id)}""",room)
  await host.evaluate("room=>live.memeAdvance(room,1)",room)
- assert await host.evaluate("live.data.public.scores.t1+live.data.public.scores.t2")==300
+ # Both teams tied. Two tiles remain, so the final-six rule doubles the listed points.
+ scores=await host.evaluate("live.data.public.scores")
+ assert (scores['t1'],scores['t2'])==(300,300),scores
  # Real projector sanitization and responsive CSS with the same encoded public crop.
  token='a'*32
  viewer=await ctx.new_page();await viewer.goto(f'{root}/projector.html?room={room}#{token}')
