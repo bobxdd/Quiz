@@ -90,12 +90,12 @@ export function imposterPublicScene(scene,index,replacement,step=0){
  return view;
 }
 export function sceneHasStep(q,currentStep=0){return !!q?.scene?.elements?.some(x=>x.step>currentStep&&x.step<6);}
-export function renderScene(scene,{editing=false,selected='',revealed=false,interactive=false,canAnswer=false,picked=[],correctIndex=0,mapCanPick=false,mapCanEdit=false,mapPin=null,mapEditorPoint=null,mapSolution=null,mapPublicPins=[],mapView=null,mapPrompt=''}={}){
+export function renderScene(scene,{editing=false,selected='',revealed=false,interactive=false,canAnswer=false,picked=[],correctIndex=0,mapCanPick=false,mapCanEdit=false,mapPin=null,mapEditorPoint=null,mapSolution=null,mapPublicPins=[],mapView=null,mapPrompt='',mapId}={}){
  if(!scene)return '';
  if(scene.template==='map'){
   const heading=scene.elements.find(el=>el.kind==='text'&&el.role==='question')||scene.elements.find(el=>el.kind==='text'&&el.step===0);
   const text=heading?.text||mapPrompt||'Frage eingeben';
-  return `<div class="se-scene bq-map-scene ${editing?'se-editing':''}" aria-label="Kartenfrage">${mapMarkup({prompt:text,view:mapView,point:editing?mapEditorPoint:mapPin,solution:mapSolution,otherPins:mapPublicPins,editable:!!(mapCanPick||mapCanEdit),editor:editing,visibleSolution:revealed})}</div>`;
+  return `<div class="se-scene bq-map-scene ${editing?'se-editing':''}" aria-label="Kartenfrage">${mapMarkup({prompt:text,view:mapView,point:editing?mapEditorPoint:mapPin,solution:mapSolution,otherPins:mapPublicPins,editable:!!(mapCanPick||mapCanEdit),editor:editing,visibleSolution:revealed,mapId})}</div>`;
  }
  const content=scene.elements.map(el=>{
   const style=`left:${el.x/10}%;top:${el.y/5.6}%;width:${el.w/10}%;height:${el.h/5.6}%;font-size:clamp(10px,${el.font/1000*100}cqw,${el.font}px);color:${el.fill};background:${el.kind==='image'||el.shape==='line'?'transparent':el.bg};text-align:${el.align};`;

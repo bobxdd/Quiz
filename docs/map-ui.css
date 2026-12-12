@@ -294,7 +294,7 @@
  height:auto!important;
  min-height:0!important;
  max-height:none!important;
- aspect-ratio:2/1;
+ aspect-ratio:var(--bq-map-aspect,2/1);
  margin-inline:auto;
  border:2px solid var(--bq-map-border);
  border-radius:9px;
@@ -337,7 +337,7 @@
  .bq-map-question .bq-map-viewport,
  .bq-question-scene:has(.bq-map-viewport) .bq-map-viewport{
   width:100%!important;height:auto!important;min-height:0!important;
-  border-width:1px;border-radius:7px;aspect-ratio:2/1;
+  border-width:1px;border-radius:7px;
  }
  .bq-map-question .bq-map-title{padding:8px 10px}
  .bq-map-question .bq-map-title h2{font-size:clamp(18px,4.6vw,25px)!important}

@@ -67,7 +67,7 @@ test('zoom clamps to 1–32 and never exposes empty map edges',()=>{
   assert.ok(c.left+c.width>=100-.00001&&c.top+c.height>=100-.00001);
  }
 });
-test('map scene uses a proportional dark atlas with 177 countries and hidden guest solution',()=>{
+test('map scene uses a proportional, detailed atlas with unlabelled capitals and hidden guest solution',()=>{
  const scene=templateScene('map',{prompt:'Wo?'});
  const edit=renderScene(scene,{editing:true,mapCanEdit:true,mapEditorPoint:{x:60,y:40}});
  assert.match(edit,/bq-map-viewport/);assert.match(edit,/data-map-choice="true"/);
@@ -78,20 +78,20 @@ test('map scene uses a proportional dark atlas with 177 countries and hidden gue
  const reveal=renderScene(scene,{revealed:true,mapSolution:{x:60,y:40}});
  assert.match(reveal,/dagger-pin\.svg/);
  const atlas=source('world-map.svg');
- assert.match(atlas,/fill="#1e303b"/);
+ assert.match(atlas,/viewBox="0 0 1000 500"/);
  assert.match(atlas,/id="countries"/);
- assert.match(atlas,/stroke:#24343c/);
- assert.match(atlas,/tone-0/);
- assert.match(atlas,/tone-5/);
- assert.equal((atlas.match(/class="country tone-/g)||[]).length,177);
+ assert.equal((atlas.match(/<path d="M/g)||[]).length,258);
+ const capitals=atlas.match(/id="capital-points" d="([^"]+)"/)[1];
+ assert.equal((capitals.match(/M/g)||[]).length,201);
+ assert.doesNotMatch(atlas,/<(?:title|text)\b/);
  assert.match(atlas,/preserveAspectRatio="xMidYMid meet"/);
  const colorLuma=hex=>{
   const values=hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255);
   const [red,green,blue]=values.map(v=>v<=0.04045?v/12.92:((v+.055)/1.055)**2.4);
   return red*.2126+green*.7152+blue*.0722;
  };
- const borderLuma=colorLuma('#24343c');
- for(const fill of ['#869ba0','#9caaad','#788e93','#a9b5b3','#8b9f9e','#82989c'])assert.ok((colorLuma(fill)+.05)/(borderLuma+.05)>3,'Border contrast too low for '+fill);
+ assert.ok((colorLuma('#b5bfbc')+.05)/(colorLuma('#4f6568')+.05)>3,'Country borders remain distinguishable');
+ assert.ok((colorLuma('#b5bfbc')+.05)/(colorLuma('#203d49')+.05)>3,'Capital dots remain distinguishable');
  const view=source('map-viewport.mjs');
  assert.match(view,/pointercancel/);assert.match(view,/wheel/);
  assert.match(view,/mapZoomAt/);assert.match(view,/setPointerCapture/);
@@ -106,4 +106,20 @@ test('host editor point is mandatory, save and publication paths stay private',(
  assert.match(model,/mapMarkup\(/);
  assert.match(source('sw.js'),/map-viewport\.mjs/);
  assert.match(source('sw.js'),/dagger-pin\.svg/);
+});
+
+test('Rift map survives save and public question projection without exposing the target',()=>{
+ const q=mk({mapId:'rift',mapTargetSet:true,mapTargetX:37.29,mapTargetY:26.96,answerTolerance:150});
+ assert.equal(q.mapId,'rift');
+ assert.equal(q.answerTolerance,100);
+ assert.equal(mk({mapId:'unrecognized'}).mapId,'world');
+ const before=publicQuestion(q);
+ assert.equal(before.mapId,'rift');
+ assert.equal(before.mapTargetX,undefined);
+ const markup=renderScene(before.scene,{mapId:before.mapId,mapCanPick:true});
+ assert.match(markup,/summoners-rift\.webp/);
+ assert.match(markup,/3840\/2552/);
+ assert.doesNotMatch(markup,/world-map\.svg|is-solution/);
+ const after=publicQuestion(q,true);
+ assert.equal(after.mapTargetX,37.29);
 });

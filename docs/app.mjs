@@ -7,11 +7,11 @@ import {latestUndoableEvent,mayRegradeScore} from './score-ledger.mjs';
 import {loadLastHostRoom,loadLocalHostQuiz,saveLastHostRoom,saveLocalHostQuiz,loadGuestResume} from './backup-store.mjs';
 import {createSoundEffects} from './sound-effects.mjs';
 import {openBoardLibrary} from './board-workspace.mjs';
-import {normalizePoint,encodePoint,decodePoint,DEFAULT_MAP_VIEW,mapAnswerDistances,mapDistanceKm,formatMapDistanceKm,formatMapCoordinates} from './map-tools.mjs';
+import {normalizePoint,encodePoint,decodePoint,DEFAULT_MAP_VIEW,mapAnswerDistances,mapDistance,formatMapDistance,formatMapCoordinates,mapDefinition,normalizeMapId} from './map-tools.mjs';
 import {mountMapViewport} from './map-viewport.mjs';
 import {createStudioEditor} from './studio-editor.mjs';
 import {quizAudit,createActionLease,checkQuizMedia} from './editor-workflows.mjs';
-import {collectCategories,categoryKey,cleanCategoryName,boardRoundOf,roundCategories,roundQuestions} from './category-model.mjs';
+import {RIFT_CATEGORY,collectCategories,categoryKey,cleanCategoryName,boardRoundOf,roundCategories,roundQuestions} from './category-model.mjs';
 import {openQuestionState,validQuestionPair,questionMotion,returnToBoardState,canAdvanceBoard,advanceBoardState,nextBoardRound,remainingBoardQuestions,finalSixActive,boardQuestionPoints,makeSelectionTurn,selectingTeam,resetBoardGameState,cancelQuestionState,skipSelectionTurn,strikeBalanceField,undoBalanceStrike,judgeBalanceAnswer} from './question-flow.mjs';
 import {startMapDaggerThrow,THROW_ACTORS} from './map-dagger-animation.mjs';
 import {MAX_PLAYERS,approvedCount,freeSlots,lobbySnapshot,teamColor,canArrangeLobby,canAdmitPlayer,waitsForNextQuestion} from './lobby-model.mjs';
@@ -1048,15 +1048,17 @@ function renderReviewGallery(readOnly=false){
   ${btn('Team ›','review-team-step','small','data-step="1"')}
  </nav>`:'';
  const mapQuestion=activeQuestion()?.type==='map';
+ const mapId=normalizeMapId(question?.mapId);
+ const distanceLabel=mapId==='rift'?'Abstände in Prozent der Kartendiagonale.':'Entfernungen in km Luftlinie.';
  const solution=mapQuestion&&publicState?.phase==='reveal'&&publicState?.solutionVisible!==false?normalizePoint({x:activeQuestion().mapTargetX,y:activeQuestion().mapTargetY}):null;
- const mapDistances=new Map(mapAnswerDistances(board,solution).map(row=>[row.id,row.distanceKm]));
+ const mapDistances=new Map(mapAnswerDistances(board,solution,mapId).map(row=>[row.id,row.distanceKm??row.distancePercent]));
  return `<div class="answer-review ${mapQuestion?'bq-map-answer-review':''}">
-  <div class="review-summary"><span class="pill">${entries.length} Personen</span><span class="pill">${visible} aufgedeckt</span><span class="small muted">${solution?(publicState?.buzzerResolved?.[roundKey()]?'Entfernungen in km Luftlinie. Die Buzzerentscheidung und Punktevergabe sind abgeschlossen.':'Entfernungen in km Luftlinie. Der Host entscheidet weiterhin selbst über die Gewinner und Punkte.'):'Antworten erscheinen erst nach Freigabe durch den Host.'}</span></div>
+  <div class="review-summary"><span class="pill">${entries.length} Personen</span><span class="pill">${visible} aufgedeckt</span><span class="small muted">${solution?(publicState?.buzzerResolved?.[roundKey()]?distanceLabel+' Die Buzzerentscheidung und Punktevergabe sind abgeschlossen.':distanceLabel+' Der Host entscheidet weiterhin selbst über die Gewinner und Punkte.'):'Antworten erscheinen erst nach Freigabe durch den Host.'}</span></div>
   ${teamNav}<div class="review-grid" style="--review-columns:${Math.min(4,Math.max(1,Math.ceil(entries.length/2)))}">${visibleEntries.map(([id,a])=>{
    const state=answerCardState(a),hidden=state==='hidden',submitted=state!=='missing';
    const display=!submitted?'<span class="small muted">Keine Antwort abgegeben</span>':hidden?`<div class="frosted-shield" aria-label="Antwort verdeckt – wird erst nach Host-Freigabe geladen"><span class="frosted-symbol" aria-hidden="true">◇</span><span class="frosted-title">Antwort verdeckt</span><span class="frosted-bars" aria-hidden="true"><i></i><i></i><i></i></span></div>`:`<span class="review-answer">${e((question?.type==='order'?orderResponseText(question.displayItems,a.value):a.value)||'')}</span>`;
-   const distanceKm=mapDistances.get(id);
-    const distance=(distanceKm===undefined?'':`<div class="bq-review-map-distance" aria-label="Entfernung von ${e(a.name||'Spieler')} zum Lösungs-Pin"><span>Zum Lösungs-Pin</span><strong>${e(formatMapDistanceKm(distanceKm))}</strong><small>Luftlinie</small></div>`)+
+   const mapDistanceValue=mapDistances.get(id);
+    const distance=(mapDistanceValue===undefined?'':`<div class="bq-review-map-distance" aria-label="Entfernung von ${e(a.name||'Spieler')} zum Lösungs-Pin"><span>Zum Lösungs-Pin</span><strong>${e(formatMapDistance(mapDistanceValue,mapId))}</strong>${mapId==='world'?'<small>Luftlinie</small>':''}</div>`)+
      (host&&a.revealed?toleranceAdvice(source,a.value):'');
    const clickable=host&&publicState.phase==='review'&&submitted&&hidden;
    const verdict=host?publicState?.playerScores?.[id]?.rounds?.[roundKey()]?.result:null;
@@ -1213,24 +1215,24 @@ function placeMapPin(point){
 function mapAnswerStatus(){
  const saved=decodePoint(myResponse?.text),point=mapPick||saved;
  const waiting=mapSaveAttempt&&mapSaveAttempt.round===roundKey()&&mapSaveAttempt.value!==myResponse?.text;
- return `<p class="bq-map-result" role="status">${point?e(formatMapCoordinates(point))+' · '+(waiting?'Wird ans Spiel gesendet …':'Pin gespeichert'):'Noch kein Kartenpunkt gesetzt.'}</p>`;
+ return `<p class="bq-map-result" role="status">${point?e(formatMapCoordinates(point,activeQuestion()?.mapId))+' · '+(waiting?'Wird ans Spiel gesendet …':'Pin gespeichert'):'Noch kein Kartenpunkt gesetzt.'}</p>`;
 }
 function mapPinLog(){
  const rows=Object.values(responses?.[roundKey()]||{}).filter(item=>decodePoint(item.text))
    .sort((a,b)=>(b.updatedAt||b.at)-(a.updatedAt||a.at));
  return `<section class="glass panel bq-map-pin-log" aria-label="Private Pin-Eingänge"><strong>${rows.length} ${rows.length===1?'Pin':'Pins'} eingegangen</strong>
- ${rows.length?`<ol>${rows.map(item=>`<li>${e(roster?.[item.uid]?.name||'Spieler')} · <time>${e(new Date(item.updatedAt||item.at).toLocaleTimeString('de-DE'))}</time> · ${e(formatMapCoordinates(decodePoint(item.text)))}</li>`).join('')}</ol>`:''}</section>`;
+ ${rows.length?`<ol>${rows.map(item=>`<li>${e(roster?.[item.uid]?.name||'Spieler')} · <time>${e(new Date(item.updatedAt||item.at).toLocaleTimeString('de-DE'))}</time> · ${e(formatMapCoordinates(decodePoint(item.text),activeQuestion()?.mapId))}</li>`).join('')}</ol>`:''}</section>`;
 }
 function releasedMapPins(){
  if(!reviewIsCurrent(publicState))return [];
  const solution=publicState.phase==='reveal'&&publicState.solutionVisible!==false&&activeQuestion()?.type==='map'
   ?normalizePoint({x:activeQuestion().mapTargetX,y:activeQuestion().mapTargetY}):null;
- const distances=new Map(mapAnswerDistances(publicState.answerReview,solution).map(row=>[row.id,row.distanceKm]));
+ const distances=new Map(mapAnswerDistances(publicState.answerReview,solution,activeQuestion()?.mapId).map(row=>[row.id,row.distanceKm??row.distancePercent]));
  return Object.entries(publicState.answerReview?.entries||{})
   .filter(([,entry])=>entry?.revealed&&decodePoint(entry.value))
-  .map(([id,entry],index)=>({...decodePoint(entry.value),number:index+1,name:entry.name||roster?.[id]?.name||'Teilnehmer',team:roster?.[id]?.team||'',teamLabel:teamName(roster?.[id]?.team),distanceKm:distances.get(id)??null}));
+  .map(([id,entry],index)=>({...decodePoint(entry.value),number:index+1,name:entry.name||roster?.[id]?.name||'Teilnehmer',team:roster?.[id]?.team||'',teamLabel:teamName(roster?.[id]?.team),distance:distances.get(id)??null}));
 }
-function renderMapFallback(q){return renderScene({template:'map',elements:[]},{mapPrompt:q.prompt,mapView:mapCamera,mapCanPick:canMapPick(),mapPin:!canHost()?(mapPick||decodePoint(myResponse?.text)):null,mapSolution:publicState?.phase==='reveal'&&publicState.solutionVisible!==false?normalizePoint({x:q.mapTargetX,y:q.mapTargetY}):null,mapPublicPins:releasedMapPins(),revealed:publicState?.phase==='reveal'&&publicState.solutionVisible!==false})}
+function renderMapFallback(q){return renderScene({template:'map',elements:[]},{mapPrompt:q.prompt,mapId:q.mapId,mapView:mapCamera,mapCanPick:canMapPick(),mapPin:!canHost()?(mapPick||decodePoint(myResponse?.text)):null,mapSolution:publicState?.phase==='reveal'&&publicState.solutionVisible!==false?normalizePoint({x:q.mapTargetX,y:q.mapTargetY}):null,mapPublicPins:releasedMapPins(),revealed:publicState?.phase==='reveal'&&publicState.solutionVisible!==false})}
 function coveredBuzzerStage(){
  return '<div class="bq-buzzer-cover" role="status"><strong>Frage verdeckt</strong><span>Warte auf die Bewertung durch den Host.</span></div>';
 }
@@ -1270,7 +1272,7 @@ let memeDraftKey='',memeDraft=[],memeDrag=null,memePending=false;
    image:previous.image||q.image,
    visualStep:Math.max(0,Number(previous.visualStep)||0)};
  }
- let html=`<div class="stage ${showAnswer?'bq-stage-is-answer':''}">${showAnswer?renderAnswerView(q)+'<section class="bq-answer-context" aria-label="Frage im Rückblick">':''}<div class="eyebrow">${e(q.category)} · ${isReveal?(showAnswer?'FRAGE IM RÜCKBLICK':'FRAGE OFFEN'):publicState.phase==='paused'?'PAUSIERT':'FRAGE OFFEN'}</div>${q.scene?'':(q.prompt?`<h2>${e(q.prompt)}</h2>`:'')}${q.scene?renderScene(q.scene,{revealed:showAnswer,interactive:!canHost(),canAnswer:guestCanAnswer(),picked:pickedOrder,correctIndex:q.type==='imposter'?(q.imposterIndex||0):(q.correct||0),mapCanPick:canMapPick(),mapView:mapCamera,mapPin:!canHost()?(mapPick||decodePoint(myResponse?.text)):null,mapSolution:showAnswer&&q.type==='map'?normalizePoint({x:q.mapTargetX,y:q.mapTargetY}):null,mapPublicPins:q.type==='map'?releasedMapPins():[] }):renderBlocks(q.blocks,{reveal:showAnswer})}`;
+ let html=`<div class="stage ${showAnswer?'bq-stage-is-answer':''}">${showAnswer?renderAnswerView(q)+'<section class="bq-answer-context" aria-label="Frage im Rückblick">':''}<div class="eyebrow">${e(q.category)} · ${isReveal?(showAnswer?'FRAGE IM RÜCKBLICK':'FRAGE OFFEN'):publicState.phase==='paused'?'PAUSIERT':'FRAGE OFFEN'}</div>${q.scene?'':(q.prompt?`<h2>${e(q.prompt)}</h2>`:'')}${q.scene?renderScene(q.scene,{revealed:showAnswer,interactive:!canHost(),canAnswer:guestCanAnswer(),picked:pickedOrder,correctIndex:q.type==='imposter'?(q.imposterIndex||0):(q.correct||0),mapCanPick:canMapPick(),mapId:q.mapId,mapView:mapCamera,mapPin:!canHost()?(mapPick||decodePoint(myResponse?.text)):null,mapSolution:showAnswer&&q.type==='map'?normalizePoint({x:q.mapTargetX,y:q.mapTargetY}):null,mapPublicPins:q.type==='map'?releasedMapPins():[] }):renderBlocks(q.blocks,{reveal:showAnswer})}`;
  if(q.type==='map'&&!q.scene)html+=renderMapFallback(q);
  if(!q.scene&&q.type==='splash')html+=safeImage(q.image)?`<img class="media bq-splash-image" src="${safeImage(q.image)}" alt="Freigegebener Splash-Art-Ausschnitt">`:`<p class="hint">Kein Rätselbild hinterlegt.</p>`;
  if(!q.scene&&q.type==='multiple')html+=`<div class="choices">${(q.options||[]).map((opt,i)=>`${guestCanAnswer()?`<button type="button" class="choice ${showAnswer&&q.correct===i?'correct':''}" data-action="select-choice" data-choice="${'ABCD'[i]}" aria-pressed="${guestChoice==='ABCD'[i]}"><b>${'ABCD'[i]}</b>${e(opt)}</button>`:`<div class="choice ${showAnswer&&q.correct===i?'correct':''}"><b>${'ABCD'[i]}</b>${e(opt)}</div>`}`).join('')}</div>`;
@@ -1297,28 +1299,28 @@ function scoreControls(){
 function buzzerStatus(){const b=winner(),locks=Object.values(buzzLocks()),teamLocks=Object.keys(publicState?.buzzerBlockedTeams?.[roundKey()]||{});return `<div class="buzzerbox"><div class="sub">BUZZER / SERVERENTSCHEIDUNG</div>${b?`<h2 style="margin:16px 0 4px">◉ ${e(b.name)}</h2><p>${e(teamName(b.team))} ist zuerst eingegangen und darf antworten.</p>`:`<h2 style="margin:16px 0 4px">○ Noch kein Buzzer</h2><p>${isOpen()?'Frage läuft, Buzzer ist für alle freigegeben.':'Buzzer derzeit nicht aktiv.'}</p>`}<p class="small muted">Gesperrt für diese Runde: ${locks.length?locks.map(x=>e(x.name||x.uid||'Spieler')).join(' · '):'niemand'}${teamLocks.length?' · Teams: '+teamLocks.map(id=>e(teamName(id))).join(', '):''}</p>${canHost()?`<div class="row">${btn('Buzzer zurücksetzen','reset-buzz','small',b?'':'disabled')}${btn('Alle Sperren lösen','unlock-buzz-all','small',locks.length?'':'disabled')}</div>`:''}</div>`;}
 function hostVisibilityCard(){const b=winner(),locks=Object.values(buzzLocks()),covered=buzzerCoverActive(publicState,buzzers);return `<section class="glass panel bq-host-visibility"><div class="panelhead"><h3>Zuschauerzustand</h3><span class="pill good">${e(covered?'Frage verdeckt':viewerStateLabel())}</span></div><div class="bq-visibility-grid"><div><div class="sub">Sichtbar für Zuschauer</div><strong>${e(publicState?.phase==='board'?'Quizbrett':publicState?.phase==='review'?'Antwortübersicht':covered||publicState?.phase==='ready'?'Verdeckte Frage':hasLiveQuestion()?'Aktuelle Frage':'Warteansicht')}</strong><p class="small muted">${publicState?.phase==='reveal'?'Die Lösung ist sichtbar.':covered?'Die Frage ist bis zur Buzzerbewertung verdeckt.':publicState?.phase==='question'?'Die Frage ist geöffnet, die Lösung noch verborgen.':publicState?.phase==='review'?'Nur die freigegebenen Antworten sind sichtbar.':'Noch keine offene Frage.'}</p></div><div><div class="sub">Buzzerstatus</div><strong>${b?e(b.name)+' · '+e(teamName(b.team)):'Noch frei'}</strong><p class="small muted">${locks.length?locks.length+' gesperrt in dieser Runde':'Niemand gesperrt in dieser Runde'}</p></div></div></section>`;}
 function toleranceText(q,tolerance){
- return q.type==='map'?formatMapDistanceKm(tolerance):'± '+tolerance.toLocaleString('de-DE')+(q.estimateUnit?' '+q.estimateUnit:'');
+ return q.type==='map'?formatMapDistance(tolerance,q.mapId):'± '+tolerance.toLocaleString('de-DE')+(q.estimateUnit?' '+q.estimateUnit:'');
 }
 function toleranceAdvice(q,value){
  if(!q||!['estimate','map'].includes(q.type))return '';
- const tolerance=normalizeAnswerTolerance(q.answerTolerance,q.type);
+ const tolerance=normalizeAnswerTolerance(q.answerTolerance,q.type,q.mapId);
  if(tolerance===null)return '';
- const difference=q.type==='map'?mapDistanceKm(decodePoint(value),{x:q.mapTargetX,y:q.mapTargetY}):
+ const difference=q.type==='map'?mapDistance(decodePoint(value),{x:q.mapTargetX,y:q.mapTargetY},q.mapId):
   rankEstimates([{text:value}],q.estimateTarget)[0]?.difference;
  if(!Number.isFinite(difference))return '';
  const inside=difference<=tolerance+1e-9;
- return `<p class="bq-tolerance-match ${inside?'good':'muted'}">${inside?'Innerhalb':'Außerhalb'} der Toleranz · ${q.type==='map'?e(formatMapDistanceKm(difference)):e(difference.toLocaleString('de-DE'))+' Abweichung'}</p>`;
+ return `<p class="bq-tolerance-match ${inside?'good':'muted'}">${inside?'Innerhalb':'Außerhalb'} der Toleranz · ${q.type==='map'?e(formatMapDistance(difference,q.mapId)):e(difference.toLocaleString('de-DE'))+' Abweichung'}</p>`;
 }
 function hostPrivateSolution(){
  if(!canHost())return '';
  const q=quiz.questions.find(question=>question.id===activeQuestion()?.id);
  if(!q)return '';
- const tolerance=['estimate','map'].includes(q.type)?normalizeAnswerTolerance(q.answerTolerance,q.type):null;
+ const tolerance=['estimate','map'].includes(q.type)?normalizeAnswerTolerance(q.answerTolerance,q.type,q.mapId):null;
  const hint=tolerance===null?'':`<aside class="bq-host-tolerance" role="note"><strong>${q.type==='map'?'Toleranzradius':'Toleranz'} ${e(toleranceText(q,tolerance))}</strong><span>Nur für den Host · Du entscheidest über die Wertung.</span></aside>`;
  if(publicState?.phase==='reveal'&&publicState.solutionVisible!==false)return hint;
  const {text,image,alt,explanation}=answerViewContent(q);
  const point=q.type==='map'&&q.mapTargetSet?normalizePoint({x:q.mapTargetX,y:q.mapTargetY}):null;
- const map=point?`<span class="bq-host-solution-map" role="img" aria-label="Kartenlösung bei ${point.x} Prozent von links und ${point.y} Prozent von oben"><img src="./world-map.svg" alt=""><span style="left:${point.x}%;top:${point.y}%"></span></span>`:'';
+ const map=point?`<span class="bq-host-solution-map" role="img" aria-label="Kartenlösung bei ${point.x} Prozent von links und ${point.y} Prozent von oben"><img src="${mapDefinition(q.mapId).src}" alt=""><span style="left:${point.x}%;top:${point.y}%"></span></span>`:'';
  const photo=(image||(q.type==='splash'&&safeImage(q.image)))?`<img class="bq-host-solution-image" src="${image||safeImage(q.image)}" alt="${e(alt)}">`:'';
  const label=text||(map?'Kartenlösung':photo?'':'Keine Lösung hinterlegt.');
  return `${hint}<section class="bq-host-solution" aria-label="Spickzettel für den Host">
@@ -2291,6 +2293,7 @@ const studio=createStudioEditor({
   quiz.categories=collectCategories(quiz.categories,quiz.questions.concat(q));
   if(template!=='text'){
    q.type=Object.hasOwn(MODES,template)?template:'text';
+   if(template==='map')q.mapId=categoryKey(category)===categoryKey(RIFT_CATEGORY)?'rift':'world';
    if(['image','map','order','splash','meme'].includes(template)||isTeamChallenge(template))q.scene=templateScene(template,q);
    if(['written','map','order'].includes(template))q.roundMode='written';
    if(template==='order')q.seconds=60;

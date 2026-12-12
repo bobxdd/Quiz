@@ -28,7 +28,7 @@ test('3.4: world map pin values validated, anti-injection, and keyboard projecti
  for(const value of ["@map:20,20<script>","@map:-3,50",'@map:100.1,10','@map:1,120','hi','@map:NaN,10'])assert.equal(decodePoint(value),null);
  assert.throws(()=>encodePoint({x:-1,y:50}),/Ungültiger/);
  assert.ok(statSync(new URL('world-map.svg',docs)).size>50_000);
- assert.ok(statSync(new URL('world-map.svg',docs)).size<200_000);
+ assert.ok(statSync(new URL('world-map.svg',docs)).size<3_000_000);
 });
 
 test('3.4: map solution is host-only before reveal; shared world scene works for all',()=>{

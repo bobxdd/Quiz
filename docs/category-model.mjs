@@ -1,3 +1,12 @@
+export const RIFT_CATEGORY='League of Legends Map';
+export const RIFT_QUESTIONS=Object.freeze([
+ ['Blauer Nexus','Markiere den Nexus der blauen Seite.',18.54,82.45],
+ ['Roter Nexus','Markiere den Nexus der roten Seite.',71.25,10.19],
+ ['Drachengrube','Wo spawnen die Elementardrachen? Setze den Pin mittig in die Grube.',61.67,60.03],
+ ['Barongrube','Wo steht Baron Nashor? Setze den Pin mittig in die Grube.',37.29,26.96],
+ ['Roter Buff der blauen Seite','Wo ist der Red Buff auf der blauen Seite?',51.77,62.54]
+]);
+
 // Categories are independent of question types and may be empty.
 // Preserve legacy quiz files that stored only question.category strings.
 export const CATEGORY_SUGGESTIONS = Object.freeze([
@@ -12,7 +21,8 @@ export const CATEGORY_SUGGESTIONS = Object.freeze([
   {name:'Items',description:'Gegenstände und Effekte',template:'text'},
   {name:'Zitate',description:'Champion-Zitate',template:'quote'},
   {name:'Sounds',description:'Audio- und Login-Sounds',template:'audio'},
-  {name:'Karten',description:'Auf einer Karte den richtigen Ort markieren',template:'map'},
+  {name:'Karten',description:'Länder und Hauptstädte auf der Weltkarte finden',template:'map'},
+  {name:RIFT_CATEGORY,description:'Fünf Kartenfragen zur Kluft der Beschwörer',template:'map'},
   {name:'Alle antworten',description:'Jeder schreibt zuerst eine geheime Antwort',template:'written'}
 ]);
 export const MAX_CATEGORIES=180;

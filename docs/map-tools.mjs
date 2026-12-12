@@ -1,6 +1,13 @@
-/** Shared equirectangular world-map math: 0..100 across both axes.
- * Keep original positions in world space; zooming never alters stored answers.
- */
+/** Map pins use 0..100 across the unzoomed image. */
+// Rift artwork: Riot Games, 2024 render via League of Legends Wiki (FrostFist).
+// https://wiki.leagueoflegends.com/en-us/File:Summoner%27s_Rift_map_s14.png
+export const MAPS = Object.freeze({
+ world: Object.freeze({name:'Weltkarte',src:'./world-map.svg',width:1000,height:500,resetLabel:'Weltübersicht'}),
+ rift: Object.freeze({name:'Kluft der Beschwörer',src:'./summoners-rift.webp',width:3840,height:2552,resetLabel:'Kluftübersicht'})
+});
+export const normalizeMapId = value => value === 'rift' ? 'rift' : 'world';
+export const mapDefinition = value => MAPS[normalizeMapId(value)];
+export const mapToleranceLimit = value => normalizeMapId(value) === 'rift' ? 100 : 20100;
 const finite=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v));
 const clamp=(v,low,high)=>Math.min(high,Math.max(low,v));
 export function normalizePoint(point){
@@ -58,11 +65,28 @@ export function mapDistanceKm(from,to){
  const hav=Math.sin(dLat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;
  return 2*6371*Math.asin(Math.sqrt(clamp(hav,0,1)));
 }
+export function mapDistance(from,to,mapId){
+ if(normalizeMapId(mapId)==='world')return mapDistanceKm(from,to);
+ const a=normalizePoint(from),b=normalizePoint(to);
+ if(!a||!b)return null;
+ const {width,height}=MAPS.rift;
+ return Math.hypot((a.x-b.x)*width,(a.y-b.y)*height)/Math.hypot(width,height);
+}
+export function formatMapDistance(value,mapId){
+ if(normalizeMapId(mapId)==='world')return formatMapDistanceKm(value);
+ if(typeof value!=='number'||!Number.isFinite(value)||value<0)return '';
+ return new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(value)+' % der Kartendiagonale';
+}
 export function formatMapDistanceKm(km){
  if(typeof km!=='number'||!Number.isFinite(km)||km<0)return '';
  return new Intl.NumberFormat('de-DE',{maximumFractionDigits:1}).format(km)+' km';
 }
-export function formatMapCoordinates(point){
+export function formatMapCoordinates(point,mapId){
+ if(normalizeMapId(mapId)==='rift'){
+  const pos=normalizePoint(point);
+  const decimal=new Intl.NumberFormat('de-DE',{maximumFractionDigits:1});
+  return pos?`${decimal.format(pos.x)} % von links, ${decimal.format(pos.y)} % von oben`:'';
+ }
  const position=worldLatLon(point);
  if(!position)return '';
  const decimal=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:3});
@@ -72,15 +96,16 @@ export function formatMapCoordinates(point){
 /** Only published, valid map pins can contribute to public distance rows.
  * Distances are informational: winner and scoring stay entirely with the host.
  */
-export function mapAnswerDistances(review,target){
+export function mapAnswerDistances(review,target,mapId){
  if(!normalizePoint(target))return [];
+ const field=normalizeMapId(mapId)==='rift'?'distancePercent':'distanceKm';
  const rows=[];
  for(const [id,entry] of Object.entries(review?.entries||{})){
   if(!entry?.revealed)continue;
   const point=decodePoint(entry.value);
   if(!point)continue;
-  const distanceKm=mapDistanceKm(point,target);
-  if(distanceKm!==null)rows.push({id,name:String(entry.name||'Spieler').slice(0,28),point,distanceKm});
+  const distance=mapDistance(point,target,mapId);
+  if(distance!==null)rows.push({id,name:String(entry.name||'Spieler').slice(0,28),point,[field]:distance});
  }
- return rows.sort((a,b)=>a.distanceKm-b.distanceKm||a.name.localeCompare(b.name,'de')||a.id.localeCompare(b.id));
+ return rows.sort((a,b)=>a[field]-b[field]||a.name.localeCompare(b.name,'de')||a.id.localeCompare(b.id));
 }

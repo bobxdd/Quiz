@@ -1,10 +1,10 @@
 /* BrainQuiz step 3: one map interaction implementation for host editor and game.
    Each viewer owns its camera; editing the camera never edits an answer. */
-import {normalizeMapView,mapScreenPosition,mapWorldPosition,mapZoomAt,mapPanBy,mapViewCss,normalizePoint,formatMapDistanceKm} from './map-tools.mjs';
+import {normalizeMapView,mapScreenPosition,mapWorldPosition,mapZoomAt,mapPanBy,mapViewCss,normalizePoint,mapDefinition,formatMapDistance} from './map-tools.mjs';
 
-export function mapMarkup({prompt='',view,point=null,solution=null,otherPins=[],editable=false,editor=false,visibleSolution=false}={}){
+export function mapMarkup({prompt='',view,point=null,solution=null,otherPins=[],editable=false,editor=false,visibleSolution=false,mapId}={}){
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const v=normalizeMapView(view),css=mapViewCss(v);
+ const v=normalizeMapView(view),css=mapViewCss(v),map=mapDefinition(mapId);
  const pinMarkup=(pos,cls,label,img=false,number='',name='',movable=false)=>{
   const p=mapScreenPosition(pos,v);
   if(!p)return '';
@@ -16,7 +16,8 @@ export function mapMarkup({prompt='',view,point=null,solution=null,otherPins=[],
   const team=/^t[1-6]$/.test(String(pin.team||''))?String(pin.team):'t0';
   const number=String(Number.isInteger(pin.number)&&pin.number>0?pin.number:i+1);
   const name=String(pin.name||'Antwort '+number),teamLabel=String(pin.teamLabel||'');
-  const distance=typeof pin.distanceKm==='number'&&Number.isFinite(pin.distanceKm)?' · '+formatMapDistanceKm(pin.distanceKm)+' Luftlinie':'';
+  const value=formatMapDistance(pin.distance??pin.distanceKm,mapId);
+  const distance=value?' · '+value+(map===mapDefinition('world')?' Luftlinie':''):'';
   return {pin,team,number,name,teamLabel,label:number+'. '+name+(teamLabel?' ('+teamLabel+')':'')+distance};
  });
  const action=editable?'data-map-choice="true"':'';
@@ -27,11 +28,11 @@ export function mapMarkup({prompt='',view,point=null,solution=null,otherPins=[],
   <button type="button" data-map-zoom="in" aria-label="Karte vergrößern" title="Hineinzoomen">+</button>
   <output class="bq-map-zoom-value" aria-live="off">${Math.round(v.zoom*100)} %</output>
   <button type="button" data-map-zoom="out" aria-label="Karte verkleinern" title="Herauszoomen">−</button>
-  <button type="button" data-map-zoom="reset" class="bq-map-reset">Weltübersicht</button>
+  <button type="button" data-map-zoom="reset" class="bq-map-reset">${map.resetLabel}</button>
   ${privatePin?`<button type="button" data-map-zoom="pin" class="bq-map-reset">${editor?'Zum Zielpunkt':'Zu meinem Pin'}</button>`:''}
  </div>
- <div class="bq-map-viewport" tabindex="0" role="application" aria-label="Interaktive Weltkarte. Pfeiltasten verschieben die Karte, Plus und Minus zoomen. Enter setzt den Pin in die Mitte. Umschalt und Pfeiltaste verschieben einen eigenen Pin präzise." ${action} data-map-viewport="true">
-  <div class="bq-map-layer" style="left:${css.left}%;top:${css.top}%;width:${css.width}%;height:${css.height}%"><img src="./world-map.svg" alt="" draggable="false"></div>
+ <div class="bq-map-viewport" tabindex="0" role="application" style="--bq-map-aspect:${map.width}/${map.height}" aria-label="Interaktive Karte: ${map.name}. Pfeiltasten verschieben die Karte, Plus und Minus zoomen. Enter setzt den Pin in die Mitte. Umschalt und Pfeiltaste verschieben einen eigenen Pin präzise." ${action} data-map-viewport="true">
+  <div class="bq-map-layer" style="left:${css.left}%;top:${css.top}%;width:${css.width}%;height:${css.height}%"><img src="${map.src}" alt="" draggable="false"></div>
   <div class="bq-map-markers" aria-live="off">${privatePin?pinMarkup(privatePin,editor?'is-host':'is-self',editor?'Richtiger Zielpunkt (nur Host)':'Dein Kartenpunkt',editor,'','',editable):''}${visibleSolution&&answer?pinMarkup(answer,'is-solution','Richtiger Zielpunkt',true):''}${publicPins.map(p=>pinMarkup(p.pin,'is-public is-team-'+p.team+(p.pin.muted?' is-muted':''),p.label,false,p.number,p.name)).join('')}</div>
    ${publicPins.length?`<div class="bq-map-pin-legend" aria-label="Zuordnung der Kartenpunkte">${publicPins.map(p=>`<span class="bq-map-pin-legend-item is-team-${p.team}${p.pin.muted?' is-muted':''}" title="${esc(p.label)}"><b>${esc(p.number)}</b><span>${esc(p.name)}${p.teamLabel?' · '+esc(p.teamLabel):''}</span></span>`).join('')}</div>`:''}
  </div>

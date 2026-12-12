@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {mapDistanceKm,mapAnswerDistances,formatMapDistanceKm,encodePoint,decodePoint} from '../docs/map-tools.mjs';
+import {mapDistance,mapDistanceKm,mapAnswerDistances,formatMapDistanceKm,encodePoint,decodePoint} from '../docs/map-tools.mjs';
 test('Map distances are Earth great-circle kilometres, not pixel distances',()=>{
  assert.equal(mapDistanceKm({x:50,y:50},{x:50,y:50}),0);
  const east=mapDistanceKm({x:50,y:50},{x:50+1/3.6,y:50});
@@ -61,8 +61,18 @@ test('Map solution reveal publishes all valid pins in one state update without c
  const patchOnly=app.slice(begin,app.indexOf('async function hostReveal(){',begin));
  assert.doesNotMatch(patchOnly,/judgeWritten|scorePerson|winner\(|scoreTarget|buzzerResolved/);
  assert.match(app,/const solution=publicState\.phase==='reveal'&&publicState\.solutionVisible!==false&&activeQuestion\(\)\?\.type==='map'/);
- assert.match(app,/mapAnswerDistances\(board,solution\)/);
+ assert.match(app,/mapAnswerDistances\(board,solution,mapId\)/);
  assert.match(app,/Der Host entscheidet weiterhin selbst/);
- assert.match(viewport,/formatMapDistanceKm\(pin\.distanceKm\)/);
+ assert.match(viewport,/formatMapDistance\(pin\.distance\?\?pin\.distanceKm,mapId\)/);
  assert.match(sw,/brainquiz-shell-3\.7\.1-image-drop-map-distance/);
+});
+
+test('Rift uses image-plane distance with the actual aspect, world keeps kilometers',()=>{
+ const origin={x:0,y:0};
+ assert.ok(Math.abs(mapDistance(origin,{x:100,y:100},'rift')-100)<1e-10);
+ assert.ok(mapDistance(origin,{x:10,y:0},'rift')>mapDistance(origin,{x:0,y:10},'rift'));
+ assert.equal(mapDistance(origin,{x:100,y:100},'world'),mapDistanceKm(origin,{x:100,y:100}));
+ const [pin]=mapAnswerDistances({entries:{a:{name:'A',revealed:true,value:encodePoint({x:100,y:100})}}},origin,'rift');
+ assert.ok(Math.abs(pin.distancePercent-100)<1e-10);
+ assert.equal(pin.distanceKm,undefined);
 });
