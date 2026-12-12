@@ -10,6 +10,15 @@ class Handler(SimpleHTTPRequestHandler):
  def __init__(self,*args,**kw):super().__init__(*args,directory=str(DOCS),**kw)
  def log_message(self,*args):pass
 
+async def wait_for_meme(page,field,expected):
+ await page.evaluate("""async ([field,expected])=>{
+  const deadline=performance.now()+10000;
+  while(window.live.guestData.public?.meme?.[field]!==expected){
+   if(performance.now()>=deadline)throw Error('Meme state did not update: '+field);
+   await new Promise(resolve=>setTimeout(resolve,50));
+  }
+ }""",[field,expected])
+
 async def run(browser,root):
  ctx=await browser.new_context(viewport={'width':768,'height':1024},has_touch=True,is_mobile=True,device_scale_factor=2)
  await ctx.add_init_script(path=DOCS.parent/'tests/native-rtc-peer-browser.js')
@@ -40,13 +49,13 @@ async def run(browser,root):
   uid=await page.evaluate("""async ([room,i])=>{const {PeerGame}=await import('/peer-client.mjs');window.live=new PeerGame();await live.connect(room,'Player '+i);return live.uid;}""",[room,i])
   guests.append((page,uid))
  await host.evaluate("""async ([room,ids])=>{for(const [i,id] of ids.entries())await live.hostAssign(room,id,live.data.members[id],'t'+(i+1));await live.setState(room,{started:true});const {publicQuestion}=await import('/core.mjs');const q=live.hostQuiz.questions[0];await live.openQuestion(room,0,q,publicQuestion(q),null,0);}""",[room,[uid for _,uid in guests]])
- for page,_ in guests:await page.wait_for_function("live.guestData.public?.meme?.eligible===true")
+ for page,_ in guests:await wait_for_meme(page,'eligible',True)
  await guests[0][0].evaluate("""room=>live.memeSubmit(room,1,[{text:'PRIVATE CAPTION A',x:20,y:30,size:6,color:'yellow',align:'left'}])""",room)
- await guests[1][0].wait_for_function("live.guestData.public?.meme?.submitted===1")
+ await wait_for_meme(guests[1][0],'submitted',1)
  assert not await guests[1][0].evaluate("JSON.stringify(live.guestData).includes('PRIVATE CAPTION A')")
  await guests[1][0].evaluate("""room=>live.memeSubmit(room,1,[{text:'Caption B',x:70,y:50,size:5,outline:false}])""",room)
  await host.evaluate("room=>live.memeAdvance(room,1)",room)
- for page,_ in guests:await page.wait_for_function("live.guestData.public?.meme?.phase==='vote'")
+ for page,_ in guests:await wait_for_meme(page,'phase','vote')
  for page,_ in guests:
   public=await page.evaluate("live.guestData.public.meme")
   assert len(public['gallery'])==2 and all(set(x)=={'id','captions'} for x in public['gallery'])
