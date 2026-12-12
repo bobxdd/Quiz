@@ -89,5 +89,6 @@ export function unplayedQuestions(questions,history){
  const isUsed=playedMatcher(questions,history),seen=new Set();
  return questions.filter(q=>{const k=importKey(q);if(isUsed(q)||seen.has(k))return false;seen.add(k);return true});
 }
-export function markPlayedQuestion(id,q,store=localStorage){return mergePlayed(id,[q.id],[importKey(q)],store);}
+export function markPlayedQuestions(id,questions,store=localStorage){return mergePlayed(id,questions.map(q=>q.id),questions.map(importKey),store);}
+export function markPlayedQuestion(id,q,store=localStorage){return markPlayedQuestions(id,[q],store);}
 export function resetPlayed(id,store=localStorage){store.removeItem(playedKey(id));}

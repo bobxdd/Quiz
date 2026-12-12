@@ -62,3 +62,18 @@ input,textarea,.editor select,.host-controls select{background:#121518;border:1p
 
 /* Elimination: private estimate submission and readable twelve-question scores. */
 .guest-estimate{display:grid;gap:10px;width:min(100%,420px);text-align:left;padding:14px;border:1px solid #d5ad7477;border-radius:10px;background:#282722}.guest-estimate input{width:100%;min-width:0;font-size:1.15rem}.guest-estimate button{width:100%}.guest-estimate.sent{border-color:#9bc7b066;background:#1d3028}.estimate-count{font-variant-numeric:tabular-nums}.final-score+.marks{grid-template-columns:repeat(auto-fit,minmax(32px,1fr))}
+
+/* Elimination editor v17: separate archive and contextual batch selection. */
+.editor-status-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.editor-status-tabs button{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.35;padding:9px 6px;font-size:12px}
+.editor-status-tabs button[aria-pressed=true]{border-color:#d5abcb;background:#40313f;box-shadow:inset 0 -3px #d5abcb}
+.editor-status-tabs b{display:inline-block;margin-left:4px;font-variant-numeric:tabular-nums}
+.editor-bulk{display:grid;gap:7px;border:1px solid var(--border);border-radius:8px;padding:8px;background:#1a2024}
+.editor-bulk .actions{display:flex;flex-wrap:wrap;gap:5px}
+.editor-bulk button{flex:1 1 105px;font-size:11px;padding:7px;min-width:0;white-space:normal}
+.editor-question-item{display:flex;align-items:center;gap:6px;min-width:0;flex:0 0 auto}
+.editor .question-list .editor-question-item .question-row{flex:1 1 0;min-width:0;width:0}
+.editor .editor-question-check{appearance:auto;width:20px;height:20px;min-width:20px;flex:0 0 20px;margin:2px;accent-color:#c2a4b8;cursor:pointer}
+.editor .editor-question-check:focus-visible{outline:2px solid #e8c9df;outline-offset:3px}
+.editor-hint{font-size:12px;color:var(--muted);margin:5px 0 0;line-height:1.4}
+.editor-save-next{flex:1 1 150px}
