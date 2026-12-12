@@ -160,6 +160,10 @@ export function createStudioEditor(api){
  if(box)Object.assign(box.style,{left:r.x*100+'%',top:r.y*100+'%',width:r.w*100+'%',height:r.h*100+'%'});
  if(img){const version=String(item.cropX)+':'+item.cropY+':'+item.zoom;img.dataset.version=version;void api.splashPreview(item.image,item).then(src=>{if(img.isConnected&&img.dataset.version===version)img.src=src;}).catch(()=>{});}
  }
+ function mapReferenceProperties(scene){
+  const ref=scene.elements.find(el=>el.kind==='image'&&el.role==='map-reference');
+  return `<div class="se-subpanel"><h4>Referenzfoto (optional)</h4><p class="se-muted">Das Foto ist ab Fragenstart für alle sichtbar. Jeder kann es jederzeit ein- oder ausblenden; die Karte und der eigene Pin bleiben unabhängig davon erhalten.</p><label class="se-field" data-se-upload-zone="map-reference"><span>PNG / JPG / WebP · auswählen, ablegen oder Screenshot einfügen (Strg+V)</span><input type="file" accept="image/png,image/jpeg,image/webp" data-se-upload="map-reference"></label>${ref?.src?`<img class="bq-map-reference-preview" src="${ref.src}" alt="Vorschau des Referenzfotos"><button type="button" data-se-action="map-reference-remove">Referenzfoto entfernen</button>`:''}</div>`;
+ }
  function propsPanel(item){const el=find(),scene=item.scene;
   const base=`<section class="se-properties"><h3>Frage</h3><div class="se-two">${input('category','Kategorie',item.category,{options:categories().map(name=>[name,name])})}${input('points','Punkte',item.points,{kind:'number',min:0,max:10000,step:50})}</div>${input('boardRound','Spielbrett',boardRoundOf(item),{options:[[1,'Runde 1'],...(quiz().balanceBoard?[[3,'Ausgleichs-Board']]:[]),[2,'Runde 2']]})}${input('title','Interner Fragetitel',item.title)}${item.type==='map'?'<p class="se-muted">Kartenrunde · Jeder setzt einen eigenen Pin.</p>':item.type==='order'?'<p class="se-muted">Sortierfrage · Verdeckte Abgabe</p>':`<label class="se-field"><span>Spielmodus</span><select data-se-roundmode><option value="buzzer" ${item.roundMode!=='written'?'selected':''}>Buzzer – Antwort durch Host bewerten</option><option value="written" ${item.roundMode==='written'?'selected':''}>Alle schreiben – Antworten verdeckt sammeln</option></select></label>`}
   ${mainTemplate(scene)}
@@ -174,6 +178,7 @@ export function createStudioEditor(api){
   ${scene.template==='imposter'?`${input('imposterIndex','Slot mit dem fremden Bild',item.imposterIndex||0,{options:scene.elements.filter(el=>el.kind==='image').map((el,i)=>[String(i),el.alt||`Bild ${i+1}`])})}<label class="se-field" data-se-upload-zone="correct-icon"><span>Originalbild für die Auflösung</span><small class="se-drop-help">Das Original ersetzt später genau diesen Slot. Bild hier ablegen oder auswählen.</small><input type="file" accept="image/png,image/jpeg,image/webp" data-se-upload="correct-icon"></label>`:''}
   ${scene.template==='map'?`<div class="se-subpanel bq-map-host-point"><h4>Geheimer Zielpunkt (Pflicht)</h4><p>${item.mapTargetSet?'✓ Dolch wurde auf der Karte platziert.':'⚠ Noch kein Zielpunkt gewählt. Zum Veröffentlichen ist ein Pin erforderlich.'}</p><p class="se-muted">Öffne „Bearbeiten“ und tippe auf die Karte. Mit +, −, Mausrad oder zwei Fingern kannst du vorher heranzoomen. Der Dolch markiert deinen Antwortpunkt. Teilnehmer sehen ihn erst nach der Lösung.</p>${item.mapTargetSet?`<div class="se-inline"><strong>Position: ${Number(item.mapTargetX).toFixed(3)} / ${Number(item.mapTargetY).toFixed(3)}</strong><button type="button" data-se-action="map-clear">Pin entfernen</button></div>`:''}</div>`:''}
   ${scene.template==='map'?input('mapPrompt','Frage über der Karte',item.prompt||'',{rows:2}):''}
+  ${scene.template==='map'?mapReferenceProperties(scene):''}
   ${scene.template==='audio'?`${input('audioStart','Start im Original (Sekunden)',item.audioStart||0,{kind:'number',min:0,step:0.5})}${input('audioDuration','Ausschnitt (1–12 Sekunden)',item.audioDuration||8,{kind:'number',min:1,max:12})}<label class="se-field"><span>MP3 / WAV / OGG auswählen</span><input type="file" accept=".mp3,audio/mpeg,.wav,audio/wav,.ogg,audio/ogg" data-se-upload="audio"></label><p class="se-muted">MP3 wird in einen kompakten Clip umgewandelt. Im Live-Spiel startet und wiederholt nur der Host; alle können währenddessen buzzern.</p>${item.audio?`<audio controls src="${item.audio}"></audio>`:''}`:''}
   <details class="se-extras"><summary>Weitere Angaben & Tipps (1–4)</summary>${input('oracleHint','Oracle Lens · Notiz für den Host',item.oracleHint||'',{rows:2})}<p class="se-muted">Optionaler Spickzettel für den mündlichen Tipp. Der Text bleibt beim Host.</p>${scene.template==='hints'?'<p class="se-muted">Die vier Tipps bearbeitest du direkt in der Fragenfläche. Ihr Aufdeckzeitpunkt ist bei jedem Tipp einstellbar.</p>':`<p class="se-muted">Optional: bis zu vier Tipps, die der Host einzeln veröffentlicht.</p>${[0,1,2,3].map(i=>input('hint-'+i,`Tipp ${i+1}`,item.hints?.[i]||'',{rows:2})).join('')}`} ${input('seconds','Timer in Sekunden (0 = aus)',item.seconds||0,{kind:'number',min:0,max:900})}</details></section>`;
   if(!el)return `${base}<section class="se-properties"><h3>Element</h3><p class="se-muted">Ein Element auf der Fragenfläche anklicken.</p></section>`;
@@ -550,6 +555,7 @@ export function createStudioEditor(api){
  function onAction(action,button){const item=current(),scene=item?.scene;if(action==='menu-close'){menu=null;draw();return;}if(action==='library-menu-close'){closeLibraryMenu();return;}if(action==='open-menu'){const r=document.querySelector('.se-canvas-wrap')?.getBoundingClientRect();menu={x:(r?.right||260)-225,y:(r?.top||120)+60};libraryMenu=null;draw();return;}if(!item&& !['balance-board-toggle','board-round','category-move','category-transfer-open','category-transfer-cancel','audit','open-next-issue','batch-apply','batch-clear','reuse-question','preview-device','toggle-preview','mobile-tab','new','quickset','category-overview','category-form','category-form-cancel','category-select','category-preset','category-new-question','category-rename','category-remove','select','undo','redo','backup','library-open','library-delete','library-new','library-rename','question-order','question-up','question-down'].includes(action))return;menu=null;
  switch(action){
    case 'video-remove':flushDraft();snapshot();delete item.video;persist(true);return;
+   case 'map-reference-remove':{if(scene?.template!=='map')return;flushDraft();snapshot();scene.elements=scene.elements.filter(el=>!(el.kind==='image'&&el.role==='map-reference'));persist(true);return;}
   case 'question-order':openLibraryMenu(button,{});return;
   case 'question-up':case 'question-down':{
    const list=questionsInCategory(visibleQuestions(),activeCategory);
@@ -663,6 +669,14 @@ export function createStudioEditor(api){
  async function applyImageFiles(files,{kind='image',targetId='',point=null}={}){
   const item=current();if(!item||!files?.length)return;
   const questionId=item.id,scene=item.scene;
+  if(kind==='map-reference'){
+   if(scene?.template!=='map'||files.length!==1)throw Error('Bitte genau ein Referenzfoto für eine Kartenfrage auswählen.');
+   const converted=await api.optimizeImage(files[0],1200,260000);
+   if(current()?.id!==questionId||current()?.scene!==scene)throw Error('Die Frage wurde während des Uploads verändert. Bitte erneut versuchen.');
+   const existing=scene.elements.filter(el=>!(el.kind==='image'&&el.role==='map-reference'));
+   if(existing.length>=40||existing.reduce((sum,el)=>sum+(el.src?.length||0),0)+converted.length>1200000)throw Error('Zu viele Bilddaten oder Elemente in dieser Frage.');
+   flushDraft();snapshot();scene.elements=[...existing,element('image',{role:'map-reference',step:0,src:converted,alt:'Referenzfoto'})];persist(true);return;
+  }
   if(kind==='answer-image'){
    // Preserve the live answer text while image optimization awaits in WebKit.
    const pendingAnswer=document.querySelector('#se-root #se-answer-text')?.value;
@@ -701,7 +715,7 @@ export function createStudioEditor(api){
  }
  async function onUpload(input){
   const file=input.files?.[0],kind=input.dataset.seUpload;if(!file)return;
-  if(kind==='image'||kind==='correct-icon'||kind==='answer-image'){
+  if(kind==='image'||kind==='correct-icon'||kind==='answer-image'||kind==='map-reference'){
    await applyImageFiles([file],{kind,targetId:kind==='image'?find()?.id||'':''});
    return;
   }
@@ -838,11 +852,12 @@ export function createStudioEditor(api){
   });
   // Allow screenshots pasted from the clipboard directly into the Answer editor.
   root.addEventListener('paste',async event=>{
-   if(editorPane!=='answer'||!current()||!event.target.closest?.('.se-answer-tab-content'))return;
+   const kind=event.target.closest?.('[data-se-upload-zone="map-reference"]')&&current()?.scene?.template==='map'?'map-reference':editorPane==='answer'&&current()&&event.target.closest?.('.se-answer-tab-content')?'answer-image':'';
+   if(!kind)return;
    const image=[...(event.clipboardData?.items||[])].find(item=>item.kind==='file'&&/^(image\/png|image\/jpeg|image\/webp)$/.test(item.type));
    const file=image?.getAsFile?.();if(!file)return;
    event.preventDefault();
-   try{await applyImageFiles([file],{kind:'answer-image'});api.notice?.('Bild aus der Zwischenablage eingefügt.');}catch(error){api.error(error);}
+   try{await applyImageFiles([file],{kind});api.notice?.('Bild aus der Zwischenablage eingefügt.');}catch(error){api.error(error);}
   });
   root.addEventListener('contextmenu',event=>{const libraryNode=event.target.closest('[data-se-library]');if(libraryNode){event.preventDefault();openLibraryMenu(libraryNode,event);return;}const canvas=event.target.closest('.se-scene');if(!canvas)return;event.preventDefault();libraryMenu=null;const node=event.target.closest('[data-se-element]');sel=node?.dataset.seElement||'';const rect=(node||canvas).getBoundingClientRect();menu={x:event.clientX||rect.left+Math.min(40,rect.width/2),y:event.clientY||rect.top+Math.min(40,rect.height/2)};draw();});
   root.addEventListener('submit',async event=>{

@@ -2,7 +2,7 @@
    Each viewer owns its camera; editing the camera never edits an answer. */
 import {normalizeMapView,mapScreenPosition,mapWorldPosition,mapZoomAt,mapPanBy,mapViewCss,normalizePoint,mapDefinition,formatMapDistance} from './map-tools.mjs';
 
-export function mapMarkup({prompt='',view,point=null,solution=null,otherPins=[],editable=false,editor=false,visibleSolution=false,mapId}={}){
+export function mapMarkup({prompt='',view,point=null,solution=null,otherPins=[],editable=false,editor=false,visibleSolution=false,mapId,referenceImage=''}={}){
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const v=normalizeMapView(view),css=mapViewCss(v),map=mapDefinition(mapId);
  const pinMarkup=(pos,cls,label,img=false,number='',name='',movable=false)=>{
@@ -20,10 +20,12 @@ export function mapMarkup({prompt='',view,point=null,solution=null,otherPins=[],
   const distance=value?' · '+value+(map===mapDefinition('world')?' Luftlinie':''):'';
   return {pin,team,number,name,teamLabel,label:number+'. '+name+(teamLabel?' ('+teamLabel+')':'')+distance};
  });
+ const reference=typeof referenceImage==='string'&&referenceImage.length<450000&&/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(referenceImage)?`<details class="bq-map-reference" open><summary><span>Referenzfoto</span><span class="bq-map-reference-show">Einblenden</span><span class="bq-map-reference-hide">Ausblenden</span></summary><img src="${esc(referenceImage)}" alt="Referenzfoto zum gesuchten Kartenort" draggable="false"></details>`:'';
  const action=editable?'data-map-choice="true"':'';
  const editBadge=editor?(privatePin?'<span class="bq-map-valid">✓ Zielpunkt gesetzt</span>':'<span class="bq-map-required">● Zielpunkt fehlt – zum Setzen tippen</span>'):'';
  return `<div class="bq-map-question">
  <div class="bq-map-title"><h2>${esc(prompt||'Frage eingeben')}</h2>${editBadge}</div>
+ ${reference}
  <div class="bq-map-controls" aria-label="Kartensteuerung">
   <button type="button" data-map-zoom="in" aria-label="Karte vergrößern" title="Hineinzoomen">+</button>
   <output class="bq-map-zoom-value" aria-live="off">${Math.round(v.zoom*100)} %</output>

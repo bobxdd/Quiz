@@ -123,3 +123,28 @@ test('Rift map survives save and public question projection without exposing the
  const after=publicQuestion(q,true);
  assert.equal(after.mapTargetX,37.29);
 });
+
+
+test('optional reference photo survives save/export and is available from the beginning without disclosing the pin',()=>{
+ const photo='data:image/png;base64,iVBORw0KGgo=';
+ const scene=templateScene('map',{prompt:'Wo wurde das Bild aufgenommen?'});
+ scene.elements.push({kind:'image',role:'map-reference',step:0,src:photo,alt:'Referenzfoto'});
+ for(const mapId of ['rift','world']){
+  const q=mk({scene,mapId,mapTargetSet:true,mapTargetX:37.29,mapTargetY:26.96});
+  const restored=normalizedQuiz(JSON.parse(JSON.stringify({questions:[q]}))).questions[0];
+  const before=publicQuestion(restored,false,'',0,0);
+  assert.equal(before.scene.elements.find(el=>el.role==='map-reference').src,photo);
+  assert.equal(before.mapTargetX,undefined);
+  const html=renderScene(before.scene,{mapId,mapCanPick:true,mapPin:{x:20,y:30}});
+  assert.match(html,/<details class="bq-map-reference" open>/);
+  assert.match(html,/Referenzfoto/);assert.match(html,/Einblenden/);assert.match(html,/Ausblenden/);
+  assert.ok(html.includes(photo));assert.match(html,/data-map-choice="true"/);assert.match(html,/is-self/);assert.doesNotMatch(html,/is-solution/);
+  const after=publicQuestion(restored,true);
+  assert.ok(renderScene(after.scene,{mapId,revealed:true,mapSolution:{x:after.mapTargetX,y:after.mapTargetY}}).includes(photo));
+ }
+ assert.doesNotMatch(renderScene(mk().scene),/bq-map-reference/);
+ const hidden=structuredClone(scene);hidden.elements.at(-1).step=6;
+ assert.doesNotMatch(renderScene(publicQuestion(mk({scene:hidden})).scene),/bq-map-reference/);
+ const invalid=structuredClone(scene);invalid.elements.at(-1).src='javascript:alert(1)';
+ assert.doesNotMatch(renderScene(mk({scene:invalid}).scene),/bq-map-reference/);
+});

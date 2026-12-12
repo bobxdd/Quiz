@@ -410,3 +410,14 @@
 .bq-map-pin-log { padding: .75rem 1rem; }
 .bq-map-pin-log ol { display: flex; flex-wrap: wrap; gap: .35rem 1.35rem; margin: .45rem 0 0; padding-inline-start: 1.25rem; }
 .bq-map-pin-log time { color: #c8e5dc; }
+
+/* Optional GeoGuessr-style reference; outside the interactive map so photo taps never set pins. */
+.bq-map-reference{width:min(100%,1080px);margin:0 auto;border:1px solid #728c95;border-radius:9px;background:#1a303b;color:#e5f1f4;overflow:hidden;flex:0 0 auto}
+.bq-map-reference>summary{cursor:pointer;min-height:44px;padding:8px 13px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:750;list-style:none}
+.bq-map-reference>summary::-webkit-details-marker{display:none}
+.bq-map-reference>summary:focus-visible{outline:2px solid #daaa4e;outline-offset:-3px}
+.bq-map-reference>summary span+span{font-size:.85em;color:#c5dbe2}
+.bq-map-reference:not([open]) .bq-map-reference-hide,.bq-map-reference[open] .bq-map-reference-show{display:none}
+.bq-map-reference>img{display:block;width:100%;height:auto;max-height:min(32dvh,300px);object-fit:contain;background:#101b22;padding:0 8px 8px;box-sizing:border-box}
+.bq-map-reference-preview{display:block;width:100%;max-height:160px;object-fit:contain;margin:8px 0}
+@media(max-width:680px){.bq-map-reference>img{max-height:min(27dvh,220px)}}

@@ -18,7 +18,7 @@ export function normalizeElement(raw={}){
  raw=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
  const kind=TYPES.has(raw.kind)?raw.kind:'text',w=num(raw.w,50,1000,420),h=num(raw.h,30,560,90);
  return {id:cap(raw.id||elemId(),45).replace(/[^\w-]/g,'')||elemId(),kind,x:num(raw.x,0,1000-w,40),y:num(raw.y,0,560-h,40),w,h,
-  text:cap(raw.text,950),font:num(raw.font,13,78,30),step:Math.round(num(raw.step,0,6,0)),fill:safeHexColor(raw.fill,'#ffffff'),bg:safeHexColor(raw.bg,'#20212d'),align:['left','center','right'].includes(raw.align)?raw.align:'left',shape:['rect','pill','circle','line'].includes(raw.shape)?raw.shape:'rect',letter:cap(raw.letter,3).replace(/[^A-J]/g,''),role:['question','clue'].includes(raw.role)?raw.role:'content',src:safeImage(raw.src),alt:cap(raw.alt,100)};
+  text:cap(raw.text,950),font:num(raw.font,13,78,30),step:Math.round(num(raw.step,0,6,0)),fill:safeHexColor(raw.fill,'#ffffff'),bg:safeHexColor(raw.bg,'#20212d'),align:['left','center','right'].includes(raw.align)?raw.align:'left',shape:['rect','pill','circle','line'].includes(raw.shape)?raw.shape:'rect',letter:cap(raw.letter,3).replace(/[^A-J]/g,''),role:['question','clue','map-reference'].includes(raw.role)?raw.role:'content',src:safeImage(raw.src),alt:cap(raw.alt,100)};
 }
 export function normalizeScene(raw){if(!raw||typeof raw!=='object')return null;
  const taken=new Set(),els=(Array.isArray(raw.elements)?raw.elements:[]).filter(v=>v&&typeof v==='object'&&!Array.isArray(v)).slice(0,40).map(v=>{const el=normalizeElement(v);if(taken.has(el.id))el.id=elemId();taken.add(el.id);return el;});
@@ -95,7 +95,8 @@ export function renderScene(scene,{editing=false,selected='',revealed=false,inte
  if(scene.template==='map'){
   const heading=scene.elements.find(el=>el.kind==='text'&&el.role==='question')||scene.elements.find(el=>el.kind==='text'&&el.step===0);
   const text=heading?.text||mapPrompt||'Frage eingeben';
-  return `<div class="se-scene bq-map-scene ${editing?'se-editing':''}" aria-label="Kartenfrage">${mapMarkup({prompt:text,view:mapView,point:editing?mapEditorPoint:mapPin,solution:mapSolution,otherPins:mapPublicPins,editable:!!(mapCanPick||mapCanEdit),editor:editing,visibleSolution:revealed,mapId})}</div>`;
+  const referenceImage=safeImage(scene.elements.find(el=>el.kind==='image'&&el.role==='map-reference'&&el.step===0)?.src);
+  return `<div class="se-scene bq-map-scene ${editing?'se-editing':''}" aria-label="Kartenfrage">${mapMarkup({prompt:text,view:mapView,point:editing?mapEditorPoint:mapPin,solution:mapSolution,otherPins:mapPublicPins,editable:!!(mapCanPick||mapCanEdit),editor:editing,visibleSolution:revealed,mapId,referenceImage})}</div>`;
  }
  const content=scene.elements.map(el=>{
   const style=`left:${el.x/10}%;top:${el.y/5.6}%;width:${el.w/10}%;height:${el.h/5.6}%;font-size:clamp(10px,${el.font/1000*100}cqw,${el.font}px);color:${el.fill};background:${el.kind==='image'||el.shape==='line'?'transparent':el.bg};text-align:${el.align};`;
