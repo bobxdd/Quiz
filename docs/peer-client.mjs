@@ -355,6 +355,8 @@ export class PeerGame{
   if(this.mode!=='host'||!pub||pub.phase!=='question'||String(pub.round)!==batch.round||
      pub.current?.id!==batch.questionId||this.data.buzzers[batch.round])return;
   const valid=[...batch.entries.values()].filter(entry=>
+    this.data.members?.[entry.uid]?.status==='approved'&&
+    this.data.roster?.[entry.uid]?.team===entry.team&&
     canBuzz(pub,this.data.buzzers,entry.uid,entry.team,entry.at));
   const winning=chooseFairBuzzer(valid);
   if(!winning)return;
@@ -461,6 +463,7 @@ export class PeerGame{
      Existing guests/projectors reconnect with their original identities. */
  async restartHostTransport(room){
   this._assertHost(room);
+  this._cleanupFairBuzz();
   if(this.restartingHost)return this.restartingHost;
   const work=(async()=>{
    this.connected=false;this.connectionPhase='reconnecting';
