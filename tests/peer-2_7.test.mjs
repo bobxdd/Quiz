@@ -854,3 +854,40 @@ test('a resumed legacy balance question uses its base points in preview, scoring
   assert.equal(resumed.data.scoreEvents.at(-1).points,q.points);
  }finally{guest1.shutdown();guest2.shutdown();host.shutdown();resumed.shutdown();}
 });
+
+
+test('opt-in FairPlay buffers near-simultaneous buzzes and corrects bounded host-measured RTT',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  await sleep(55);
+  const a=host.guestConnections.get(guest1.uid),b=host.guestConnections.get(guest2.uid);
+  const at=performance.now();
+  a.latencySamples=[{at,rtt:20},{at:at+0.001,rtt:22},{at:at+0.002,rtt:20}];
+  b.latencySamples=[{at,rtt:160},{at:at+0.001,rtt:162},{at:at+0.002,rtt:160}];
+  const first=await guest1.buzzer(room,'1','ignored','ignored');
+  assert.equal(first.queued,true);
+  await sleep(35);
+  const second=await guest2.buzzer(room,'1','ignored','ignored');
+  assert.equal(second.queued,true);
+  assert.equal(host.data.buzzers['1'],undefined,'never announce an unconfirmed winner');
+  await sleep(205);
+  assert.equal(host.data.buzzers['1']?.uid,guest2.uid,'compensate stable high RTT');
+  assert.equal(host.data.public.buzzerAnnouncement?.uid,guest2.uid);
+ }finally{guest1.shutdown();guest2.shutdown();host.shutdown();}
+});
+test('opt-in FairPlay cancellation prevents stale buffered buzzer after reset',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  await sleep(55);
+  assert.equal((await guest1.buzzer(room,'1','ignored','ignored')).queued,true);
+  await host.clearBuzzer(room,'1');
+  await sleep(220);
+  assert.equal(host.data.buzzers['1'],undefined);
+ }finally{guest1.shutdown();guest2.shutdown();host.shutdown();}
+});
