@@ -418,7 +418,7 @@ export class PeerGame{
    this._watchIce(conn,ctx);
    conn.on('data',msg=>this._receiveFromGuest(ctx,msg));
    const disconnected=()=>{
-    clearTimeout(ctx.helloTimer);this.unverifiedConnections.delete(ctx);
+    clearTimeout(ctx.helloTimer);clearInterval(ctx.latencyTimer);clearTimeout(ctx.firstProbeTimer);this.unverifiedConnections.delete(ctx);
     if(ctx.display)this.projectorConnections.delete(ctx);
     else this._disconnectGuest(ctx);
    };
@@ -722,6 +722,10 @@ export class PeerGame{
  }
  _receiveFromHost(msg){if(!msg||typeof msg!=='object')return;
   if(msg.t==='clock-pong'){this._readClockSample(msg);return;}
+  if(msg.t==='latency-probe'){
+   if(Number.isSafeInteger(msg.seq)&&msg.seq>0&&this.conn?.open)try{this.conn.send({t:'latency-pong',seq:msg.seq});}catch{}
+   return;
+  }
   if(msg.t==='snapshot'){
    if(this._applySnapshot(msg.state)){this._ackSnapshot(msg.version);this._emit();}
    else this._guestLost();
@@ -867,10 +871,27 @@ export class PeerGame{
    ctx.uid=msg.uid;ctx.ready=true;clearTimeout(ctx.helloTimer);this.unverifiedConnections.delete(ctx);
    const old=this.guestConnections.get(ctx.uid);if(old&&old!==ctx){try{old.conn.close()}catch{}}
    this.guestConnections.set(ctx.uid,ctx);this.data.presence[ctx.uid]={connectedAt:Date.now()};
+   ctx.firstProbeTimer=setTimeout(()=>this._probeLatency(ctx),1000);
+   ctx.latencyTimer=setInterval(()=>this._probeLatency(ctx),4000);
    void this._sendHostMessage(ctx,this._snapshotMessage(ctx,'welcome')).catch(()=>{});
    this._changed();return;
   }
   if(this.guestConnections.get(ctx.uid)!==ctx||!this.data)return;
+   if(msg.t==='latency-pong'){
+    const probe=ctx.latencyProbe;
+    if(probe&&Number.isSafeInteger(msg.seq)&&msg.seq===probe.seq){
+     const received=performance.now(),rtt=received-probe.sent;
+     ctx.latencyProbe=null;
+     if(rtt>=0&&rtt<=2000){
+      const samples=(ctx.latencySamples||[]).filter(s=>received-s.at<=30000);
+      samples.push({at:received,rtt});
+      ctx.latencySamples=samples.slice(-8);
+      ctx.hostLatency=summarizeHostLatency(ctx.latencySamples,received);
+      this._emit('.info/diagnostics');
+     }
+    }
+    return;
+   }
    if(msg.t==='clock-ping'){
     const received=Date.now();
     if(Number.isSafeInteger(msg.seq)&&msg.seq>0&&received-(ctx.lastClockPing||0)>=100){
@@ -903,6 +924,9 @@ export class PeerGame{
    const ack={t:'ack',id:msg.id,ok,result,error};cache[key]=ack;
    // Compact private replay receipts to prevent unbounded growth during long events.
    const keys=Object.keys(cache);if(keys.length>1500)for(const old of keys.slice(0,keys.length-1250))delete cache[old];
+   // Queued buzzer is NOT committed game state. Final winner is persisted
+   // only when the host arbitration window closes.
+   if(result?.queued===true){try{ctx.conn.send(ack);}catch{}return;}
    // Store the mutation and its replay receipt in one checkpoint.
    void this._changed().then(()=>{try{ctx.conn.send(ack);}catch{}});
   }
@@ -971,6 +995,7 @@ export class PeerGame{
     if(round!==String(payload.round))throw Error('Die Buzzer-Runde ist nicht mehr offen.');
     if(this.data.buzzers[round])return false;
     if(!canBuzz(pub,this.data.buzzers,ctx.uid,member.team,now))throw Error('Buzzer ist noch nicht freigegeben oder du bist für diese Runde gesperrt.');
+    if(pub.settings?.fairplayBuzzer===true)return this._queueFairBuzz(ctx,member,round,now);
     const accepted={uid:ctx.uid,team:member.team,name:member.name,at:now};
     this.data.buzzers[round]=accepted;
     pub.buzzerAnnouncement={...accepted,round:pub.round};
@@ -1516,7 +1541,8 @@ export class PeerGame{
  shutdown(){
   this.quitting=true;
   for(const timer of [this.reconnectTimer,this.hostReconnectTimer,this.snapshotTimer,this.teamEmojiTimer,this.clockTimer])clearTimeout(timer);
-  this.clockSample=this.clockProbe=null;this.clockSamples=[];this.latencyHistory=[];
+  this.clockSample=this.clockProbe=null;this.clockSamples=[];this.latencyHistory=[];this._cleanupFairBuzz();
+  for(const ctx of this.guestConnections.values()){clearInterval(ctx.latencyTimer);clearTimeout(ctx.firstProbeTimer);}
   this.reconnectTimer=this.hostReconnectTimer=this.snapshotTimer=this.teamEmojiTimer=null;
   for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('Verbindung geschlossen.'));}
   for(const ctx of this.unverifiedConnections){clearTimeout(ctx.helloTimer);try{ctx.conn.close()}catch{}}
