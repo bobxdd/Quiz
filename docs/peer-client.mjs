@@ -5,6 +5,7 @@
  */
 import {canBuzz,roundMode,applyBuzzerJudgement,buzzerCoverActive} from './round-rules.mjs';
 import {summarizeBuzzerLatency,sanitizeBuzzerLatencyReport,recentBuzzerLatency} from './buzzer-network-health.mjs';
+import {FAIRPLAY_WINDOW_MS,summarizeHostLatency,chooseFairBuzzer} from './buzzer-fairplay.mjs';
 import {JOKER_TYPES,normalizeJokerConfig,initialJokers,placeJokerDrops,jokerCount,changeJokerCharge,drawJokerForQuestion,awardJokerForCorrectAnswer,activeChronobreak,canUseShield,canTeamChronobreak,CHRONOBREAK_MS} from './joker-system.mjs';
 import {decodePoint} from './map-tools.mjs';
 import {buildPublicBoard,buildTeams,buildScores,manualPlayerLabels,publicQuestion,updatePlayerScore,judgementDelta,questionSeconds,orderReady,orderResponseIndices} from './core.mjs';
@@ -245,7 +246,7 @@ function guestIdentity(room,restoreCode=''){
  }
  return item;
 }
-function roomData(owner,quiz,{published=false}={}){const jokerConfig=normalizeJokerConfig(quiz.jokerConfig),teams=buildTeams(quiz);return {owner,jokerDrops:placeJokerDrops(quiz),access:{title:quiz.title,createdAt:Date.now()},public:{title:quiz.title,published:published===true,started:false,scoreMode:quiz.scoreMode||'team',phase:'board',round:0,boardRound:1,board:buildPublicBoard(quiz),teams,scores:buildScores(quiz),jokers:initialJokers(teams,jokerConfig),jokerConfig,manualPlayers:manualPlayerLabels(quiz),playerScores:{},buzzerBlocked:{},writtenTeamRepresentatives:{},settings:{buzzerEnabled:true,chatOpen:true,lockOnBuzz:false,timerSeconds:60},used:{}},members:{},roster:{},presence:{},buzzers:{},responses:{},messages:{},picks:{},questionHistory:{}};}
+function roomData(owner,quiz,{published=false}={}){const jokerConfig=normalizeJokerConfig(quiz.jokerConfig),teams=buildTeams(quiz);return {owner,jokerDrops:placeJokerDrops(quiz),access:{title:quiz.title,createdAt:Date.now()},public:{title:quiz.title,published:published===true,started:false,scoreMode:quiz.scoreMode||'team',phase:'board',round:0,boardRound:1,board:buildPublicBoard(quiz),teams,scores:buildScores(quiz),jokers:initialJokers(teams,jokerConfig),jokerConfig,manualPlayers:manualPlayerLabels(quiz),playerScores:{},buzzerBlocked:{},writtenTeamRepresentatives:{},settings:{buzzerEnabled:true,chatOpen:true,lockOnBuzz:false,timerSeconds:60,fairplayBuzzer:false},used:{}},members:{},roster:{},presence:{},buzzers:{},responses:{},messages:{},picks:{},questionHistory:{}};}
 
 function writtenParticipants(data,round=data.public.round){
  const eligible=Object.entries(data.roster||{}).filter(([uid])=>!waitsForNextQuestion({round},data.members?.[uid]));
@@ -304,7 +305,7 @@ export class PeerGame{
       connected:!!ctx?.conn?.open,lastReceived:ctx?.lastSeenAt||0,lastSent:ctx?.lastSentAt||0,
       lastAck:ctx?.lastAckAt||0,synced:!!ctx?.lastAckAt&&ctx.ackVersion===ctx.snapshotVersion,
       bufferedBytes:Number(ctx?.conn?.dataChannel?.bufferedAmount)||0,iceState:ctx?.iceState||'unknown',
-      latency:recentBuzzerLatency(ctx?.latency,Date.now())
+      latency:ctx?.hostLatency||recentBuzzerLatency(ctx?.latency,Date.now())
      };
     }):[]};
  }
@@ -323,6 +324,44 @@ export class PeerGame{
   this.connectionPhase=phase;
   if(typeof issue==='string')this.netError=issue;
   this._emit('.info/diagnostics');
+ }
+ _probeLatency(ctx){
+  if(!ctx?.ready||!ctx.conn?.open||this.guestConnections.get(ctx.uid)!==ctx)return;
+  const seq=ctx.latencySeq=(ctx.latencySeq||0)+1;
+  ctx.latencyProbe={seq,sent:performance.now()};
+  try{ctx.conn.send({t:'latency-probe',seq});}catch{ctx.latencyProbe=null;}
+ }
+ _cleanupFairBuzz(){
+  if(this.pendingFairBuzz){clearTimeout(this.pendingFairBuzz.timer);this.pendingFairBuzz=null;}
+ }
+ _queueFairBuzz(ctx,member,round,now){
+  const pub=this.data.public,questionId=pub.current?.id;
+  const existing=this.pendingFairBuzz;
+  if(existing&&(existing.round!==round||existing.questionId!==questionId))this._cleanupFairBuzz();
+  let batch=this.pendingFairBuzz;
+  if(!batch){
+   batch={round,questionId,entries:new Map(),timer:null};
+   this.pendingFairBuzz=batch;
+   batch.timer=setTimeout(()=>this._finishFairBuzz(batch),FAIRPLAY_WINDOW_MS);
+  }
+  if(batch.entries.has(ctx.uid))return {queued:true};
+  batch.entries.set(ctx.uid,{uid:ctx.uid,team:member.team,name:member.name,arrival:performance.now(),at:now,latency:ctx.hostLatency});
+  return {queued:true};
+ }
+ _finishFairBuzz(batch){
+  if(this.pendingFairBuzz!==batch)return;
+  this._cleanupFairBuzz();
+  const pub=this.data?.public;
+  if(this.mode!=='host'||!pub||pub.phase!=='question'||String(pub.round)!==batch.round||
+     pub.current?.id!==batch.questionId||this.data.buzzers[batch.round])return;
+  const valid=[...batch.entries.values()].filter(entry=>
+    canBuzz(pub,this.data.buzzers,entry.uid,entry.team,entry.at));
+  const winning=chooseFairBuzzer(valid);
+  if(!winning)return;
+  const accepted={uid:winning.uid,team:winning.team,name:winning.name,at:winning.at};
+  this.data.buzzers[batch.round]=accepted;
+  pub.buzzerAnnouncement={...accepted,round:pub.round};
+  this._changed();
  }
  _watchIce(conn,ctx=null){
   // Connection health is only metadata. NEVER include gathered ICE addresses,
