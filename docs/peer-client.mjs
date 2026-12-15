@@ -305,7 +305,7 @@ export class PeerGame{
       connected:!!ctx?.conn?.open,lastReceived:ctx?.lastSeenAt||0,lastSent:ctx?.lastSentAt||0,
       lastAck:ctx?.lastAckAt||0,synced:!!ctx?.lastAckAt&&ctx.ackVersion===ctx.snapshotVersion,
       bufferedBytes:Number(ctx?.conn?.dataChannel?.bufferedAmount)||0,iceState:ctx?.iceState||'unknown',
-      latency:ctx?.hostLatency||recentBuzzerLatency(ctx?.latency,Date.now())
+      latency:summarizeHostLatency(ctx?.latencySamples,performance.now())
      };
     }):[]};
  }
@@ -345,7 +345,7 @@ export class PeerGame{
    batch.timer=setTimeout(()=>this._finishFairBuzz(batch),FAIRPLAY_WINDOW_MS);
   }
   if(batch.entries.has(ctx.uid))return {queued:true};
-  batch.entries.set(ctx.uid,{uid:ctx.uid,team:member.team,name:member.name,arrival:performance.now(),at:now,latency:ctx.hostLatency});
+  batch.entries.set(ctx.uid,{uid:ctx.uid,team:member.team,name:member.name,arrival:performance.now(),at:now,latency:summarizeHostLatency(ctx.latencySamples,performance.now())});
   return {queued:true};
  }
  _finishFairBuzz(batch){
@@ -871,8 +871,8 @@ export class PeerGame{
    ctx.uid=msg.uid;ctx.ready=true;clearTimeout(ctx.helloTimer);this.unverifiedConnections.delete(ctx);
    const old=this.guestConnections.get(ctx.uid);if(old&&old!==ctx){try{old.conn.close()}catch{}}
    this.guestConnections.set(ctx.uid,ctx);this.data.presence[ctx.uid]={connectedAt:Date.now()};
-   ctx.firstProbeTimer=setTimeout(()=>this._probeLatency(ctx),1000);
-   ctx.latencyTimer=setInterval(()=>this._probeLatency(ctx),4000);
+   ctx.firstProbeTimer=setTimeout(()=>this._probeLatency(ctx),1000);ctx.firstProbeTimer.unref?.();
+   ctx.latencyTimer=setInterval(()=>this._probeLatency(ctx),4000);ctx.latencyTimer.unref?.();
    void this._sendHostMessage(ctx,this._snapshotMessage(ctx,'welcome')).catch(()=>{});
    this._changed();return;
   }
@@ -1529,9 +1529,9 @@ export class PeerGame{
   this._recordOralVerdict(d,done.event);
   this._changed();return clone(done.event);
  }
- async clearBuzzer(room,round){const d=this._getHostData(room);if(activeChronobreak(d.public))throw Error('Chronobreak läuft noch.');delete d.buzzers[String(round)];this._changed()}
+ async clearBuzzer(room,round){const d=this._getHostData(room);if(activeChronobreak(d.public))throw Error('Chronobreak läuft noch.');if(this.pendingFairBuzz?.round===String(round))this._cleanupFairBuzz();delete d.buzzers[String(round)];this._changed()}
  async removeResponse(room,round,uid){const d=this._getHostData(room);delete d.responses[String(round)]?.[uid];this._changed()}
- async clearRoomEvents(room){const d=this._getHostData(room);d.buzzers={};d.responses={};d.picks={};d.questionHistory={};d.scoreEvents=[];delete d.jokerPrivateHints;delete d.chronoCorrections;d.jokerDrops=placeJokerDrops(this.hostQuiz);d.public.questionPick=null;delete d.pendingQuestion;delete d.teamEmoji;delete d.public.teamEmoji;this._scheduleTeamEmojiDeadline();this._changed()}
+ async clearRoomEvents(room){const d=this._getHostData(room);this._cleanupFairBuzz();d.buzzers={};d.responses={};d.picks={};d.questionHistory={};d.scoreEvents=[];delete d.jokerPrivateHints;delete d.chronoCorrections;d.jokerDrops=placeJokerDrops(this.hostQuiz);d.public.questionPick=null;delete d.pendingQuestion;delete d.teamEmoji;delete d.public.teamEmoji;this._scheduleTeamEmojiDeadline();this._changed()}
  async deleteRoom(room){this._assertHost(room);for(const ctx of this.guestConnections.values()){try{ctx.conn.send({t:'shutdown'});ctx.conn.close()}catch{}}
   for(const ctx of this.projectorConnections){try{ctx.conn.send({t:'closed'});}catch{}}
   this.data=null;this.shutdown();await (this.checkpointWrites||Promise.resolve()).catch(()=>null);
