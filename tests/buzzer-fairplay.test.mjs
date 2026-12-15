@@ -45,7 +45,7 @@ test('network diagnostics do not accept malformed or stale browser reports',()=>
  assert.equal(sanitizeBuzzerLatencyReport({rttMs:-2,samples:3,fluctuationMs:0},100),null);
  assert.equal(sanitizeBuzzerLatencyReport({rttMs:50,samples:2,fluctuationMs:0},100),null);
  const v=sanitizeBuzzerLatencyReport({rttMs:50,samples:3,fluctuationMs:2},100);
- assert.deepEqual(recentBuzzerLatency(v,35001),null);
+ assert.deepEqual(recentBuzzerLatency(v,35101),null);
 });
 test('single candidate retains its valid identity and no fabricated winner',()=>{
  assert.equal(chooseFairBuzzer([]),null);
