@@ -1960,19 +1960,27 @@ function renderSetup(){
   ${peers.map(client=>`<div class="bq-peer-row"><strong>${e(client.name)}</strong>
     <span>${!client.connected?'Unterbrochen':client.synced?'Synchronisiert':'Verbindung aktiv · Spielstand wird übertragen'}</span>
     <small>${client.lastAck?'Spielstand bestätigt um '+formatTime(client.lastAck):'Spielstand noch nicht bestätigt'}</small>
-    <small>${client.bufferedBytes?'Übertragungspuffer '+client.bufferedBytes+' Byte':''}</small></div>`).join('')||'<p class="small muted">Noch keine Teilnehmer.</p>'}
+    <small>${client.bufferedBytes?'Übertragungspuffer '+client.bufferedBytes+' Byte':''}</small>
+    <small>${!client.connected?'Keine aktive Verbindung':client.latency?'RTT '+client.latency.rttMs+' ms · '+(client.latency.fluctuationMs===null?'Kalibrierung läuft':'Schwankung '+client.latency.fluctuationMs+' ms')+' · '+client.latency.samples+' Messungen':'RTT-Kalibrierung läuft / nicht verfügbar'}</small></div>`).join('')||'<p class="small muted">Noch keine Teilnehmer.</p>'}
   ${diagnostics?.lastBackupAt?`<p class="small muted">Spielstand gesichert um ${formatTime(diagnostics.lastBackupAt)}</p>`:''}
   ${diagnostics?.backupError?`<p role="alert">${e(diagnostics.backupError)}</p>`:''}
   ${diagnostics?.error?`<p role="status">${e(diagnostics.error)}</p>`:''}
   <p class="small muted">Phase: ${e(diagnostics?.phase||'–')} · ICE: ${e(diagnostics?.iceState||'–')} · TURN: ${diagnostics?.turnConfigured?'Konfiguriert':'Nicht konfiguriert'} · Wiederholungen: ${Number(diagnostics?.reconnectAttempts)||0}</p>
   <p class="small muted">${e(diagnostics?.guidance||'')}</p>
+  <p class="small muted">Die RTT wird am Host gemessen. Sie ist keine exakte Einweg-Laufzeit. FairPlay kann die Ping-Benachteiligung verringern, aber keine identischen Chancen oder fehlerfreien Entscheidungen garantieren.</p>
   <div class="row">${btn('Fehlerbericht kopieren','copy-connection-report','small')}${btn('Host-Verbindung neu starten','restart-host-transport','small')}</div>
   <details class="bq-auxiliary" data-bq-persist="turnsetup-host"><summary>TURN-Relay für neue Verbindungen einrichten</summary>${turnRelaySetup()}<p class="small muted">Nur wenn du einen eigenen TURN-Server verwendest: Danach „Host-Verbindung neu starten“. Ohne eigene Konfiguration verwendet das Quiz automatisch PeerJS-Standardeinstellungen.</p></details>
  </div>`;
  const manual=publicState?.settings?.manualBuzzer===true;
+ const fairplay=publicState?.settings?.fairplayBuzzer===true;
+ const fairplayLocked=['question','paused'].includes(publicState?.phase);
  const buzzSettings=canHost()&&!isOffline()?`<section class="glass panel"><div class="panelhead"><h3>Buzzer-Freigabe</h3></div>
   <p>${manual?'Du gibst den Buzzer bei jeder neuen Buzzerfrage frei.':'Der Buzzer ist mit Beginn der Frage freigegeben.'}</p>
-  ${btn(manual?'Automatische Freigabe aktivieren':'Buzzer pro Frage manuell freigeben','toggle-manual-buzz','small')}</section>`:'';
+  ${btn(manual?'Automatische Freigabe aktivieren':'Buzzer pro Frage manuell freigeben','toggle-manual-buzz','small')}
+  <div class="divider"></div><h4>Ping-FairPlay (optional)</h4>
+  <p>Host misst mehrmals RTT. Im FairPlay-Modus werden konkurrierende Buzzer ca. 170 ms gesammelt und mit maximal 120 ms geschätztem Ausgleich verglichen. Bei fehlender oder instabiler Kalibrierung zählt das Eintreffen. Kein garantierter Beweis der tatsächlichen Klickreihenfolge. Klassisch bleibt Standard.</p>
+  ${btn(fairplay?'FairPlay ausschalten · klassisch':'Ping-FairPlay aktivieren','toggle-fairplay-buzz','small',fairplayLocked?'disabled title="Nur zwischen Fragen umschalten"':'')}
+  ${fairplay?'<p class="small muted">FairPlay ist aktiv. Die zusätzliche Entscheidungszeit beträgt ungefähr 170 ms.</p>':''}</section>`:'';
  return `<div class="grid"><section class="glass panel"><div class="panelhead"><h3>Spielraum & Einladung</h3><span class="pill good">GITHUB LIVE</span></div><label class="field">Raumcode<input readonly value="${e(room)}" class="mono" style="font-size:20px;letter-spacing:.14em"></label><div class="row" style="margin-top:12px">${btn('Einladungslink kopieren','invite','primary')}${btn('Raum-Link kopieren','copy-room','')}${btn('Lokalen Beamer öffnen','open-projector','small')}${btn('Zuschauerlink kopieren','copy-projector','small')}</div><div class="divider"></div><div class="hint">Die Website läuft unabhängig von deinem PC. Während der laufenden Runde muss der Host-Browser verbunden sein; nur die Gäste brauchen keine Installation.</div></section><div class="stack">${canHost()?`<section class="glass panel"><div class="panelhead"><h3>Private Host-Dateien</h3><span class="pill warn">NICHT VERSCHICKEN</span></div><p>Host-Quizdateien enthalten die Lösungen und Originalbilder. Nur der Host sollte sie erhalten.</p><div class="row">${btn('Host-Quiz exportieren','export','primary')}${btn('Quiz importieren','import','')}</div><input type="file" id="import-quiz" accept=".json,.brainquiz" hidden><div class="divider"></div>${btn('Spielstand zurücksetzen','reset-questions','danger small')} ${btn(roomCloseLabel(),'leave-host-room','danger small')}</section>`:''}<section class="glass panel"><div class="panelhead"><h3>Verbindungsdetails</h3></div><div class="hint"><b>PeerJS / WebRTC</b><br>Verbindung: ${connected?'Aktiv':'Unterbrochen'}<br>Angemeldet: ${e(game?.uid?.slice(0,14)||'–')}…<br>Der Host-Browser hält den Spielstand. Vor dem Schließen ein Quiz-Backup exportieren.</div>${connectionDetails}</section>${buzzSettings}</div></div>`;}
 function currentQuestion(){return quiz.questions.find(q=>q.id===selected)||quiz.questions[0]||null;}
 function renderEditor(){return studio.render()+(isOffline()?`<div class="bq-editor-probe-bar">${btn('Generalprobe · Fragen und Lösungen durchlaufen','editor-probe','small primary')}</div>`:'');}
@@ -2754,6 +2762,11 @@ async function doAction(action,button){if(canHost()&&activeChronobreak(publicSta
   await game.updateCurrent(room,Number(publicState.round),activeQuestion().id,{buzzerArmed:button.dataset.armed==='true'},['question']);
   return;
  }
+ case 'toggle-fairplay-buzz':{
+  if(!canHost()||isOffline()||['question','paused'].includes(publicState?.phase))return;
+  await game.setState(room,{'settings/fairplayBuzzer':publicState.settings?.fairplayBuzzer!==true});
+  return;
+ }
  case 'toggle-manual-buzz':{
   if(!canHost()||isOffline())return;
   await game.setState(room,{'settings/manualBuzzer':!publicState.settings?.manualBuzzer});
@@ -2793,7 +2806,14 @@ async function doAction(action,button){if(canHost()&&activeChronobreak(publicSta
  case 'kick':{const target=button.dataset.uid;if(!members[target])return;if(!confirm('Teilnehmer aus Raum entfernen?'))return;await game.hostRemove(room,target,members[target]);return;}
  case 'score':{const amount=Number(button.dataset.amount),team=button.dataset.team;if(!canHost()||!publicState.teams[team]||!Number.isFinite(amount))throw Error('Ungültige Punktevergabe.');await game.score(room,team,amount);return;}
  case 'erase-answer':{if(!canHost())return;await game.removeResponse(room,roundKey(),button.dataset.uid);return;}
- case 'buzz':{if(canHost()||!member||!connected||!canBuzz(publicState,buzzers,game?.uid,member.team,now()))return;sfx.play('buzz');const wasFirst=await sendGuestAction('Buzzer',()=>game.buzzer(room,roundKey(),member.team,member.name));notice(wasFirst?'Buzzer angekommen! Du bist zuerst gewesen.':'Ein anderer Buzzer war schneller.');return;}
+ case 'buzz':{if(canHost()||!member||!connected||!canBuzz(publicState,buzzers,game?.uid,member.team,now()))return;
+  // Dispatch immediately; do not make the real buzzer wait for local sound.
+  const sent=game.buzzer(room,roundKey(),member.team,member.name);
+  sfx.play('buzz');
+  const result=await sendGuestAction('Buzzer',()=>sent);
+  notice(result?.queued?'Buzzer eingegangen – die faire Auswertung läuft.':
+    result===true?'Buzzer angekommen! Du bist zuerst gewesen.':'Ein anderer Buzzer war schneller.');
+  return;}
  case 'submit-answer':{const q=activeQuestion();if(!guestCanAnswer()||q.type!=='order')return;const text=guestOrder(q).map(i=>String.fromCharCode(65+i)).join(' → ');await sendGuestAction('Antwort',()=>game.answer(room,roundKey(),member.team,text));notice('Antwort gesendet.');return;}
  case 'undo-last-score':{if(!canHost()||isOffline()||!game?.hostUndoScore)throw Error('Punkte können nur vom verbundenen Host korrigiert werden.');const id=button.dataset.event;if(!id)throw Error('Kein Punkteeintrag gewählt.');if(!confirm('Letzte Punkteänderung rückgängig machen? Bereits gezeigte Lösungen und Runden bleiben unverändert.'))return;await game.hostUndoScore(room,id);notice('Letzte Punkteänderung wurde zurückgenommen und protokolliert.');return;}
  case 'regrade-score':{
