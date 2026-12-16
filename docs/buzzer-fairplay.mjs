@@ -1,0 +1,45 @@
+/**
+ * Optional best-effort host-side latency compensation for buzzer rounds.
+ * Never trust client timestamps; measure round trips at the host.
+ * No method can determine one-way network latency or true physical click times.
+ */
+export const FAIRPLAY_WINDOW_MS=170;
+export const FAIRPLAY_MAX_CREDIT_MS=120;
+const MIN_SAMPLES=3,MAX_RTT_MS=2000,MAX_SAMPLE_AGE_MS=30000;
+const median=values=>{
+ const sorted=[...values].sort((a,b)=>a-b),mid=Math.floor(sorted.length/2);
+ return sorted.length%2?sorted[mid]:(sorted[mid-1]+sorted[mid])/2;
+};
+
+/** Host-measured samples only; no IP addresses or client-provided timestamps. */
+export function summarizeHostLatency(history,now){
+ if(!Array.isArray(history)||!Number.isFinite(now))return null;
+ const recent=history.filter(sample=>sample&&Number.isFinite(sample.at)&&sample.at<=now&&
+  now-sample.at<=MAX_SAMPLE_AGE_MS&&Number.isFinite(sample.rtt)&&
+  sample.rtt>=0&&sample.rtt<=MAX_RTT_MS).slice(-8);
+ if(!recent.length)return null;
+ const rtts=recent.map(s=>s.rtt);
+ const fluctuation=rtts.length<3?null:median(rtts.slice(1).map((v,i)=>Math.abs(v-rtts[i])));
+ return {rttMs:Math.round(median(rtts)),
+   fluctuationMs:fluctuation===null?null:Math.round(fluctuation),samples:rtts.length};
+}
+export function calibratedLatency(value){
+ return !!value&&Number.isFinite(value.rttMs)&&value.rttMs>=0&&
+  value.rttMs<=MAX_RTT_MS&&Number.isInteger(value.samples)&&value.samples>=MIN_SAMPLES&&
+  Number.isFinite(value.fluctuationMs)&&value.fluctuationMs<=45;
+}
+/**
+ * Compare arrivals on the HOST'S monotonic clock. For missing/unstable
+ * calibration, keep the same first-arrival semantics as the legacy buzzer.
+ * This is a heuristic, not a proof of click ordering; game host remains authority.
+ */
+export function chooseFairBuzzer(entries){
+ if(!Array.isArray(entries)||!entries.length)return null;
+ const sorted=[...entries].filter(e=>e&&Number.isFinite(e.arrival)&&typeof e.uid==='string')
+  .sort((a,b)=>a.arrival-b.arrival||a.uid.localeCompare(b.uid));
+ if(!sorted.length)return null;
+ if(sorted.some(e=>!calibratedLatency(e.latency)))return {...sorted[0],method:'arrival-fallback'};
+ const adjusted=sorted.map(e=>({...e,effectiveAt:e.arrival-Math.min(FAIRPLAY_MAX_CREDIT_MS,e.latency.rttMs/2)}))
+  .sort((a,b)=>a.effectiveAt-b.effectiveAt||a.arrival-b.arrival||a.uid.localeCompare(b.uid));
+ return {...adjusted[0],method:'bounded-rtt-estimate'};
+}

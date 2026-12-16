@@ -4,6 +4,8 @@
  * No Firebase, cloud database, or public hosting of private quiz solutions.
  */
 import {canBuzz,roundMode,applyBuzzerJudgement,buzzerCoverActive} from './round-rules.mjs';
+import {summarizeBuzzerLatency,sanitizeBuzzerLatencyReport,recentBuzzerLatency} from './buzzer-network-health.mjs';
+import {FAIRPLAY_WINDOW_MS,summarizeHostLatency,chooseFairBuzzer} from './buzzer-fairplay.mjs';
 import {JOKER_TYPES,normalizeJokerConfig,initialJokers,placeJokerDrops,jokerCount,changeJokerCharge,drawJokerForQuestion,awardJokerForCorrectAnswer,activeChronobreak,canUseShield,canTeamChronobreak,CHRONOBREAK_MS} from './joker-system.mjs';
 import {decodePoint} from './map-tools.mjs';
 import {buildPublicBoard,buildTeams,buildScores,manualPlayerLabels,publicQuestion,updatePlayerScore,judgementDelta,questionSeconds,orderReady,orderResponseIndices} from './core.mjs';
@@ -244,7 +246,7 @@ function guestIdentity(room,restoreCode=''){
  }
  return item;
 }
-function roomData(owner,quiz,{published=false}={}){const jokerConfig=normalizeJokerConfig(quiz.jokerConfig),teams=buildTeams(quiz);return {owner,jokerDrops:placeJokerDrops(quiz),access:{title:quiz.title,createdAt:Date.now()},public:{title:quiz.title,published:published===true,started:false,scoreMode:quiz.scoreMode||'team',phase:'board',round:0,boardRound:1,board:buildPublicBoard(quiz),teams,scores:buildScores(quiz),jokers:initialJokers(teams,jokerConfig),jokerConfig,manualPlayers:manualPlayerLabels(quiz),playerScores:{},buzzerBlocked:{},writtenTeamRepresentatives:{},settings:{buzzerEnabled:true,chatOpen:true,lockOnBuzz:false,timerSeconds:60},used:{}},members:{},roster:{},presence:{},buzzers:{},responses:{},messages:{},picks:{},questionHistory:{}};}
+function roomData(owner,quiz,{published=false}={}){const jokerConfig=normalizeJokerConfig(quiz.jokerConfig),teams=buildTeams(quiz);return {owner,jokerDrops:placeJokerDrops(quiz),access:{title:quiz.title,createdAt:Date.now()},public:{title:quiz.title,published:published===true,started:false,scoreMode:quiz.scoreMode||'team',phase:'board',round:0,boardRound:1,board:buildPublicBoard(quiz),teams,scores:buildScores(quiz),jokers:initialJokers(teams,jokerConfig),jokerConfig,manualPlayers:manualPlayerLabels(quiz),playerScores:{},buzzerBlocked:{},writtenTeamRepresentatives:{},settings:{buzzerEnabled:true,chatOpen:true,lockOnBuzz:false,timerSeconds:60,fairplayBuzzer:false},used:{}},members:{},roster:{},presence:{},buzzers:{},responses:{},messages:{},picks:{},questionHistory:{}};}
 
 function writtenParticipants(data,round=data.public.round){
  const eligible=Object.entries(data.roster||{}).filter(([uid])=>!waitsForNextQuestion({round},data.members?.[uid]));
@@ -262,8 +264,11 @@ export class PeerGame{
   clearTimeout(this.clockTimer);
   if(this.mode!=='guest'||!this.connected||!this.conn?.open)return;
   const seq=this.clockSequence=(this.clockSequence||0)+1;
-  this.clockProbe={seq,sent:performance.now()};
-  try{this.conn.send({t:'clock-ping',seq});}catch{}
+  const instant=performance.now();
+  this.clockProbe={seq,sent:instant};
+  // Piggyback on the EXISTING clock ping. No extra probes or buzzer traffic.
+  const latency=summarizeBuzzerLatency(this.latencyHistory||[],instant);
+  try{this.conn.send({t:'clock-ping',seq,...(latency?{latency}:{})});}catch{}
   this.clockTimer=setTimeout(()=>this.refreshClock(burst>1?burst-1:3),burst>1?300:12000);
   this.clockTimer.unref?.();
  }
@@ -275,6 +280,11 @@ export class PeerGame{
   if(transit>2000)return;
   // Estimate the host time at receipt from the round trip and retain the
   // least delayed recent sample. The local wall clock never gates a vote.
+  // Separate 65s RTT history from the existing 25s clock-offset logic.
+  // Never use network diagnostics for buzzer arbitration.
+  const history=(this.latencyHistory||[]).filter(sample=>received-sample.received<=65000);
+  history.push({received,rtt:transit});
+  this.latencyHistory=history.slice(-8);
   const samples=(this.clockSamples||[]).filter(sample=>received-sample.received<25000);
   samples.push({received,hostTime:message.sent+transit/2,transit});
   this.clockSamples=samples.slice(-8);
@@ -294,7 +304,8 @@ export class PeerGame{
       uid,name:String(member.name||'Spieler').slice(0,28),
       connected:!!ctx?.conn?.open,lastReceived:ctx?.lastSeenAt||0,lastSent:ctx?.lastSentAt||0,
       lastAck:ctx?.lastAckAt||0,synced:!!ctx?.lastAckAt&&ctx.ackVersion===ctx.snapshotVersion,
-      bufferedBytes:Number(ctx?.conn?.dataChannel?.bufferedAmount)||0,iceState:ctx?.iceState||'unknown'
+      bufferedBytes:Number(ctx?.conn?.dataChannel?.bufferedAmount)||0,iceState:ctx?.iceState||'unknown',
+      latency:summarizeHostLatency(ctx?.latencySamples,performance.now())
      };
     }):[]};
  }
@@ -313,6 +324,46 @@ export class PeerGame{
   this.connectionPhase=phase;
   if(typeof issue==='string')this.netError=issue;
   this._emit('.info/diagnostics');
+ }
+ _probeLatency(ctx){
+  if(!ctx?.ready||!ctx.conn?.open||this.guestConnections.get(ctx.uid)!==ctx)return;
+  const seq=ctx.latencySeq=(ctx.latencySeq||0)+1;
+  ctx.latencyProbe={seq,sent:performance.now()};
+  try{ctx.conn.send({t:'latency-probe',seq});}catch{ctx.latencyProbe=null;}
+ }
+ _cleanupFairBuzz(){
+  if(this.pendingFairBuzz){clearTimeout(this.pendingFairBuzz.timer);this.pendingFairBuzz=null;}
+ }
+ _queueFairBuzz(ctx,member,round,now){
+  const pub=this.data.public,questionId=pub.current?.id;
+  const existing=this.pendingFairBuzz;
+  if(existing&&(existing.round!==round||existing.questionId!==questionId))this._cleanupFairBuzz();
+  let batch=this.pendingFairBuzz;
+  if(!batch){
+   batch={round,questionId,entries:new Map(),timer:null};
+   this.pendingFairBuzz=batch;
+   batch.timer=setTimeout(()=>this._finishFairBuzz(batch),FAIRPLAY_WINDOW_MS);
+  }
+  if(batch.entries.has(ctx.uid))return {queued:true};
+  batch.entries.set(ctx.uid,{uid:ctx.uid,team:member.team,name:member.name,arrival:performance.now(),at:now,latency:summarizeHostLatency(ctx.latencySamples,performance.now())});
+  return {queued:true};
+ }
+ _finishFairBuzz(batch){
+  if(this.pendingFairBuzz!==batch)return;
+  this._cleanupFairBuzz();
+  const pub=this.data?.public;
+  if(this.mode!=='host'||!pub||pub.phase!=='question'||String(pub.round)!==batch.round||
+     pub.current?.id!==batch.questionId||this.data.buzzers[batch.round])return;
+  const valid=[...batch.entries.values()].filter(entry=>
+    this.data.members?.[entry.uid]?.status==='approved'&&
+    this.data.roster?.[entry.uid]?.team===entry.team&&
+    canBuzz(pub,this.data.buzzers,entry.uid,entry.team,entry.at));
+  const winning=chooseFairBuzzer(valid);
+  if(!winning)return;
+  const accepted={uid:winning.uid,team:winning.team,name:winning.name,at:winning.at};
+  this.data.buzzers[batch.round]=accepted;
+  pub.buzzerAnnouncement={...accepted,round:pub.round};
+  this._changed();
  }
  _watchIce(conn,ctx=null){
   // Connection health is only metadata. NEVER include gathered ICE addresses,
@@ -369,7 +420,7 @@ export class PeerGame{
    this._watchIce(conn,ctx);
    conn.on('data',msg=>this._receiveFromGuest(ctx,msg));
    const disconnected=()=>{
-    clearTimeout(ctx.helloTimer);this.unverifiedConnections.delete(ctx);
+    clearTimeout(ctx.helloTimer);clearInterval(ctx.latencyTimer);clearTimeout(ctx.firstProbeTimer);this.unverifiedConnections.delete(ctx);
     if(ctx.display)this.projectorConnections.delete(ctx);
     else this._disconnectGuest(ctx);
    };
@@ -412,6 +463,7 @@ export class PeerGame{
      Existing guests/projectors reconnect with their original identities. */
  async restartHostTransport(room){
   this._assertHost(room);
+  this._cleanupFairBuzz();
   if(this.restartingHost)return this.restartingHost;
   const work=(async()=>{
    this.connected=false;this.connectionPhase='reconnecting';
@@ -590,7 +642,7 @@ export class PeerGame{
       if(accepted)return;
       if(!this._applySnapshot(msg.state)){finish(networkFailure('Spielstand konnte nicht vollständig empfangen werden.','rtc'));return;}
       accepted=true;this.connected=true;this.netError='';this.connectionPhase='connected';this.guestReconnectAttempts=0;
-       this.clockSamples=[];this.refreshClock();
+       this.clockSamples=[];this.latencyHistory=[];this.refreshClock();
        if(this.restoringGuest){
         try{sessionStorage.setItem('bq-p2p-guest-'+this.room,JSON.stringify({uid:this.uid,secret:this.secret}));}catch{}
         this.restoringGuest=false;
@@ -673,6 +725,10 @@ export class PeerGame{
  }
  _receiveFromHost(msg){if(!msg||typeof msg!=='object')return;
   if(msg.t==='clock-pong'){this._readClockSample(msg);return;}
+  if(msg.t==='latency-probe'){
+   if(Number.isSafeInteger(msg.seq)&&msg.seq>0&&this.conn?.open)try{this.conn.send({t:'latency-pong',seq:msg.seq});}catch{}
+   return;
+  }
   if(msg.t==='snapshot'){
    if(this._applySnapshot(msg.state)){this._ackSnapshot(msg.version);this._emit();}
    else this._guestLost();
@@ -818,14 +874,34 @@ export class PeerGame{
    ctx.uid=msg.uid;ctx.ready=true;clearTimeout(ctx.helloTimer);this.unverifiedConnections.delete(ctx);
    const old=this.guestConnections.get(ctx.uid);if(old&&old!==ctx){try{old.conn.close()}catch{}}
    this.guestConnections.set(ctx.uid,ctx);this.data.presence[ctx.uid]={connectedAt:Date.now()};
+   ctx.firstProbeTimer=setTimeout(()=>this._probeLatency(ctx),1000);ctx.firstProbeTimer.unref?.();
+   ctx.latencyTimer=setInterval(()=>this._probeLatency(ctx),4000);ctx.latencyTimer.unref?.();
    void this._sendHostMessage(ctx,this._snapshotMessage(ctx,'welcome')).catch(()=>{});
    this._changed();return;
   }
   if(this.guestConnections.get(ctx.uid)!==ctx||!this.data)return;
+   if(msg.t==='latency-pong'){
+    const probe=ctx.latencyProbe;
+    if(probe&&Number.isSafeInteger(msg.seq)&&msg.seq===probe.seq){
+     const received=performance.now(),rtt=received-probe.sent;
+     ctx.latencyProbe=null;
+     if(rtt>=0&&rtt<=2000){
+      const samples=(ctx.latencySamples||[]).filter(s=>received-s.at<=30000);
+      samples.push({at:received,rtt});
+      ctx.latencySamples=samples.slice(-8);
+      ctx.hostLatency=summarizeHostLatency(ctx.latencySamples,received);
+      this._emit('.info/diagnostics');
+     }
+    }
+    return;
+   }
    if(msg.t==='clock-ping'){
     const received=Date.now();
     if(Number.isSafeInteger(msg.seq)&&msg.seq>0&&received-(ctx.lastClockPing||0)>=100){
      ctx.lastClockPing=received;
+     // Optional, untrusted telemetry: display only. Never affects winner or deadline.
+     const reported=sanitizeBuzzerLatencyReport(msg.latency,received);
+     if(reported){ctx.latency=reported;this._emit('.info/diagnostics');}
      try{ctx.conn.send({t:'clock-pong',seq:msg.seq,received,sent:Date.now()});}catch{}
     }
     return;
@@ -851,6 +927,9 @@ export class PeerGame{
    const ack={t:'ack',id:msg.id,ok,result,error};cache[key]=ack;
    // Compact private replay receipts to prevent unbounded growth during long events.
    const keys=Object.keys(cache);if(keys.length>1500)for(const old of keys.slice(0,keys.length-1250))delete cache[old];
+   // Queued buzzer is NOT committed game state. Final winner is persisted
+   // only when the host arbitration window closes.
+   if(result?.queued===true){try{ctx.conn.send(ack);}catch{}return;}
    // Store the mutation and its replay receipt in one checkpoint.
    void this._changed().then(()=>{try{ctx.conn.send(ack);}catch{}});
   }
@@ -919,6 +998,7 @@ export class PeerGame{
     if(round!==String(payload.round))throw Error('Die Buzzer-Runde ist nicht mehr offen.');
     if(this.data.buzzers[round])return false;
     if(!canBuzz(pub,this.data.buzzers,ctx.uid,member.team,now))throw Error('Buzzer ist noch nicht freigegeben oder du bist für diese Runde gesperrt.');
+    if(pub.settings?.fairplayBuzzer===true)return this._queueFairBuzz(ctx,member,round,now);
     const accepted={uid:ctx.uid,team:member.team,name:member.name,at:now};
     this.data.buzzers[round]=accepted;
     pub.buzzerAnnouncement={...accepted,round:pub.round};
@@ -1452,9 +1532,9 @@ export class PeerGame{
   this._recordOralVerdict(d,done.event);
   this._changed();return clone(done.event);
  }
- async clearBuzzer(room,round){const d=this._getHostData(room);if(activeChronobreak(d.public))throw Error('Chronobreak läuft noch.');delete d.buzzers[String(round)];this._changed()}
+ async clearBuzzer(room,round){const d=this._getHostData(room);if(activeChronobreak(d.public))throw Error('Chronobreak läuft noch.');if(this.pendingFairBuzz?.round===String(round))this._cleanupFairBuzz();delete d.buzzers[String(round)];this._changed()}
  async removeResponse(room,round,uid){const d=this._getHostData(room);delete d.responses[String(round)]?.[uid];this._changed()}
- async clearRoomEvents(room){const d=this._getHostData(room);d.buzzers={};d.responses={};d.picks={};d.questionHistory={};d.scoreEvents=[];delete d.jokerPrivateHints;delete d.chronoCorrections;d.jokerDrops=placeJokerDrops(this.hostQuiz);d.public.questionPick=null;delete d.pendingQuestion;delete d.teamEmoji;delete d.public.teamEmoji;this._scheduleTeamEmojiDeadline();this._changed()}
+ async clearRoomEvents(room){const d=this._getHostData(room);this._cleanupFairBuzz();d.buzzers={};d.responses={};d.picks={};d.questionHistory={};d.scoreEvents=[];delete d.jokerPrivateHints;delete d.chronoCorrections;d.jokerDrops=placeJokerDrops(this.hostQuiz);d.public.questionPick=null;delete d.pendingQuestion;delete d.teamEmoji;delete d.public.teamEmoji;this._scheduleTeamEmojiDeadline();this._changed()}
  async deleteRoom(room){this._assertHost(room);for(const ctx of this.guestConnections.values()){try{ctx.conn.send({t:'shutdown'});ctx.conn.close()}catch{}}
   for(const ctx of this.projectorConnections){try{ctx.conn.send({t:'closed'});}catch{}}
   this.data=null;this.shutdown();await (this.checkpointWrites||Promise.resolve()).catch(()=>null);
@@ -1464,7 +1544,8 @@ export class PeerGame{
  shutdown(){
   this.quitting=true;
   for(const timer of [this.reconnectTimer,this.hostReconnectTimer,this.snapshotTimer,this.teamEmojiTimer,this.clockTimer])clearTimeout(timer);
-  this.clockSample=this.clockProbe=null;this.clockSamples=[];
+  this.clockSample=this.clockProbe=null;this.clockSamples=[];this.latencyHistory=[];this._cleanupFairBuzz();
+  for(const ctx of this.guestConnections.values()){clearInterval(ctx.latencyTimer);clearTimeout(ctx.firstProbeTimer);}
   this.reconnectTimer=this.hostReconnectTimer=this.snapshotTimer=this.teamEmojiTimer=null;
   for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('Verbindung geschlossen.'));}
   for(const ctx of this.unverifiedConnections){clearTimeout(ctx.helloTimer);try{ctx.conn.close()}catch{}}
