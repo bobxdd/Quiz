@@ -1084,3 +1084,22 @@ test('disabling one guest RTT calibration does not suppress valid correction for
   assert.equal(host.data.buzzers['1']?.uid,guest2.uid);
  }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
 });
+
+
+test('direct host finish cannot discard winner produced by overdue FairPlay timeout',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await sleep(45);
+  assert.equal((await guest1.buzzer(room,'1','','')).queued,true);
+  host.pendingFairBuzz.startedAt-=250;
+  await assert.rejects(host.setState(room,{phase:'finished',current:null}),/Offener Buzzer/);
+  assert.equal(host.data.public.phase,'question','failed finish cannot skip a legitimate buzzer');
+  assert.equal(host.data.buzzers['1']?.uid,guest1.uid);
+  await host.clearBuzzer(room,'1');
+  await host.setState(room,{phase:'finished',current:null});
+  assert.equal(host.data.public.phase,'finished');
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
+});
