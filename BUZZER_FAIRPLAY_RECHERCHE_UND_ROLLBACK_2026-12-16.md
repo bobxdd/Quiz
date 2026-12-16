@@ -33,8 +33,8 @@ Keine browserbasierte Internetarchitektur kann zuverlässig **gleiche menschlich
 ## Eingebaute technische Entscheidung
 1. Die Buzzer-Anfrage wird vor dem lokalen Buzzer-Sound an den Host gesendet.
 2. Host sendet bei aktiver Verbindung etwa alle 4 Sekunden einen kleinen Probe-Request; Gäste antworten unmittelbar. Zeit wird **nur** mit `performance.now()` des Hosts gemessen.
-3. Der Host hält maximal acht RTT-Werte der letzten 30 Sekunden, nimmt den Median und erfasst die Median-Schrittänderung. Weniger als drei Werte oder zu starke Schwankungen (>45 ms) gelten nicht als ausreichend kalibriert.
-4. FairPlay wird vom Host **zwischen Fragen** ein-/ausgeschaltet. Standard: `fairplayBuzzer:false`.
+3. Der Host hält maximal acht RTT-Werte der letzten 30 Sekunden, nimmt den Median und erfasst sowohl die Median-Schrittänderung als auch die volle Messwertspanne. Weniger als drei Werte, Schwankung >45 ms oder Spannweite >90 ms gelten nicht als ausreichend kalibriert.
+4. FairPlay wird vom Host **ausschließlich vor dem Spielstart in der Host-Lobby** ein-/ausgeschaltet. Nach „Spiel starten“ ist die Wahl im Backend dauerhaft gesperrt. Standard: `fairplayBuzzer:false`.
 5. Im optionalen Modus sammelt der Host konkurrierende gültige Buzzer ca. 170 ms. Kandidaten werden anhand ihrer **hostseitigen Empfangszeit** bewertet. Sofern **alle Kandidaten** kalibriert sind, wird je Kandidat höchstens 120 ms (= min(RTT/2,120)) geschätzte Übertragungszeit abgezogen. Sonst gewinnt das früheste hostseitig eintreffende Signal.
 6. Bei exakt gleichen rechnerischen Ergebnissen wird deterministisch zuerst die frühere Host-Ankunft ausgewählt. Keine unglaubwürdige Mikrosendengenauigkeit.
 7. Eingehende Buzzer müssen weiterhin den aktuellen Runden-/Freigabe-/Zeitregeln entsprechen. Client-Klickzeitstempel werden **nicht** akzeptiert. Weder Punktwertung noch Buzzer-Sperren werden umgeschrieben.
@@ -59,9 +59,10 @@ Die vollständige vorherige **Git-Version** liegt unverändert auf:
 - Commit SHA `403be4aaa71af45dbbdfc1041054980fbdd4f025`
 
 Der neue Code befindet sich separat auf:
-- `feature/buzzer-safe-network-diagnostics-2026-12-16`
+- Historische Entwicklung: `feature/buzzer-safe-network-diagnostics-2026-12-16`
+- Aktueller Audit/Hotfix: `fix/fairplay-lobby-only-and-hardening-2026-12-16`
 
-**Bei „mach rückgängig“:** Zuerst klären, ob nur der FairPlay-Schalter deaktiviert werden soll (ohne Codeänderung), oder die gesamten Dateien zurückgesetzt werden sollen. Bei vollständigem Rollback die Änderungen des FairPlay-PR auf `main` durch einen neuen *Revert-Commit* rückgängig machen, anstatt blind `main` zu erzwingen und zwischenzeitliche andere Änderungen zu verlieren.
+**Bei „mach rückgängig“:** Auf Wunsch entweder den klassischen Buzzer beim **nächsten neuen Quiz vor Spielstart in der Host-Lobby** wählen, oder die gesamten Codeänderungen per Revert zurücksetzen. Bei vollständigem Rollback die Änderungen des FairPlay-PR auf `main` durch einen neuen *Revert-Commit* rückgängig machen, anstatt blind `main` zu erzwingen und zwischenzeitliche andere Änderungen zu verlieren.
 
 Die Sicherung enthält alle Git-getrackten Quelldateien und öffentlichen Assets. **Lokale Host-Sitzungen, private Quizdateien in Browser-localStorage/IndexedDB und externe TURN-Secrets sind kein Teil von GitHub und werden durch diese Sicherung nicht erfasst.** Für private Spieldaten zusätzlich Quiz-Export aus der Host-UI verwenden.
 
@@ -84,3 +85,34 @@ Die Sicherung enthält alle Git-getrackten Quelldateien und öffentlichen Assets
 - WPI 2026, Adaptive Time Delay and Fairness: https://web.cs.wpi.edu/~claypool/papers/adaptive-fdg-26/
 - PeerJS FAQ: https://peerjs.com/client/faq
 - Cloudflare Durable Objects WebSockets: https://developers.cloudflare.com/durable-objects/best-practices/websockets/
+
+## Zweite Prüfung vom 16.12.2026: Gegengeprüfte Widersprüche und behobene Bugs
+
+**Zweites vollständiges Git-Backup vor der Härtung:**
+`backup/brainquiz-vor-fairplay-hardening-2026-12-16` @ `7900745bfbf747dcbe642e39422369d31207c810`.
+Das erste Backup @ `403be4aaa71af45dbbdfc1041054980fbdd4f025` bleibt ebenfalls erhalten.
+
+- **Widerspruch „fair einstellen, aber 100 % garantieren“:** Formal nicht garantierbar. RFC 5905, PeerJS/WebRTC, W3C-Stats und aktuelle Forschungen zu Netzwerksynchronisation stimmen überein, dass RTT/2 die unbekannte Einweg-Asymmetrie nicht beseitigt. Die Wahl bleibt optional; der Modus ist ein *Best-Effort*-Ausgleich.
+- **Widerspruch „einmal vor dem Spiel“ versus bisherigen Moduswechsel zwischen Fragen:** Backend setzt bei erstem Spielstart eine nicht erneut aktivierbare `fairplayChoiceLocked`-Markierung, auch wenn der Spielstatus später zurückgesetzt wird. UI-Schalter wird nur in der Host-Lobby vor dem Start angezeigt, **nicht** in den allgemeinen Einstellungen oder während des Spiels.
+- **Gültiger Buzzer vor Pause / Deadline:** Bisherige nachträgliche `canBuzz()`-Prüfung konnte einen rechtzeitig eingegangenen Buzzer rückwirkend ablehnen, wenn der Host während der 170-ms-Entscheidung pausierte. Die Berechtigung wird beim Empfang geprüft und vor der Auswertung nur hinsichtlich weiterhin gültiger Identität, Teamzugehörigkeit und expliziter Sperre erneut geprüft. Bei Rückkehr zum Brett oder Fragewechsel erfolgt keine nachträgliche Wertung.
+- **Verspätete setTimeout-Ausführung:** Wenn der Host-Hauptthread blockierte, konnte ein Buzzer nach Ablauf der 170 ms noch in dieselbe Sammlung gelangen. Jetzt wird beim Eingang des nächsten Signals die monotone Zeit gegen die festgehaltene Fensteröffnung verglichen und die alte Sammlung sofort beendet.
+- **Verdeckte RTT-Spitzen:** Ein Median aufeinanderfolgender Schwankungen allein kann einen einzelnen großen Ausreißer verdecken. Neben der bisherigen Schwelle prüft die Kalibrierung deshalb die vollständige RTT-Spannweite. Extrem sprunghafte WLAN-/Mobilfunkverbindungen fallen konservativ auf das Eintreffprinzip zurück.
+- **Doppelte RTT-Quelle:** Der vorherige Client-Pingbericht wurde vom Host zwar nicht für Gewinner genutzt, aber unnötig angenommen und angezeigt. Dies war widersprüchlich zur Host-Autorität und erzeugte zusätzliche Angriffs-/CPU-Fläche. Das Live-Protokoll verwendet jetzt ausschließlich hostseitig gemessene RTT; die separate ältere reine Utility-Datei bleibt für Regression/Kompatibilität im Repository.
+- **Unbekannte ICE-Route:** Über `RTCPeerConnection.getStats()` wird ausschließlich die *ausgewählte* Candidate-Pair-ID genutzt und daraus nur `direkt`, `TURN-Relay` oder `unbekannt` abgeleitet. Remote-IP, Host-IP, Adressen, ICE-URLs, private Identifikatoren oder komplette Stats werden nicht in die UI übernommen. Fehlende Browserunterstützung bleibt `unbekannt`, kein Spielfehler.
+- **Stark unterschiedliche RTT:** Ausgleich bleibt **maximal 120 ms**, Fenster 170 ms. Für Teilnehmer mit deutlich über 240 ms RTT bleibt der Nachteil teilweise erhalten; die Host-Diagnose weist darauf hin. Ein höheres Limit wäre keine risikofreie Verbesserung, weil dann vermeintlich schlechte Verbindungen einen größeren Bonus erhalten.
+- **Verbindungsabbruch und Reset:** Der Host verwirft ausstehende Sammlungen bei Buzzer-Reset, Raum-Reset, Transport-Neustart und Shutdown. Berechtigungen entfernter Spieler werden bei endgültiger Wertung nochmals geprüft.
+- **Gäste und Spielregeln:** Die Gast-Lobby sieht den vor Spielbeginn gewählten Modus; der Buzzerscreen unterscheidet klassische Host-Ankunft und begrenzte FairPlay-Kompensation.
+- **Verschiedene Verbindungen:** Die automatisierten synthetischen RTT-Profile prüfen LAN, WLAN, höhere Mobilfunk-RTT und TURN-ähnliche Relays, zusätzlich zu dynamischem Jitter, Ausreißern, Paketproblemen, fehlender Kalibrierung und 10 parallelen Gästen. Dies ist **kein echter WAN-/CGNAT-/TURN-Hardwaretest**.
+
+### Ergänzende, separat gegengeprüfte Primär- und Forschungsliteratur
+- W3C WebRTC Stats (aktuelle Spezifikation, selectedCandidatePairId): https://www.w3.org/TR/webrtc-stats/
+- MDN ICE Candidate Pair/Stats: https://developer.mozilla.org/en-US/docs/Web/API/RTCIceCandidatePairStats
+- MDN timer throttling und Tab Visibility: https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API
+- RFC 5905 (NTP, RTT und Zeitabweichungen): https://www.rfc-editor.org/rfc/rfc5905
+- PeerJS FAQ (Signaling, direkte WebRTC-Verbindungen, TURN): https://peerjs.com/client/faq
+- WPI FDG 2026 Adaptive Time Delay (Fairness gegen zusätzliche Verzögerungen): https://web.cs.wpi.edu/~claypool/papers/adaptive-fdg-26/
+- Studie zu asymmetrischer RTT und systematischem Zeitfehler: https://pmc.ncbi.nlm.nih.gov/articles/PMC9017020/
+- MDN zu großen DataChannel-Nachrichten und HOL-Blocking: https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Using_data_channels
+
+### Veröffentlichung und Rollback
+Die `main`-Version muss nach einem grünen Pull-Request-Test durch die vorhandene GitHub-Pages-Pipeline veröffentlicht werden. Der frühere Hauptstand bleibt als unveränderter Git-Branch gespeichert; zum vollständigen Rückgängigwerden nur die betreffenden Commit(s) rückgängig machen, **nicht blind main zurücksetzen**. Browser-localStorage, IndexedDB und externe TURN-Server sind nicht Bestandteil des Git-Backups; diese gesondert sichern.
