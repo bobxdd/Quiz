@@ -984,6 +984,7 @@ test('FairPlay authenticates 10 simultaneous candidates, exactly one winner, no 
  try{
   await host.setState(room,{'settings/fairplayBuzzer':true});
   for(let i=0;i<10;i++){
+   sessionStorage.clear(); // Separate browser profiles must not share identity.
    const guest=new PeerGame();await guest.init();await guest.connect(room,'Player '+i);
    await host.hostAssign(room,guest.uid,host.data.members[guest.uid],i%2?'t2':'t1');
    guests.push(guest);
