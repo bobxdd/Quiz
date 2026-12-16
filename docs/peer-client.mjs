@@ -1206,7 +1206,14 @@ export class PeerGame{
  async answer(room,round,team,text,edit){if(this.mode==='guest')return this._rpc('answer',{round,text,edit});throw Error('Antworten nur für Teilnehmer.')}
  async message(room,team,name,text){if(this.mode==='guest')return this._rpc('message',{text});const d=this._getHostData(room);if(!d.public?.teams?.[team])throw Error('Unbekanntes Team.');const id='m_'+randomHex(9);d.messages[team]??={};d.messages[team][id]={uid:this.uid,name:'HOST',text:safeText(text,500),at:Date.now()};const keys=Object.keys(d.messages[team]);for(const key of keys.slice(0,-80))delete d.messages[team][key];this._changed()}
  async setState(room,changes){const d=this._getHostData(room);
-  if(['reveal','board','finished','review','answered'].includes(changes.phase))this._assertFairBuzzSettled(d.public.round);
+  if(['reveal','board','finished','review','answered'].includes(changes.phase)){
+   this._assertFairBuzzSettled(d.public.round);
+   // A pending batch may have just finished in the guard above; prevent an
+   // immediate phase exit from bypassing the newly confirmed buzzer.
+   const key=String(d.public.round);
+   if(roundMode(d.public.current)==='buzzer'&&d.buzzers[key]&&!d.public.buzzerResolved?.[key])
+    throw Error('Offener Buzzer: erst die Antwort bewerten oder den Buzzer zurücksetzen.');
+  }
   const fairplayChange=Object.hasOwn(changes,'settings/fairplayBuzzer')||
    (changes.settings&&Object.hasOwn(changes.settings,'fairplayBuzzer'));
   if(fairplayChange){
