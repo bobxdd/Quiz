@@ -4,7 +4,7 @@
  * No Firebase, cloud database, or public hosting of private quiz solutions.
  */
 import {canBuzz,roundMode,applyBuzzerJudgement,buzzerCoverActive,buzzerLocked} from './round-rules.mjs';
-import {FAIRPLAY_WINDOW_MS,summarizeHostLatency,chooseFairBuzzer,iceRouteFromStats} from './buzzer-fairplay.mjs';
+import {FAIRPLAY_WINDOW_MS,summarizeHostLatency,chooseFairBuzzer,iceRouteFromStats,iceTransportRttMs} from './buzzer-fairplay.mjs';
 import {JOKER_TYPES,normalizeJokerConfig,initialJokers,placeJokerDrops,jokerCount,changeJokerCharge,drawJokerForQuestion,awardJokerForCorrectAnswer,activeChronobreak,canUseShield,canTeamChronobreak,CHRONOBREAK_MS} from './joker-system.mjs';
 import {decodePoint} from './map-tools.mjs';
 import {buildPublicBoard,buildTeams,buildScores,manualPlayerLabels,publicQuestion,updatePlayerScore,judgementDelta,questionSeconds,orderReady,orderResponseIndices} from './core.mjs';
@@ -296,7 +296,9 @@ export class PeerGame{
       connected:!!ctx?.conn?.open,lastReceived:ctx?.lastSeenAt||0,lastSent:ctx?.lastSentAt||0,
       lastAck:ctx?.lastAckAt||0,synced:!!ctx?.lastAckAt&&ctx.ackVersion===ctx.snapshotVersion,
       bufferedBytes:Number(ctx?.conn?.dataChannel?.bufferedAmount)||0,iceState:ctx?.iceState||'unknown',
-      route:ctx?.route||'unknown',latency:summarizeHostLatency(ctx?.latencySamples,performance.now())
+      route:ctx?.route||'unknown',
+       iceRttMs:typeof ctx?.iceRttMs==='number'&&Number.isFinite(ctx.iceRttAt)&&performance.now()-ctx.iceRttAt<18000?ctx.iceRttMs:null,
+       latency:summarizeHostLatency(ctx?.latencySamples,performance.now())
      };
     }):[]};
  }
@@ -323,8 +325,11 @@ export class PeerGame{
   try{
    const report=await pc.getStats();
    if(this.guestConnections.get(ctx.uid)!==ctx||seq!==ctx.routeProbeSequence)return;
-   const route=iceRouteFromStats(report);
-   if(route!==ctx.route){ctx.route=route;this._emit('.info/diagnostics');}
+   const route=iceRouteFromStats(report),rtt=iceTransportRttMs(report);
+   const changed=route!==ctx.route||rtt!==ctx.iceRttMs;
+   ctx.route=route;ctx.iceRttMs=rtt;
+   ctx.iceRttAt=rtt===null?null:performance.now();
+   if(changed)this._emit('.info/diagnostics');
   }catch{/* Unsupported stats should never delay, disconnect or alter a buzzer. */}
  }
  _probeLatency(ctx){
