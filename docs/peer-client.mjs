@@ -4,7 +4,6 @@
  * No Firebase, cloud database, or public hosting of private quiz solutions.
  */
 import {canBuzz,roundMode,applyBuzzerJudgement,buzzerCoverActive,buzzerLocked} from './round-rules.mjs';
-import {summarizeBuzzerLatency,sanitizeBuzzerLatencyReport,recentBuzzerLatency} from './buzzer-network-health.mjs';
 import {FAIRPLAY_WINDOW_MS,summarizeHostLatency,chooseFairBuzzer} from './buzzer-fairplay.mjs';
 import {JOKER_TYPES,normalizeJokerConfig,initialJokers,placeJokerDrops,jokerCount,changeJokerCharge,drawJokerForQuestion,awardJokerForCorrectAnswer,activeChronobreak,canUseShield,canTeamChronobreak,CHRONOBREAK_MS} from './joker-system.mjs';
 import {decodePoint} from './map-tools.mjs';
@@ -264,11 +263,8 @@ export class PeerGame{
   clearTimeout(this.clockTimer);
   if(this.mode!=='guest'||!this.connected||!this.conn?.open)return;
   const seq=this.clockSequence=(this.clockSequence||0)+1;
-  const instant=performance.now();
-  this.clockProbe={seq,sent:instant};
-  // Piggyback on the EXISTING clock ping. No extra probes or buzzer traffic.
-  const latency=summarizeBuzzerLatency(this.latencyHistory||[],instant);
-  try{this.conn.send({t:'clock-ping',seq,...(latency?{latency}:{})});}catch{}
+  this.clockProbe={seq,sent:performance.now()};
+  try{this.conn.send({t:'clock-ping',seq});}catch{}
   this.clockTimer=setTimeout(()=>this.refreshClock(burst>1?burst-1:3),burst>1?300:12000);
   this.clockTimer.unref?.();
  }
@@ -280,11 +276,6 @@ export class PeerGame{
   if(transit>2000)return;
   // Estimate the host time at receipt from the round trip and retain the
   // least delayed recent sample. The local wall clock never gates a vote.
-  // Separate 65s RTT history from the existing 25s clock-offset logic.
-  // Never use network diagnostics for buzzer arbitration.
-  const history=(this.latencyHistory||[]).filter(sample=>received-sample.received<=65000);
-  history.push({received,rtt:transit});
-  this.latencyHistory=history.slice(-8);
   const samples=(this.clockSamples||[]).filter(sample=>received-sample.received<25000);
   samples.push({received,hostTime:message.sent+transit/2,transit});
   this.clockSamples=samples.slice(-8);
@@ -654,7 +645,7 @@ export class PeerGame{
       if(accepted)return;
       if(!this._applySnapshot(msg.state)){finish(networkFailure('Spielstand konnte nicht vollständig empfangen werden.','rtc'));return;}
       accepted=true;this.connected=true;this.netError='';this.connectionPhase='connected';this.guestReconnectAttempts=0;
-       this.clockSamples=[];this.latencyHistory=[];this.refreshClock();
+       this.clockSamples=[];this.refreshClock();
        if(this.restoringGuest){
         try{sessionStorage.setItem('bq-p2p-guest-'+this.room,JSON.stringify({uid:this.uid,secret:this.secret}));}catch{}
         this.restoringGuest=false;
@@ -911,9 +902,6 @@ export class PeerGame{
     const received=Date.now();
     if(Number.isSafeInteger(msg.seq)&&msg.seq>0&&received-(ctx.lastClockPing||0)>=100){
      ctx.lastClockPing=received;
-     // Optional, untrusted telemetry: display only. Never affects winner or deadline.
-     const reported=sanitizeBuzzerLatencyReport(msg.latency,received);
-     if(reported){ctx.latency=reported;this._emit('.info/diagnostics');}
      try{ctx.conn.send({t:'clock-pong',seq:msg.seq,received,sent:Date.now()});}catch{}
     }
     return;
@@ -1564,7 +1552,7 @@ export class PeerGame{
  shutdown(){
   this.quitting=true;
   for(const timer of [this.reconnectTimer,this.hostReconnectTimer,this.snapshotTimer,this.teamEmojiTimer,this.clockTimer])clearTimeout(timer);
-  this.clockSample=this.clockProbe=null;this.clockSamples=[];this.latencyHistory=[];this._cleanupFairBuzz();
+  this.clockSample=this.clockProbe=null;this.clockSamples=[];this._cleanupFairBuzz();
   for(const ctx of this.guestConnections.values()){clearInterval(ctx.latencyTimer);clearTimeout(ctx.firstProbeTimer);}
   this.reconnectTimer=this.hostReconnectTimer=this.snapshotTimer=this.teamEmojiTimer=null;
   for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('Verbindung geschlossen.'));}
