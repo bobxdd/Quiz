@@ -13,7 +13,7 @@ Keine browserbasierte Internetarchitektur kann zuverlässig **gleiche menschlich
 | RTT-/Jitter-Messung am Host | Verbindungsdiagnose, Latency-Budget | Misst nicht Einwegzeit, Probes selbst erzeugen wenig Traffic | Eingebaut |
 | Hostseitige RTT/2-Kompensation | Benachteiligung durch stabile hohe RTT | Asymmetrie, Manipulation durch Probe-Verzögerung | Optional, begrenzt |
 | 170-ms-Sammelfenster | Mehrere eintreffende konkurrierende Buzzer | Jeder Gewinner wird später bekannt; extrem hohe Pingwerte nicht vollständig abgedeckt | Nur optional |
-| Klare Kalibrierungsgrenzen | Keine aggressiven Schätzungen bei starkem Jitter | Unkalibrierter Spieler bleibt im klassischen Modus | Fallback eingebaut |
+| Klare Kalibrierungsgrenzen | Keine aggressiven Schätzungen bei starkem Jitter | Nur der unkalibrierte Spieler bekommt keine Zeitgutschrift; die anderen behalten sie | Fallback je Spieler |
 | Client-Klickzeitstempel | Scheinbar exakte Klickreihenfolge | Zeitstempel im Client frei manipulierbar | Ausgeschlossen |
 | NTP/Clock-Sync | Annähernde gemeinsame Uhr | Uhrensynchronisation beseitigt keine Einwegasymmetrie oder Displaylatenz | Bestehende Uhrmessung unangetastet |
 | Host-Server-Rewind | Rückwirkend bewertete Eingabe | Zusätzliche Delay- und Cheating-Risiken | Nicht implementiert |
@@ -35,7 +35,7 @@ Keine browserbasierte Internetarchitektur kann zuverlässig **gleiche menschlich
 2. Host sendet bei aktiver Verbindung etwa alle 4 Sekunden einen kleinen Probe-Request; Gäste antworten unmittelbar. Zeit wird **nur** mit `performance.now()` des Hosts gemessen.
 3. Der Host hält maximal acht RTT-Werte der letzten 30 Sekunden, nimmt den Median und erfasst sowohl die Median-Schrittänderung als auch die volle Messwertspanne. Weniger als drei Werte, Schwankung >45 ms oder Spannweite >90 ms gelten nicht als ausreichend kalibriert.
 4. FairPlay wird vom Host **ausschließlich vor dem Spielstart in der Host-Lobby** ein-/ausgeschaltet. Nach „Spiel starten“ ist die Wahl im Backend dauerhaft gesperrt. Standard: `fairplayBuzzer:false`.
-5. Im optionalen Modus sammelt der Host konkurrierende gültige Buzzer ca. 170 ms. Kandidaten werden anhand ihrer **hostseitigen Empfangszeit** bewertet. Sofern **alle Kandidaten** kalibriert sind, wird je Kandidat höchstens 120 ms (= min(RTT/2,120)) geschätzte Übertragungszeit abgezogen. Sonst gewinnt das früheste hostseitig eintreffende Signal.
+5. Im optionalen Modus sammelt der Host konkurrierende gültige Buzzer ca. 170 ms. Kandidaten werden anhand ihrer **hostseitigen Empfangszeit** bewertet. Bei jedem **einzeln kalibrierten Kandidaten** wird höchstens 120 ms (= min(RTT/2,120)) geschätzte Übertragungszeit abgezogen. Nicht kalibrierte Kandidaten erhalten 0 ms Zeitgutschrift, ohne die Korrektur der anderen zu deaktivieren.
 6. Bei exakt gleichen rechnerischen Ergebnissen wird deterministisch zuerst die frühere Host-Ankunft ausgewählt. Keine unglaubwürdige Mikrosendengenauigkeit.
 7. Eingehende Buzzer müssen weiterhin den aktuellen Runden-/Freigabe-/Zeitregeln entsprechen. Client-Klickzeitstempel werden **nicht** akzeptiert. Weder Punktwertung noch Buzzer-Sperren werden umgeschrieben.
 8. Nach Buzzer-Reset wird eine noch nicht abgeschlossene FairPlay-Sammlung verworfen. Ein Fragewechsel verwirft veraltete Sammlungen. Der klassische Modus benutzt den alten Buzzerpfad.
@@ -116,3 +116,33 @@ Das erste Backup @ `403be4aaa71af45dbbdfc1041054980fbdd4f025` bleibt ebenfalls e
 
 ### Veröffentlichung und Rollback
 Die `main`-Version muss nach einem grünen Pull-Request-Test durch die vorhandene GitHub-Pages-Pipeline veröffentlicht werden. Der frühere Hauptstand bleibt als unveränderter Git-Branch gespeichert; zum vollständigen Rückgängigwerden nur die betreffenden Commit(s) rückgängig machen, **nicht blind main zurücksetzen**. Browser-localStorage, IndexedDB und externe TURN-Server sind nicht Bestandteil des Git-Backups; diese gesondert sichern.
+
+## Dritter Audit vom 16.12.2026: Netzwerk-/FairPlay-Korrekturen
+
+**Unveränderter Git-Ausgangsstand vor dieser dritten Revision:**
+`backup/brainquiz-vor-drittem-fairplay-audit-2026-12-16` @ `afe30da1b912682aab37046268938ae81b827b4a`.
+
+**Neu entdeckte, reproduzierbar behebbare Probleme:**
+- **Kritisch: globale Sabotage durch fehlende RTT-Messung:** Im ersten FairPlay-Algorithmus schaltete `sorted.some(e=>!calibratedLatency(e.latency))` die RTT-Kompensation für **alle** aus, sobald **eine einzige Person** nicht ausreichend kalibriert war. Ein Spieler mit niedrigem Ping konnte das mittels Verzögerung/Unterdrückung eigener RTT-Antworten absichtlich auslösen. Neuer Algorithmus bewertet pro Kandidat separat und gibt unkalibrierten Kandidaten **0 ms** statt alle Spieler auf die Host-Eingangsreihenfolge zurückzuwerfen. Einschränkung: Unkalibrierte Personen mit tatsächlich hohem Ping sind weiterhin benachteiligt.
+- **Mittel: zufällige UID beeinflusste Zeitgleichstand:** Die alte Sortierung benutzte bei identischer hostseitiger Zeit als Tie-Breaker `uid.localeCompare` – alphabetische Spieler-IDs sind ein unnötiger Vorteil. Nun bleibt die tatsächliche Empfangs-Reihenfolge über die nach ES2019 garantierte stabile `Array.sort` erhalten. Bei physikalisch ununterscheidbar knappen Klicks kann trotzdem keine gerechte eindeutige Rangfolge bewiesen werden.
+- **Mittel: Probe-Timer-Leck bei Transport-Neustart:** PeerJS kann `close`-Callbacks bei erzwungenem Restart auslassen. Nun löscht `restartHostTransport` RTT-Intervalle und Initialtimer explizit und verwirft die ausstehende Messung.
+- **Mittel: Host-UI konnte bei gedrosseltem Timeout blockieren:** Ein 170-ms-`setTimeout` kann im Hintergrund-Tab länger warten als vorgesehen. `_assertFairBuzzSettled` beendet bei neuer Host-Aktion einen überfälligen Batch sofort auf Basis der **monotonen** Host-Uhr, damit der Host nicht auf einen gedrosselten Timer angewiesen ist. Dies kann einen bereits eingegangenen Buzzer nicht beschleunigt beim Host empfangen lassen.
+- **Diagnose: unabhängige WebRTC-Kandidatenpaar-RTT:** Der Host kann zusätzlich `RTCIceCandidatePairStats.currentRoundTripTime` der **tatsächlich ausgewählten Verbindung** auslesen. Das Ergebnis wird getrennt von den application-level Pings angezeigt und niemals zur Buzzerwertung benutzt, weil ICE-Messungen optional, zeitlich versetzt und nicht identisch mit tatsächlichen Klickpaket-Laufzeiten sein können.
+- **CI/Deployment: fehlende Asset-Checks:** Die bisherige Pages-Pipeline verglich `peer-client.mjs`, aber nicht die zwei neu hinzugekommenen FairPlay-Module und Lobby-Module mit GitHub Pages. Diese gehören nun zu den bytegenauen Live-Checks. Browserregeln des Host-Lobby-Schalters werden zusätzlich in Firefox und WebKit geprüft.
+
+**Risiken, die ausdrücklich bleiben:**
+- RTT/2 kann die Richtung und damit echte Klickzeit nicht exakt rekonstruieren.
+- Manipulierbare Clients können Probe-Antworten künstlich verzögern. Maximalgutschrift und konservatives Fallback sind nur Schadensbegrenzung, keine mathematische Manipulationssicherheit.
+- Sender-/Host-CPU, Browser-Visibility, mobile Energiesparfunktionen, ICE-Neuwahl, Paketverlust und NAT/TURN können Messungen und Signale verzögern.
+- Realistische WAN-, Mobilfunk-, WLAN- und TURN-Messungen mit mehreren physisch unabhängigen Geräten sind nicht identisch mit Mock-/synthetischen Tests. Nicht als vollständig abgeschlossen behaupten.
+- Bei unkalibriertem Gast ohne verlässliche RTT gilt 0 ms Gutschrift. Dies ist absichtlich konservativ und **kein fairer vollständiger Ausgleich**.
+- Die 170-ms-Entscheidungsverzögerung betrifft alle FairPlay-Buzzer, nicht den klassischen Modus.
+
+**Zusätzliche Primärquellen (gegengeprüft):**
+- W3C WebRTC Stats Candidate Pair/Transport: https://www.w3.org/TR/2026/CRD-webrtc-stats-20261210/
+- MDN `getStats()`: https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/getStats
+- MDN `RTCIceCandidatePairStats.currentRoundTripTime`: https://developer.mozilla.org/en-US/docs/Web/API/RTCIceCandidatePairStats/currentRoundTripTime
+- RFC 8831 zu DataChannel/SCTP-Head-of-Line-Blocking: https://www.rfc-editor.org/rfc/rfc8831
+- RFC 8260 zu SCTP Message Interleaving: https://www.rfc-editor.org/rfc/rfc8260
+- MDN zur Drosselung von `setTimeout` im Hintergrund: https://developer.mozilla.org/en-US/docs/Web/API/Window/setTimeout
+- MDN zu stabiler JS-Sortierung: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/sort
