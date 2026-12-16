@@ -1008,3 +1008,42 @@ test('FairPlay authenticates 10 simultaneous candidates, exactly one winner, no 
   assert.equal(Object.values(host.data.public.scores).reduce((a,b)=>a+b,0),0);
  }finally{for(const g of guests)g.shutdown();host.shutdown();}
 });
+
+
+test('host cannot reveal or abandon a question while valid FairPlay buzzer still awaits decision',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await sleep(45);
+  assert.equal((await guest1.buzzer(room,'1','','')).queued,true);
+  await assert.rejects(host.updateCurrent(room,1,q.id,{phase:'reveal',deadline:0},['question']),/FairPlay wertet/);
+  await assert.rejects(host.returnToBoard(room,1,q.id),/FairPlay wertet/);
+  await assert.rejects(host.cancelQuestion(room,1,q.id),/FairPlay wertet/);
+  await assert.rejects(host.setState(room,{phase:'finished'}),/FairPlay wertet/);
+  assert.equal(host.data.public.phase,'question','failed host actions must not mutate state');
+  await host.clearBuzzer(room,'1');
+  assert.equal(host.pendingFairBuzz,null);
+  await host.cancelQuestion(room,1,q.id);
+  assert.equal(host.data.public.phase,'board');
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
+});
+test('late/malformed RTT pong and client-forged RTT report cannot change host calibration',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  const ctx=host.guestConnections.get(guest1.uid);
+  const old=ctx.latencySamples?.length||0;
+  ctx.latencyProbe={seq:123,sent:performance.now()-50};
+  host._receiveFromGuest(ctx,{t:'latency-pong',seq:122});
+  assert.equal(ctx.latencySamples?.length||0,old);
+  host._receiveFromGuest(ctx,{t:'clock-ping',seq:1000,latency:{rttMs:2000,fluctuationMs:0,samples:8}});
+  assert.equal(ctx.latencySamples?.length||0,old);
+  assert.equal(ctx.latency,undefined,'never use untrusted client RTT');
+  host._receiveFromGuest(ctx,{t:'latency-pong',seq:123});
+  assert.equal(ctx.latencySamples.length,old+1);
+  assert.ok(ctx.latencySamples.at(-1).rtt>=0);
+  host._receiveFromGuest(ctx,{t:'latency-pong',seq:123});
+  assert.equal(ctx.latencySamples.length,old+1,'replayed pong must not count twice');
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
+});
