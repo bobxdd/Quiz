@@ -18,6 +18,14 @@ async def main():
    await fixture.install(page)
    await page.locator('.bq-legacy-options>summary').click()
    await page.get_by_role('button',name='Online-Raum erstellen').click()
+   await page.locator('.se-studio').wait_for(timeout=12000)
+   quiz={'title':'FairPlay Lobby Test','teams':['Rot','Blau'],'questions':[{
+    'id':'q-fairplay','category':'Wissen','title':'Buzzer-Test','type':'text',
+    'roundMode':'buzzer','prompt':'Was ist 2+2?','answer':'Vier','points':100}]}
+   await page.evaluate('(quiz)=>window.__probe.setQuiz(quiz)',quiz)
+   await page.locator('[data-action="publish"]').first.click()
+   await page.locator('.bq-board-scene').wait_for(timeout=12000)
+   await page.locator('.top-nav [data-view="teams"]').click()
    panel=page.locator('.bq-host-fairplay')
    await expect(panel).to_be_visible(timeout=12000)
    toggle=page.locator('[data-action="toggle-fairplay-buzz"]')
