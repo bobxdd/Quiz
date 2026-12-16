@@ -175,3 +175,10 @@ test('W3C ICE RTT is independent host-side diagnosis and never used as Buzzer ti
  stats.delete('transport');
  assert.equal(iceTransportRttMs(stats),1999);
 });
+
+
+test('stale but still 30-second-history RTT is not sufficient after 12 seconds without probe replies',()=>{
+ const values=[{at:1000,rtt:145},{at:5000,rtt:146},{at:9000,rtt:147}];
+ assert.equal(calibratedLatency(summarizeHostLatency(values,16000)),true);
+ assert.equal(summarizeHostLatency(values,21001),null);
+});
