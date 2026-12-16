@@ -1881,6 +1881,7 @@ function renderGuestLive(){
  const revealed=publicState.phase==='reveal';
  const answerDock=written&&!revealed&&q.type!=='map';
  const allowedBuzz=connected&&canBuzz(publicState,buzzers,game?.uid,member?.team,now());
+ const fairplayBuzz=publicState?.settings?.fairplayBuzzer===true;
  const waitingForBuzz=publicState.settings?.buzzerEnabled===false||(publicState.buzzerArmed===false&&publicState.buzzerReleased?.[roundKey()]?.[game?.uid]!==true);
  const canWrite=guestCanAnswer();
  const writtenUI=guestWritingControls(q,canWrite);
@@ -1892,7 +1893,7 @@ function renderGuestLive(){
    ?`<div class="bq-quiz-verdict is-wrong" role="status"><strong>✕ Leider falsch · ${lastJudgement.shieldUsed?'Banshees schützt':e(lastJudgement.delta)+' Punkte'}</strong><span>Andere Spieler können jetzt buzzern. Die Lösung bleibt verborgen.</span></div>`
    :'';
  const balanceInfo=q.firstAnswerTeam&&!revealed?`<div class="bq-quiz-verdict" role="status"><strong>${member?.team===q.firstAnswerTeam?'Dein Team antwortet mündlich':e(teamName(q.firstAnswerTeam))+' antwortet'}</strong><span>Bei dieser Frage hat nur dieses Team das Antwortrecht.</span></div>`:'';
-  const buzzUI=`${resultNotice}<div class="bq-buzzer-quickstatus" role="status">${b?e(b.name)+' antwortet gerade':waitingForBuzz?'Warte auf Freigabe durch den Host':lockedOut?'Buzzer für diese Runde gesperrt':'Wer zuerst buzzert, darf antworten'}</div><div class="bq-guest-mode"><h3>🎙️ Buzzerfrage</h3><p>${resolved&&publicState.phase==='reveal'?'Diese Runde ist beendet.':b?`<b>${e(b.name)} (${e(teamName(b.team))})</b> darf jetzt antworten.`:'Sobald du bereit bist, auf den Buzzer drücken. Das erste gültige Signal gewinnt – unabhängig davon, wer die Frage ausgewählt hat.'}</p><p class="small muted">Antworte mündlich. Der Host bewertet direkt im Quiz.</p></div><button type="button" class="btn primary bq-big-buzzer" data-action="buzz" ${allowedBuzz?'':'disabled'}>${resolved?'Richtig beantwortet · Runde beendet':!open?'Runde beendet':lockedOut?'Für diese Runde gesperrt':b?'Buzzer belegt':waitingForBuzz?'Warte auf Buzzer-Freigabe':timeUp?'Zeit abgelaufen':'◉ JETZT BUZZERN (B)'}</button>${lockedOut?'<p class="small bad">Du bzw. dein Team seid nach einer falschen Antwort bis zur Host-Freigabe gesperrt.</p>':''}`;
+  const buzzUI=`${resultNotice}<div class="bq-buzzer-quickstatus" role="status">${b?e(b.name)+' antwortet gerade':waitingForBuzz?'Warte auf Freigabe durch den Host':lockedOut?'Buzzer für diese Runde gesperrt':fairplayBuzz?'Ping-FairPlay · Der Host vergleicht die Signale':'Wer zuerst buzzert, darf antworten'}</div><div class="bq-guest-mode"><h3>🎙️ Buzzerfrage</h3><p>${resolved&&publicState.phase==='reveal'?'Diese Runde ist beendet.':b?`<b>${e(b.name)} (${e(teamName(b.team))})</b> darf jetzt antworten.`:fairplayBuzz?'Jetzt buzzern! Der Host wertet konkurrierende Signale mit begrenztem Ping-Ausgleich aus.':'Sobald du bereit bist, auf den Buzzer drücken. Das erste gültige Signal gewinnt – unabhängig davon, wer die Frage ausgewählt hat.'}</p><p class="small muted">Antworte mündlich. Der Host bewertet direkt im Quiz.</p></div><button type="button" class="btn primary bq-big-buzzer" data-action="buzz" ${allowedBuzz?'':'disabled'}>${resolved?'Richtig beantwortet · Runde beendet':!open?'Runde beendet':lockedOut?'Für diese Runde gesperrt':b?'Buzzer belegt':waitingForBuzz?'Warte auf Buzzer-Freigabe':timeUp?'Zeit abgelaufen':'◉ JETZT BUZZERN (B)'}</button>${lockedOut?'<p class="small bad">Du bzw. dein Team seid nach einer falschen Antwort bis zur Host-Freigabe gesperrt.</p>':''}`;
  const compose=revealed?`<div class="bq-guest-reveal-status">${balanceInfo||resultNotice}</div>`:
   `<section class="glass panel bq-guest-compose ${written?'bq-guest-written':'bq-guest-buzzer'}${answerDock?' bq-answer-dock':''}">
     ${answerDock||balanceInfo?'':`<div class="panelhead"><h3>${q.type==='map'?'Kartenrunde':written?'Schriftliche Runde':'Dein Buzzer'}</h3></div>`}
@@ -1912,6 +1913,8 @@ function renderTeams(){
  const accepted=Object.entries(roster||{}).filter(([,p])=>p?.name&&p?.team);
  const occupied=approvedCount(roster),slots=freeSlots(roster);
  const pregame=canArrangeLobby(publicState),canAdmit=slots>0&&canAdmitPlayer(publicState);
+ const fairplay=publicState?.settings?.fairplayBuzzer===true;
+ const fairplayEditable=pregame&&publicState.fairplayChoiceLocked!==true;
  const inviteUrl=location.origin+location.pathname+'?room='+room;
  const pendingHTML=waiting.map(([id,p])=>{
   const request=p.teamRequest||null;
@@ -1942,6 +1945,12 @@ function renderTeams(){
     <div class="bq-host-approved-list">${accepted.length?accepted.map(([id,p])=>`<div class="bq-host-approved-person person"><div class="bq-host-member-identity"><span class="dot ${presence?.[id]?'live':''}"></span><div><strong>${e(p.name)}</strong><small><span class="bq-team-swatch" style="--bq-team-color:${teamColor(p.team)}" aria-hidden="true"></span>${e(teamName(p.team))}</small></div></div><div class="bq-host-member-state"><span class="${members[id]?.ready?'is-ready':''}">${members[id]?.ready?'✓ Bereit':'Noch nicht bereit'}</span>${btn('Entfernen','kick','small danger',`data-uid="${e(id)}"`)}</div></div>`).join(''):'<div class="bq-host-empty-players">Noch niemand beigetreten. Teile den Code oben, damit Spieler hier erscheinen.</div>'}</div>
    </section>
   </div>
+  ${fairplayEditable?`<section class="glass panel bq-host-fairplay" aria-labelledby="bq-fairplay-lobby-title">
+   <div class="panelhead"><div><h2 id="bq-fairplay-lobby-title">Buzzer-FairPlay</h2><p class="small muted">Nur der Host legt den Modus vor Spielbeginn fest.</p></div><span class="pill ${fairplay?'good':''}">${fairplay?'AKTIV':'KLASSISCH'}</span></div>
+   <p>${fairplay?'Ping-Ausgleich ist für dieses Quiz eingeschaltet.':'Der klassische Buzzer ist aktiv: Das erste vom Host empfangene gültige Signal gewinnt.'}</p>
+   <p class="small muted">Optionaler Ausgleich: Der Host misst die RTT, sammelt konkurrierende Buzzer etwa 170 ms und gleicht maximal 120 ms geschätzte Übertragungszeit aus. Nicht vollkommen exakt; bei instabiler Kalibrierung bleibt das Eintreffprinzip bestehen. Nach „Spiel starten“ ist die Wahl gesperrt. Bitte Host-Tab während des Quiz aktiv halten.</p>
+   ${btn(fairplay?'Ping-FairPlay ausschalten':'Ping-FairPlay einschalten','toggle-fairplay-buzz','small',`aria-pressed="${fairplay}"`)}
+  </section>`:`<div class="hint" role="status">Buzzer-Modus: ${fairplay?'Ping-FairPlay':'Klassisch'} · Vor Spielbeginn festgelegt, während des Quiz nicht umschaltbar.</div>`}
   <section class="bq-host-lobby-next" aria-label="Spielstart">
    <div><strong>${pregame?'Bereit für die erste Frage?':'Spiel gestartet'}</strong><p>${pregame?occupied===0?'Warte auf mindestens einen zugelassenen Teilnehmer, bevor du das Spiel startest.':waiting.length?'Es sind noch Anfragen offen. Du kannst sie zuerst bearbeiten.':lobby.ready+' von '+occupied+' Teilnehmern haben sich bereit gemeldet.': 'Öffne auf dem Quizbrett die nächste Frage.'}</p></div>
    ${pregame?!isPublished()?btn('Quiz fertigstellen','view','primary bq-host-start','data-view="editor"'):btn('Spiel starten','start-game','primary bq-host-start',occupied>0?'':'disabled title="Zuerst mindestens einen Teilnehmer zulassen"'):btn('Zum Quizbrett','view','primary bq-host-start','data-view="live"')}
@@ -1961,7 +1970,8 @@ function renderSetup(){
     <span>${!client.connected?'Unterbrochen':client.synced?'Synchronisiert':'Verbindung aktiv · Spielstand wird übertragen'}</span>
     <small>${client.lastAck?'Spielstand bestätigt um '+formatTime(client.lastAck):'Spielstand noch nicht bestätigt'}</small>
     <small>${client.bufferedBytes?'Übertragungspuffer '+client.bufferedBytes+' Byte':''}</small>
-    <small>${!client.connected?'Keine aktive Verbindung':client.latency?'RTT '+client.latency.rttMs+' ms · '+(client.latency.fluctuationMs===null?'Kalibrierung läuft':'Schwankung '+client.latency.fluctuationMs+' ms')+' · '+client.latency.samples+' Messungen':'RTT-Kalibrierung läuft / nicht verfügbar'}</small></div>`).join('')||'<p class="small muted">Noch keine Teilnehmer.</p>'}
+    <small>WebRTC-Weg: ${client.route==='relay'?'TURN-Relay':client.route==='direct'?'Direkt':'Nicht ermittelbar'}</small>
+    <small>${!client.connected?'Keine aktive Verbindung':client.latency?'RTT '+client.latency.rttMs+' ms · '+(client.latency.fluctuationMs===null?'Kalibrierung läuft':'Schwankung '+client.latency.fluctuationMs+' ms')+' · '+client.latency.samples+' Messungen'+(client.latency.rttMs>240?' · Ausgleich für sehr hohen Ping begrenzt':''):'RTT-Kalibrierung läuft / nicht verfügbar'}</small></div>`).join('')||'<p class="small muted">Noch keine Teilnehmer.</p>'}
   ${diagnostics?.lastBackupAt?`<p class="small muted">Spielstand gesichert um ${formatTime(diagnostics.lastBackupAt)}</p>`:''}
   ${diagnostics?.backupError?`<p role="alert">${e(diagnostics.backupError)}</p>`:''}
   ${diagnostics?.error?`<p role="status">${e(diagnostics.error)}</p>`:''}
@@ -1972,15 +1982,10 @@ function renderSetup(){
   <details class="bq-auxiliary" data-bq-persist="turnsetup-host"><summary>TURN-Relay für neue Verbindungen einrichten</summary>${turnRelaySetup()}<p class="small muted">Nur wenn du einen eigenen TURN-Server verwendest: Danach „Host-Verbindung neu starten“. Ohne eigene Konfiguration verwendet das Quiz automatisch PeerJS-Standardeinstellungen.</p></details>
  </div>`;
  const manual=publicState?.settings?.manualBuzzer===true;
- const fairplay=publicState?.settings?.fairplayBuzzer===true;
- const fairplayLocked=['question','paused'].includes(publicState?.phase);
  const buzzSettings=canHost()&&!isOffline()?`<section class="glass panel"><div class="panelhead"><h3>Buzzer-Freigabe</h3></div>
   <p>${manual?'Du gibst den Buzzer bei jeder neuen Buzzerfrage frei.':'Der Buzzer ist mit Beginn der Frage freigegeben.'}</p>
   ${btn(manual?'Automatische Freigabe aktivieren':'Buzzer pro Frage manuell freigeben','toggle-manual-buzz','small')}
-  <div class="divider"></div><h4>Ping-FairPlay (optional)</h4>
-  <p>Host misst mehrmals RTT. Im FairPlay-Modus werden konkurrierende Buzzer ca. 170 ms gesammelt und mit maximal 120 ms geschätztem Ausgleich verglichen. Bei fehlender oder instabiler Kalibrierung zählt das Eintreffen. Kein garantierter Beweis der tatsächlichen Klickreihenfolge. Klassisch bleibt Standard.</p>
-  ${btn(fairplay?'FairPlay ausschalten · klassisch':'Ping-FairPlay aktivieren','toggle-fairplay-buzz','small',fairplayLocked?'disabled title="Nur zwischen Fragen umschalten"':'')}
-  ${fairplay?'<p class="small muted">FairPlay ist aktiv. Die zusätzliche Entscheidungszeit beträgt ungefähr 170 ms.</p>':''}</section>`:'';
+  </section>`:'';
  return `<div class="grid"><section class="glass panel"><div class="panelhead"><h3>Spielraum & Einladung</h3><span class="pill good">GITHUB LIVE</span></div><label class="field">Raumcode<input readonly value="${e(room)}" class="mono" style="font-size:20px;letter-spacing:.14em"></label><div class="row" style="margin-top:12px">${btn('Einladungslink kopieren','invite','primary')}${btn('Raum-Link kopieren','copy-room','')}${btn('Lokalen Beamer öffnen','open-projector','small')}${btn('Zuschauerlink kopieren','copy-projector','small')}</div><div class="divider"></div><div class="hint">Die Website läuft unabhängig von deinem PC. Während der laufenden Runde muss der Host-Browser verbunden sein; nur die Gäste brauchen keine Installation.</div></section><div class="stack">${canHost()?`<section class="glass panel"><div class="panelhead"><h3>Private Host-Dateien</h3><span class="pill warn">NICHT VERSCHICKEN</span></div><p>Host-Quizdateien enthalten die Lösungen und Originalbilder. Nur der Host sollte sie erhalten.</p><div class="row">${btn('Host-Quiz exportieren','export','primary')}${btn('Quiz importieren','import','')}</div><input type="file" id="import-quiz" accept=".json,.brainquiz" hidden><div class="divider"></div>${btn('Spielstand zurücksetzen','reset-questions','danger small')} ${btn(roomCloseLabel(),'leave-host-room','danger small')}</section>`:''}<section class="glass panel"><div class="panelhead"><h3>Verbindungsdetails</h3></div><div class="hint"><b>PeerJS / WebRTC</b><br>Verbindung: ${connected?'Aktiv':'Unterbrochen'}<br>Angemeldet: ${e(game?.uid?.slice(0,14)||'–')}…<br>Der Host-Browser hält den Spielstand. Vor dem Schließen ein Quiz-Backup exportieren.</div>${connectionDetails}</section>${buzzSettings}</div></div>`;}
 function currentQuestion(){return quiz.questions.find(q=>q.id===selected)||quiz.questions[0]||null;}
 function renderEditor(){return studio.render()+(isOffline()?`<div class="bq-editor-probe-bar">${btn('Generalprobe · Fragen und Lösungen durchlaufen','editor-probe','small primary')}</div>`:'');}
@@ -2763,7 +2768,7 @@ async function doAction(action,button){if(canHost()&&activeChronobreak(publicSta
   return;
  }
  case 'toggle-fairplay-buzz':{
-  if(!canHost()||isOffline()||['question','paused'].includes(publicState?.phase))return;
+  if(!canHost()||isOffline()||!canArrangeLobby(publicState)||publicState.fairplayChoiceLocked===true)return;
   await game.setState(room,{'settings/fairplayBuzzer':publicState.settings?.fairplayBuzzer!==true});
   return;
  }

@@ -3,9 +3,8 @@
  * the connected host browser keeps the authoritative room in memory.
  * No Firebase, cloud database, or public hosting of private quiz solutions.
  */
-import {canBuzz,roundMode,applyBuzzerJudgement,buzzerCoverActive} from './round-rules.mjs';
-import {summarizeBuzzerLatency,sanitizeBuzzerLatencyReport,recentBuzzerLatency} from './buzzer-network-health.mjs';
-import {FAIRPLAY_WINDOW_MS,summarizeHostLatency,chooseFairBuzzer} from './buzzer-fairplay.mjs';
+import {canBuzz,roundMode,applyBuzzerJudgement,buzzerCoverActive,buzzerLocked} from './round-rules.mjs';
+import {FAIRPLAY_WINDOW_MS,summarizeHostLatency,chooseFairBuzzer,iceRouteFromStats} from './buzzer-fairplay.mjs';
 import {JOKER_TYPES,normalizeJokerConfig,initialJokers,placeJokerDrops,jokerCount,changeJokerCharge,drawJokerForQuestion,awardJokerForCorrectAnswer,activeChronobreak,canUseShield,canTeamChronobreak,CHRONOBREAK_MS} from './joker-system.mjs';
 import {decodePoint} from './map-tools.mjs';
 import {buildPublicBoard,buildTeams,buildScores,manualPlayerLabels,publicQuestion,updatePlayerScore,judgementDelta,questionSeconds,orderReady,orderResponseIndices} from './core.mjs';
@@ -246,7 +245,7 @@ function guestIdentity(room,restoreCode=''){
  }
  return item;
 }
-function roomData(owner,quiz,{published=false}={}){const jokerConfig=normalizeJokerConfig(quiz.jokerConfig),teams=buildTeams(quiz);return {owner,jokerDrops:placeJokerDrops(quiz),access:{title:quiz.title,createdAt:Date.now()},public:{title:quiz.title,published:published===true,started:false,scoreMode:quiz.scoreMode||'team',phase:'board',round:0,boardRound:1,board:buildPublicBoard(quiz),teams,scores:buildScores(quiz),jokers:initialJokers(teams,jokerConfig),jokerConfig,manualPlayers:manualPlayerLabels(quiz),playerScores:{},buzzerBlocked:{},writtenTeamRepresentatives:{},settings:{buzzerEnabled:true,chatOpen:true,lockOnBuzz:false,timerSeconds:60,fairplayBuzzer:false},used:{}},members:{},roster:{},presence:{},buzzers:{},responses:{},messages:{},picks:{},questionHistory:{}};}
+function roomData(owner,quiz,{published=false}={}){const jokerConfig=normalizeJokerConfig(quiz.jokerConfig),teams=buildTeams(quiz);return {owner,jokerDrops:placeJokerDrops(quiz),access:{title:quiz.title,createdAt:Date.now()},public:{title:quiz.title,published:published===true,started:false,scoreMode:quiz.scoreMode||'team',phase:'board',round:0,boardRound:1,board:buildPublicBoard(quiz),teams,scores:buildScores(quiz),jokers:initialJokers(teams,jokerConfig),jokerConfig,manualPlayers:manualPlayerLabels(quiz),playerScores:{},buzzerBlocked:{},writtenTeamRepresentatives:{},settings:{buzzerEnabled:true,chatOpen:true,lockOnBuzz:false,timerSeconds:60,fairplayBuzzer:false},fairplayChoiceLocked:false,used:{}},members:{},roster:{},presence:{},buzzers:{},responses:{},messages:{},picks:{},questionHistory:{}};}
 
 function writtenParticipants(data,round=data.public.round){
  const eligible=Object.entries(data.roster||{}).filter(([uid])=>!waitsForNextQuestion({round},data.members?.[uid]));
@@ -264,11 +263,8 @@ export class PeerGame{
   clearTimeout(this.clockTimer);
   if(this.mode!=='guest'||!this.connected||!this.conn?.open)return;
   const seq=this.clockSequence=(this.clockSequence||0)+1;
-  const instant=performance.now();
-  this.clockProbe={seq,sent:instant};
-  // Piggyback on the EXISTING clock ping. No extra probes or buzzer traffic.
-  const latency=summarizeBuzzerLatency(this.latencyHistory||[],instant);
-  try{this.conn.send({t:'clock-ping',seq,...(latency?{latency}:{})});}catch{}
+  this.clockProbe={seq,sent:performance.now()};
+  try{this.conn.send({t:'clock-ping',seq});}catch{}
   this.clockTimer=setTimeout(()=>this.refreshClock(burst>1?burst-1:3),burst>1?300:12000);
   this.clockTimer.unref?.();
  }
@@ -280,11 +276,6 @@ export class PeerGame{
   if(transit>2000)return;
   // Estimate the host time at receipt from the round trip and retain the
   // least delayed recent sample. The local wall clock never gates a vote.
-  // Separate 65s RTT history from the existing 25s clock-offset logic.
-  // Never use network diagnostics for buzzer arbitration.
-  const history=(this.latencyHistory||[]).filter(sample=>received-sample.received<=65000);
-  history.push({received,rtt:transit});
-  this.latencyHistory=history.slice(-8);
   const samples=(this.clockSamples||[]).filter(sample=>received-sample.received<25000);
   samples.push({received,hostTime:message.sent+transit/2,transit});
   this.clockSamples=samples.slice(-8);
@@ -305,7 +296,7 @@ export class PeerGame{
       connected:!!ctx?.conn?.open,lastReceived:ctx?.lastSeenAt||0,lastSent:ctx?.lastSentAt||0,
       lastAck:ctx?.lastAckAt||0,synced:!!ctx?.lastAckAt&&ctx.ackVersion===ctx.snapshotVersion,
       bufferedBytes:Number(ctx?.conn?.dataChannel?.bufferedAmount)||0,iceState:ctx?.iceState||'unknown',
-      latency:summarizeHostLatency(ctx?.latencySamples,performance.now())
+      route:ctx?.route||'unknown',latency:summarizeHostLatency(ctx?.latencySamples,performance.now())
      };
     }):[]};
  }
@@ -325,39 +316,67 @@ export class PeerGame{
   if(typeof issue==='string')this.netError=issue;
   this._emit('.info/diagnostics');
  }
+ async _readIceRoute(ctx){
+  const pc=ctx?.conn?.peerConnection;
+  if(!pc||typeof pc.getStats!=='function')return;
+  const seq=ctx.routeProbeSequence=(ctx.routeProbeSequence||0)+1;
+  try{
+   const report=await pc.getStats();
+   if(this.guestConnections.get(ctx.uid)!==ctx||seq!==ctx.routeProbeSequence)return;
+   const route=iceRouteFromStats(report);
+   if(route!==ctx.route){ctx.route=route;this._emit('.info/diagnostics');}
+  }catch{/* Unsupported stats should never delay, disconnect or alter a buzzer. */}
+ }
  _probeLatency(ctx){
   if(!ctx?.ready||!ctx.conn?.open||this.guestConnections.get(ctx.uid)!==ctx)return;
   const seq=ctx.latencySeq=(ctx.latencySeq||0)+1;
   ctx.latencyProbe={seq,sent:performance.now()};
   try{ctx.conn.send({t:'latency-probe',seq});}catch{ctx.latencyProbe=null;}
+  if(seq===1||seq%3===0)void this._readIceRoute(ctx);
  }
  _cleanupFairBuzz(){
   if(this.pendingFairBuzz){clearTimeout(this.pendingFairBuzz.timer);this.pendingFairBuzz=null;}
  }
+ _assertFairBuzzSettled(round){
+  if(this.pendingFairBuzz?.round===String(round))
+   throw Error('Ping-FairPlay wertet gerade Buzzer aus. Bitte die Entscheidung abwarten oder den Buzzer zurücksetzen.');
+ }
  _queueFairBuzz(ctx,member,round,now){
-  const pub=this.data.public,questionId=pub.current?.id;
+  const pub=this.data.public,questionId=pub.current?.id,arrival=performance.now();
   const existing=this.pendingFairBuzz;
   if(existing&&(existing.round!==round||existing.questionId!==questionId))this._cleanupFairBuzz();
+  // A busy background host can delay setTimeout. Never let a newly arrived
+  // packet extend the original 170ms window merely because JS was blocked.
+  if(this.pendingFairBuzz&&arrival-this.pendingFairBuzz.startedAt>=FAIRPLAY_WINDOW_MS){
+   this._finishFairBuzz(this.pendingFairBuzz);
+   if(this.data.buzzers[round])return false;
+  }
   let batch=this.pendingFairBuzz;
   if(!batch){
-   batch={round,questionId,entries:new Map(),timer:null};
+   batch={round,questionId,startedAt:arrival,entries:new Map(),timer:null};
    this.pendingFairBuzz=batch;
    batch.timer=setTimeout(()=>this._finishFairBuzz(batch),FAIRPLAY_WINDOW_MS);
+   batch.timer.unref?.();
   }
   if(batch.entries.has(ctx.uid))return {queued:true};
-  batch.entries.set(ctx.uid,{uid:ctx.uid,team:member.team,name:member.name,arrival:performance.now(),at:now,latency:summarizeHostLatency(ctx.latencySamples,performance.now())});
+  batch.entries.set(ctx.uid,{uid:ctx.uid,team:member.team,name:member.name,arrival,at:now,
+   latency:summarizeHostLatency(ctx.latencySamples,arrival)});
   return {queued:true};
  }
  _finishFairBuzz(batch){
   if(this.pendingFairBuzz!==batch)return;
   this._cleanupFairBuzz();
   const pub=this.data?.public;
-  if(this.mode!=='host'||!pub||pub.phase!=='question'||String(pub.round)!==batch.round||
-     pub.current?.id!==batch.questionId||this.data.buzzers[batch.round])return;
+  if(this.mode!=='host'||!pub||!['question','paused'].includes(pub.phase)||
+     String(pub.round)!==batch.round||pub.current?.id!==batch.questionId||
+     this.data.buzzers[batch.round]||pub.buzzerResolved?.[batch.round])return;
+  // Eligibility (phase, deadline, buzzer release) was checked ON RECEIPT.
+  // Do not retrospectively revoke a valid click because the host paused,
+  // disarmed the buzzer or the timer expired during arbitration.
   const valid=[...batch.entries.values()].filter(entry=>
     this.data.members?.[entry.uid]?.status==='approved'&&
     this.data.roster?.[entry.uid]?.team===entry.team&&
-    canBuzz(pub,this.data.buzzers,entry.uid,entry.team,entry.at));
+    !buzzerLocked(pub,entry.uid,entry.team));
   const winning=chooseFairBuzzer(valid);
   if(!winning)return;
   const accepted={uid:winning.uid,team:winning.team,name:winning.name,at:winning.at};
@@ -642,7 +661,7 @@ export class PeerGame{
       if(accepted)return;
       if(!this._applySnapshot(msg.state)){finish(networkFailure('Spielstand konnte nicht vollständig empfangen werden.','rtc'));return;}
       accepted=true;this.connected=true;this.netError='';this.connectionPhase='connected';this.guestReconnectAttempts=0;
-       this.clockSamples=[];this.latencyHistory=[];this.refreshClock();
+       this.clockSamples=[];this.refreshClock();
        if(this.restoringGuest){
         try{sessionStorage.setItem('bq-p2p-guest-'+this.room,JSON.stringify({uid:this.uid,secret:this.secret}));}catch{}
         this.restoringGuest=false;
@@ -899,9 +918,6 @@ export class PeerGame{
     const received=Date.now();
     if(Number.isSafeInteger(msg.seq)&&msg.seq>0&&received-(ctx.lastClockPing||0)>=100){
      ctx.lastClockPing=received;
-     // Optional, untrusted telemetry: display only. Never affects winner or deadline.
-     const reported=sanitizeBuzzerLatencyReport(msg.latency,received);
-     if(reported){ctx.latency=reported;this._emit('.info/diagnostics');}
      try{ctx.conn.send({t:'clock-pong',seq:msg.seq,received,sent:Date.now()});}catch{}
     }
     return;
@@ -1173,7 +1189,16 @@ export class PeerGame{
  async buzzer(room,round,team,name){if(this.mode==='guest')return this._rpc('buzz',{round});throw Error('Buzzer nur für Teilnehmer.')}
  async answer(room,round,team,text,edit){if(this.mode==='guest')return this._rpc('answer',{round,text,edit});throw Error('Antworten nur für Teilnehmer.')}
  async message(room,team,name,text){if(this.mode==='guest')return this._rpc('message',{text});const d=this._getHostData(room);if(!d.public?.teams?.[team])throw Error('Unbekanntes Team.');const id='m_'+randomHex(9);d.messages[team]??={};d.messages[team][id]={uid:this.uid,name:'HOST',text:safeText(text,500),at:Date.now()};const keys=Object.keys(d.messages[team]);for(const key of keys.slice(0,-80))delete d.messages[team][key];this._changed()}
- async setState(room,changes){const d=this._getHostData(room);if(changes.started===true&&!d.public.started){d.public.participatingTeams=participatingTeamIds({teams:d.public.teams},d.roster);d.public.selectionTurn=makeSelectionTurn(d.public,d.roster);d.public.boardSequence=true;}for(const [path,value]of Object.entries(changes))setPath(d.public,path,value);this._changed()}
+ async setState(room,changes){const d=this._getHostData(room);
+  if(['reveal','board','finished','review','answered'].includes(changes.phase))this._assertFairBuzzSettled(d.public.round);
+  const fairplayChange=Object.hasOwn(changes,'settings/fairplayBuzzer')||
+   (changes.settings&&Object.hasOwn(changes.settings,'fairplayBuzzer'));
+  if(fairplayChange){
+   const value=Object.hasOwn(changes,'settings/fairplayBuzzer')?changes['settings/fairplayBuzzer']:changes.settings.fairplayBuzzer;
+   if(typeof value!=='boolean')throw Error('Ungültige Ping-FairPlay-Einstellung.');
+   if(!canArrangeLobby(d.public)||d.public.fairplayChoiceLocked===true||changes.started===true)throw Error('Ping-FairPlay kann nur vor Spielbeginn in der Host-Lobby eingestellt werden.');
+  }
+  if(changes.started===true&&!d.public.started){d.public.fairplayChoiceLocked=true;d.public.participatingTeams=participatingTeamIds({teams:d.public.teams},d.roster);d.public.selectionTurn=makeSelectionTurn(d.public,d.roster);d.public.boardSequence=true;}for(const [path,value]of Object.entries(changes))setPath(d.public,path,value);this._changed()}
  async openQuestion(room,expectedRound,question,playerQuestion,participants,deadline,{covered=false}={}){
   const d=this._getHostData(room);
   const state=covered&&!d.public.selectionTurn?{...d.public,selectionTurn:makeSelectionTurn(d.public,d.roster),boardSequence:true}:d.public;
@@ -1242,6 +1267,7 @@ export class PeerGame{
  }
  async cancelQuestion(room,round,id){
   const d=this._getHostData(room),p=d.public,key=String(round);
+  this._assertFairBuzzSettled(round);
   if(p.round!==Number(round)||p.current?.id!==id)throw Error('Diese Frage ist nicht mehr aktiv.');
   if(d.buzzers[key])throw Error('Zuerst den offenen Buzzer bewerten oder zurücksetzen.');
   if(p.buzzerJudgements?.[key]||p.buzzerResolved?.[key]||
@@ -1262,6 +1288,7 @@ export class PeerGame{
  }
  async returnToBoard(room,round,id){
   const d=this._getHostData(room);
+  this._assertFairBuzzSettled(round);
   if(activeChronobreak(d.public))throw Error('Chronobreak ist noch aktiv.');
   if(d.public.round!==Number(round)||d.public.current?.id!==id)throw Error('Diese Frage ist nicht mehr aktiv.');
   if(d.public?.current?.firstAnswerPending&&!['ready'].includes(d.public.phase))throw Error('Das Ausgleichs-Team muss zuerst bewertet werden.');
@@ -1282,7 +1309,9 @@ export class PeerGame{
   if(!next)throw Error('Runde 2 bzw. das Ausgleichs-Board kann nur aus der Übersicht bei freien Fragen gestartet werden.');
   d.public=next;this._changed();return clone(next);
  }
- async updateCurrent(room,round,id,changes,phases=['question','paused','review']){const d=this._getHostData(room);if(activeChronobreak(d.public))throw Error('Chronobreak läuft noch.');if(d.teamEmoji)throw Error('Diese Teamrunde hat eine eigene Phasensteuerung.');
+ async updateCurrent(room,round,id,changes,phases=['question','paused','review']){const d=this._getHostData(room);
+  if(['reveal','board','finished','review','answered'].includes(changes?.phase))this._assertFairBuzzSettled(round);
+  if(activeChronobreak(d.public))throw Error('Chronobreak läuft noch.');if(d.teamEmoji)throw Error('Diese Teamrunde hat eine eigene Phasensteuerung.');
   if(changes?.phase==='reveal'&&d.public?.current?.firstAnswerPending)throw Error('Erst die Erstantwort bewerten.');
   if(changes?.phase==='reveal'&&['question','paused','review','answered'].includes(d.public?.phase)&&
     d.public?.current?.roundMode==='buzzer'&&d.buzzers[String(round)]&&!d.public?.buzzerResolved?.[String(round)])
@@ -1544,7 +1573,7 @@ export class PeerGame{
  shutdown(){
   this.quitting=true;
   for(const timer of [this.reconnectTimer,this.hostReconnectTimer,this.snapshotTimer,this.teamEmojiTimer,this.clockTimer])clearTimeout(timer);
-  this.clockSample=this.clockProbe=null;this.clockSamples=[];this.latencyHistory=[];this._cleanupFairBuzz();
+  this.clockSample=this.clockProbe=null;this.clockSamples=[];this._cleanupFairBuzz();
   for(const ctx of this.guestConnections.values()){clearInterval(ctx.latencyTimer);clearTimeout(ctx.firstProbeTimer);}
   this.reconnectTimer=this.hostReconnectTimer=this.snapshotTimer=this.teamEmojiTimer=null;
   for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('Verbindung geschlossen.'));}

@@ -860,8 +860,8 @@ test('opt-in FairPlay buffers near-simultaneous buzzes and corrects bounded host
  const {host,guest1,guest2}=await setup();
  try{
   const q=host.hostQuiz.questions[0];
-  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
   await host.setState(room,{'settings/fairplayBuzzer':true});
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
   await sleep(55);
   const a=host.guestConnections.get(guest1.uid),b=host.guestConnections.get(guest2.uid);
   const at=performance.now();
@@ -882,12 +882,168 @@ test('opt-in FairPlay cancellation prevents stale buffered buzzer after reset',a
  const {host,guest1,guest2}=await setup();
  try{
   const q=host.hostQuiz.questions[0];
-  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
   await host.setState(room,{'settings/fairplayBuzzer':true});
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
   await sleep(55);
   assert.equal((await guest1.buzzer(room,'1','ignored','ignored')).queued,true);
   await host.clearBuzzer(room,'1');
   await sleep(220);
   assert.equal(host.data.buzzers['1'],undefined);
  }finally{guest1.shutdown();guest2.shutdown();host.shutdown();}
+});
+
+
+test('host FairPlay choice is accepted ONLY before the game; other settings remain editable',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  assert.equal(host.data.public.settings.fairplayBuzzer,false);
+  await assert.rejects(host.setState(room,{'settings/fairplayBuzzer':'true'}),/Ungültige Ping-FairPlay/);
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  assert.equal(host.data.public.settings.fairplayBuzzer,true);
+  await host.setState(room,{'settings/fairplayBuzzer':false});
+  assert.equal(host.data.public.settings.fairplayBuzzer,false);
+  await assert.rejects(host.setState(room,{'settings/fairplayBuzzer':true,started:true}),/nur vor Spielbeginn/);
+  await host.setState(room,{started:true});
+  await assert.rejects(host.setState(room,{'settings/fairplayBuzzer':true}),/nur vor Spielbeginn/);
+  await assert.rejects(host.setState(room,{settings:{...host.data.public.settings,fairplayBuzzer:true}}),/nur vor Spielbeginn/);
+  await host.setState(room,{'settings/manualBuzzer':true});
+  assert.equal(host.data.public.settings.manualBuzzer,true);
+  assert.equal(host.data.public.settings.fairplayBuzzer,false);
+  await host.setState(room,{started:false});
+  assert.equal(host.data.public.settings.fairplayBuzzer,false);
+  await assert.rejects(host.setState(room,{'settings/fairplayBuzzer':true}),/nur vor Spielbeginn/,'resetting started flag must not reopen FairPlay');
+  assert.equal(host.data.public.fairplayChoiceLocked,true);
+  // A started round cannot be reopened for settings edits.
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await assert.rejects(host.setState(room,{'settings/fairplayBuzzer':true}),/nur vor Spielbeginn/);
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
+});
+test('delayed host event loop cannot admit a late packet into an expired FairPlay window',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await sleep(45);
+  assert.equal((await guest1.buzzer(room,'1','','')).queued,true);
+  assert.equal(host.pendingFairBuzz.entries.size,1);
+  host.pendingFairBuzz.startedAt-=220; // Simulates JS main-thread stall.
+  assert.equal(await guest2.buzzer(room,'1','',''),false);
+  assert.equal(host.data.buzzers['1']?.uid,guest1.uid);
+  assert.equal(host.pendingFairBuzz,null);
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
+});
+test('FairPlay preserves a timely buzzer during host pause and timer expiration',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await sleep(45);
+  assert.equal((await guest1.buzzer(room,'1','','')).queued,true);
+  // The host may pause before the arbitration timer fires. This must not
+  // retroactively cancel an already received and authorized click.
+  host.data.public.phase='paused';
+  host.data.public.deadline=Date.now()-1;
+  await sleep(215);
+  assert.equal(host.data.buzzers['1']?.uid,guest1.uid);
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
+});
+test('FairPlay does not accept removed players, even if they buzzed before 170ms ended',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await sleep(45);
+  assert.equal((await guest1.buzzer(room,'1','','')).queued,true);
+  assert.equal((await guest2.buzzer(room,'1','','')).queued,true);
+  await host.hostRemove(room,guest1.uid);
+  await sleep(220);
+  assert.equal(host.data.buzzers['1']?.uid,guest2.uid);
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
+});
+test('one player sending several different buzzer requests still takes one FairPlay slot',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await sleep(45);
+  const receipts=await Promise.all([guest1.buzzer(room,'1','',''),guest1.buzzer(room,'1','',''),guest1.buzzer(room,'1','','')]);
+  assert.ok(receipts.every(x=>x.queued===true));
+  assert.equal(host.pendingFairBuzz.entries.size,1);
+  await sleep(210);
+  assert.equal(host.data.buzzers['1']?.uid,guest1.uid);
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
+});
+test('FairPlay authenticates 10 simultaneous candidates, exactly one winner, no duplicate points',async()=>{
+ const host=new PeerGame(),quiz=validQuiz(),guests=[];
+ await host.init();await host.create(room,quiz);await host.saveHostQuiz(room,quiz);
+ try{
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  for(let i=0;i<10;i++){
+   sessionStorage.clear(); // Separate browser profiles must not share identity.
+   const guest=new PeerGame();await guest.init();await guest.connect(room,'Player '+i);
+   await host.hostAssign(room,guest.uid,host.data.members[guest.uid],i%2?'t2':'t1');
+   guests.push(guest);
+  }
+  await sleep(90);
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await sleep(50);
+  const at=performance.now();
+  guests.forEach((g,i)=>{
+   const ctx=host.guestConnections.get(g.uid),rtt=20+30*i;
+   ctx.latencySamples=[{at:at-6,rtt},{at:at-3,rtt:rtt+2},{at,rtt:rtt-1}];
+  });
+  const receipts=await Promise.all(guests.map(g=>g.buzzer(room,'1','ignored','ignored')));
+  assert.equal(receipts.filter(x=>x?.queued===true).length,10);
+  await sleep(220);
+  const selected=host.data.buzzers['1'];
+  assert.ok(guests.some(g=>g.uid===selected?.uid));
+  assert.equal(Object.keys(host.data.buzzers).length,1);
+  assert.equal(host.data.public.buzzerAnnouncement.uid,selected.uid);
+  assert.equal(Object.values(host.data.public.scores).reduce((a,b)=>a+b,0),0);
+ }finally{for(const g of guests)g.shutdown();host.shutdown();}
+});
+
+
+test('host cannot reveal or abandon a question while valid FairPlay buzzer still awaits decision',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await sleep(45);
+  assert.equal((await guest1.buzzer(room,'1','','')).queued,true);
+  await assert.rejects(host.updateCurrent(room,1,q.id,{phase:'reveal',deadline:0},['question']),/FairPlay wertet/);
+  await assert.rejects(host.returnToBoard(room,1,q.id),/FairPlay wertet/);
+  await assert.rejects(host.cancelQuestion(room,1,q.id),/FairPlay wertet/);
+  await assert.rejects(host.setState(room,{phase:'finished'}),/FairPlay wertet/);
+  assert.equal(host.data.public.phase,'question','failed host actions must not mutate state');
+  await host.clearBuzzer(room,'1');
+  assert.equal(host.pendingFairBuzz,null);
+  await host.cancelQuestion(room,1,q.id);
+  assert.equal(host.data.public.phase,'board');
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
+});
+test('late/malformed RTT pong and client-forged RTT report cannot change host calibration',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  const ctx=host.guestConnections.get(guest1.uid);
+  const old=ctx.latencySamples?.length||0;
+  ctx.latencyProbe={seq:123,sent:performance.now()-50};
+  host._receiveFromGuest(ctx,{t:'latency-pong',seq:122});
+  assert.equal(ctx.latencySamples?.length||0,old);
+  host._receiveFromGuest(ctx,{t:'clock-ping',seq:1000,latency:{rttMs:2000,fluctuationMs:0,samples:8}});
+  assert.equal(ctx.latencySamples?.length||0,old);
+  assert.equal(ctx.latency,undefined,'never use untrusted client RTT');
+  host._receiveFromGuest(ctx,{t:'latency-pong',seq:123});
+  assert.equal(ctx.latencySamples.length,old+1);
+  assert.ok(ctx.latencySamples.at(-1).rtt>=0);
+  host._receiveFromGuest(ctx,{t:'latency-pong',seq:123});
+  assert.equal(ctx.latencySamples.length,old+1,'replayed pong must not count twice');
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
 });
