@@ -1914,6 +1914,7 @@ function renderTeams(){
  const occupied=approvedCount(roster),slots=freeSlots(roster);
  const pregame=canArrangeLobby(publicState),canAdmit=slots>0&&canAdmitPlayer(publicState);
  const fairplay=publicState?.settings?.fairplayBuzzer===true;
+ const fairplayEditable=pregame&&publicState.fairplayChoiceLocked!==true;
  const inviteUrl=location.origin+location.pathname+'?room='+room;
  const pendingHTML=waiting.map(([id,p])=>{
   const request=p.teamRequest||null;
@@ -1944,7 +1945,7 @@ function renderTeams(){
     <div class="bq-host-approved-list">${accepted.length?accepted.map(([id,p])=>`<div class="bq-host-approved-person person"><div class="bq-host-member-identity"><span class="dot ${presence?.[id]?'live':''}"></span><div><strong>${e(p.name)}</strong><small><span class="bq-team-swatch" style="--bq-team-color:${teamColor(p.team)}" aria-hidden="true"></span>${e(teamName(p.team))}</small></div></div><div class="bq-host-member-state"><span class="${members[id]?.ready?'is-ready':''}">${members[id]?.ready?'✓ Bereit':'Noch nicht bereit'}</span>${btn('Entfernen','kick','small danger',`data-uid="${e(id)}"`)}</div></div>`).join(''):'<div class="bq-host-empty-players">Noch niemand beigetreten. Teile den Code oben, damit Spieler hier erscheinen.</div>'}</div>
    </section>
   </div>
-  ${pregame?`<section class="glass panel bq-host-fairplay" aria-labelledby="bq-fairplay-lobby-title">
+  ${fairplayEditable?`<section class="glass panel bq-host-fairplay" aria-labelledby="bq-fairplay-lobby-title">
    <div class="panelhead"><div><h2 id="bq-fairplay-lobby-title">Buzzer-FairPlay</h2><p class="small muted">Nur der Host legt den Modus vor Spielbeginn fest.</p></div><span class="pill ${fairplay?'good':''}">${fairplay?'AKTIV':'KLASSISCH'}</span></div>
    <p>${fairplay?'Ping-Ausgleich ist für dieses Quiz eingeschaltet.':'Der klassische Buzzer ist aktiv: Das erste vom Host empfangene gültige Signal gewinnt.'}</p>
    <p class="small muted">Optionaler Ausgleich: Der Host misst die RTT, sammelt konkurrierende Buzzer etwa 170 ms und gleicht maximal 120 ms geschätzte Übertragungszeit aus. Nicht vollkommen exakt; bei instabiler Kalibrierung bleibt das Eintreffprinzip bestehen. Nach „Spiel starten“ ist die Wahl gesperrt. Bitte Host-Tab während des Quiz aktiv halten.</p>
@@ -2767,7 +2768,7 @@ async function doAction(action,button){if(canHost()&&activeChronobreak(publicSta
   return;
  }
  case 'toggle-fairplay-buzz':{
-  if(!canHost()||isOffline()||!canArrangeLobby(publicState))return;
+  if(!canHost()||isOffline()||!canArrangeLobby(publicState)||publicState.fairplayChoiceLocked===true)return;
   await game.setState(room,{'settings/fairplayBuzzer':publicState.settings?.fairplayBuzzer!==true});
   return;
  }
