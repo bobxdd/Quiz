@@ -489,7 +489,13 @@ export class PeerGame{
    this.netError='Host-Netzwerkverbindung wird neu eingerichtet …';this._emit();
    clearTimeout(this.hostReconnectTimer);this.hostReconnectTimer=null;
    const previous=this.peer;this.peer=null;
-   for(const ctx of this.guestConnections.values())try{ctx.conn?.close()}catch{}
+   // PeerJS may not fire a close event after a forced restart.
+   // Always release our probe timers ourselves.
+   for(const ctx of this.guestConnections.values()){
+    clearInterval(ctx.latencyTimer);clearTimeout(ctx.firstProbeTimer);
+    ctx.latencyProbe=null;
+    try{ctx.conn?.close()}catch{}
+   }
    for(const ctx of this.projectorConnections)try{ctx.conn?.close()}catch{}
    for(const ctx of this.unverifiedConnections){clearTimeout(ctx.helloTimer);try{ctx.conn?.close()}catch{}}
    this.guestConnections.clear();this.projectorConnections.clear();this.unverifiedConnections.clear();
