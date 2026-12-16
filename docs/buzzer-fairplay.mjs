@@ -45,3 +45,21 @@ export function chooseFairBuzzer(entries){
   .sort((a,b)=>a.effectiveAt-b.effectiveAt||a.arrival-b.arrival||a.uid.localeCompare(b.uid));
  return {...adjusted[0],method:'bounded-rtt-estimate'};
 }
+
+/** Return ONLY a coarse route label; never retain ICE IPs, URLs or full stats. */
+export function iceRouteFromStats(report){
+ if(typeof report?.get!=='function'||typeof report?.values!=='function')return 'unknown';
+ try{
+  const values=[...report.values()];
+  // A nominated pair can remain nominated after a handover; prefer the
+  // selectedCandidatePairId of the actual transport (W3C WebRTC Stats).
+  const transport=values.find(s=>s?.type==='transport'&&s.selectedCandidatePairId);
+  const pair=transport?report.get(transport.selectedCandidatePairId):
+   values.find(s=>s?.type==='candidate-pair'&&s.state==='succeeded'&&s.selected===true);
+  if(!pair||pair.type!=='candidate-pair')return 'unknown';
+  const local=report.get(pair.localCandidateId),remote=report.get(pair.remoteCandidateId);
+  const known=['host','srflx','prflx','relay'];
+  if(!known.includes(local?.candidateType)||!known.includes(remote?.candidateType))return 'unknown';
+  return local.candidateType==='relay'||remote.candidateType==='relay'?'relay':'direct';
+ }catch{return 'unknown';}
+}
