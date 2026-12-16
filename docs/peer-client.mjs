@@ -4,7 +4,7 @@
  * No Firebase, cloud database, or public hosting of private quiz solutions.
  */
 import {canBuzz,roundMode,applyBuzzerJudgement,buzzerCoverActive,buzzerLocked} from './round-rules.mjs';
-import {FAIRPLAY_WINDOW_MS,summarizeHostLatency,chooseFairBuzzer} from './buzzer-fairplay.mjs';
+import {FAIRPLAY_WINDOW_MS,summarizeHostLatency,chooseFairBuzzer,iceRouteFromStats} from './buzzer-fairplay.mjs';
 import {JOKER_TYPES,normalizeJokerConfig,initialJokers,placeJokerDrops,jokerCount,changeJokerCharge,drawJokerForQuestion,awardJokerForCorrectAnswer,activeChronobreak,canUseShield,canTeamChronobreak,CHRONOBREAK_MS} from './joker-system.mjs';
 import {decodePoint} from './map-tools.mjs';
 import {buildPublicBoard,buildTeams,buildScores,manualPlayerLabels,publicQuestion,updatePlayerScore,judgementDelta,questionSeconds,orderReady,orderResponseIndices} from './core.mjs';
@@ -296,7 +296,7 @@ export class PeerGame{
       connected:!!ctx?.conn?.open,lastReceived:ctx?.lastSeenAt||0,lastSent:ctx?.lastSentAt||0,
       lastAck:ctx?.lastAckAt||0,synced:!!ctx?.lastAckAt&&ctx.ackVersion===ctx.snapshotVersion,
       bufferedBytes:Number(ctx?.conn?.dataChannel?.bufferedAmount)||0,iceState:ctx?.iceState||'unknown',
-      latency:summarizeHostLatency(ctx?.latencySamples,performance.now())
+      route:ctx?.route||'unknown',latency:summarizeHostLatency(ctx?.latencySamples,performance.now())
      };
     }):[]};
  }
@@ -316,11 +316,23 @@ export class PeerGame{
   if(typeof issue==='string')this.netError=issue;
   this._emit('.info/diagnostics');
  }
+ async _readIceRoute(ctx){
+  const pc=ctx?.conn?.peerConnection;
+  if(!pc||typeof pc.getStats!=='function')return;
+  const seq=ctx.routeProbeSequence=(ctx.routeProbeSequence||0)+1;
+  try{
+   const report=await pc.getStats();
+   if(this.guestConnections.get(ctx.uid)!==ctx||seq!==ctx.routeProbeSequence)return;
+   const route=iceRouteFromStats(report);
+   if(route!==ctx.route){ctx.route=route;this._emit('.info/diagnostics');}
+  }catch{/* Unsupported stats should never delay, disconnect or alter a buzzer. */}
+ }
  _probeLatency(ctx){
   if(!ctx?.ready||!ctx.conn?.open||this.guestConnections.get(ctx.uid)!==ctx)return;
   const seq=ctx.latencySeq=(ctx.latencySeq||0)+1;
   ctx.latencyProbe={seq,sent:performance.now()};
   try{ctx.conn.send({t:'latency-probe',seq});}catch{ctx.latencyProbe=null;}
+  if(seq===1||seq%3===0)void this._readIceRoute(ctx);
  }
  _cleanupFairBuzz(){
   if(this.pendingFairBuzz){clearTimeout(this.pendingFairBuzz.timer);this.pendingFairBuzz=null;}
