@@ -32,7 +32,7 @@ export function calibratedLatency(value){
 }
 /**
  * Compare arrivals on the HOST'S monotonic clock. For missing/unstable
- * calibration, keep the same first-arrival semantics as the legacy buzzer.
+ * calibration, grant THAT participant zero credit without suppressing the others.
  * This is a heuristic, not a proof of click ordering; game host remains authority.
  */
 export function chooseFairBuzzer(entries){
@@ -69,4 +69,20 @@ export function iceRouteFromStats(report){
   if(!known.includes(local?.candidateType)||!known.includes(remote?.candidateType))return 'unknown';
   return local.candidateType==='relay'||remote.candidateType==='relay'?'relay':'direct';
  }catch{return 'unknown';}
+}
+
+/** Optional independent transport RTT diagnostic (seconds in W3C stats).
+ * Never used for winner arbitration: STUN RTT may be stale or missing.
+ */
+export function iceTransportRttMs(report){
+ if(typeof report?.get!=='function'||typeof report?.values!=='function')return null;
+ try{
+  const values=[...report.values()];
+  const selected=values.find(s=>s?.type==='transport'&&typeof s.selectedCandidatePairId==='string');
+  const pair=selected?report.get(selected.selectedCandidatePairId):
+   values.find(s=>s?.type==='candidate-pair'&&s.state==='succeeded'&&s.selected===true);
+  const seconds=pair?.currentRoundTripTime;
+  return typeof seconds==='number'&&Number.isFinite(seconds)&&seconds>=0&&seconds<=2
+   ?Math.round(seconds*1000):null;
+ }catch{return null;}
 }
