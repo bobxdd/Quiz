@@ -3,7 +3,7 @@
  * the connected host browser keeps the authoritative room in memory.
  * No Firebase, cloud database, or public hosting of private quiz solutions.
  */
-import {canBuzz,roundMode,applyBuzzerJudgement,buzzerCoverActive} from './round-rules.mjs';
+import {canBuzz,roundMode,applyBuzzerJudgement,buzzerCoverActive,buzzerLocked} from './round-rules.mjs';
 import {summarizeBuzzerLatency,sanitizeBuzzerLatencyReport,recentBuzzerLatency} from './buzzer-network-health.mjs';
 import {FAIRPLAY_WINDOW_MS,summarizeHostLatency,chooseFairBuzzer} from './buzzer-fairplay.mjs';
 import {JOKER_TYPES,normalizeJokerConfig,initialJokers,placeJokerDrops,jokerCount,changeJokerCharge,drawJokerForQuestion,awardJokerForCorrectAnswer,activeChronobreak,canUseShield,canTeamChronobreak,CHRONOBREAK_MS} from './joker-system.mjs';
@@ -335,29 +335,41 @@ export class PeerGame{
   if(this.pendingFairBuzz){clearTimeout(this.pendingFairBuzz.timer);this.pendingFairBuzz=null;}
  }
  _queueFairBuzz(ctx,member,round,now){
-  const pub=this.data.public,questionId=pub.current?.id;
+  const pub=this.data.public,questionId=pub.current?.id,arrival=performance.now();
   const existing=this.pendingFairBuzz;
   if(existing&&(existing.round!==round||existing.questionId!==questionId))this._cleanupFairBuzz();
+  // A busy background host can delay setTimeout. Never let a newly arrived
+  // packet extend the original 170ms window merely because JS was blocked.
+  if(this.pendingFairBuzz&&arrival-this.pendingFairBuzz.startedAt>=FAIRPLAY_WINDOW_MS){
+   this._finishFairBuzz(this.pendingFairBuzz);
+   if(this.data.buzzers[round])return false;
+  }
   let batch=this.pendingFairBuzz;
   if(!batch){
-   batch={round,questionId,entries:new Map(),timer:null};
+   batch={round,questionId,startedAt:arrival,entries:new Map(),timer:null};
    this.pendingFairBuzz=batch;
    batch.timer=setTimeout(()=>this._finishFairBuzz(batch),FAIRPLAY_WINDOW_MS);
+   batch.timer.unref?.();
   }
   if(batch.entries.has(ctx.uid))return {queued:true};
-  batch.entries.set(ctx.uid,{uid:ctx.uid,team:member.team,name:member.name,arrival:performance.now(),at:now,latency:summarizeHostLatency(ctx.latencySamples,performance.now())});
+  batch.entries.set(ctx.uid,{uid:ctx.uid,team:member.team,name:member.name,arrival,at:now,
+   latency:summarizeHostLatency(ctx.latencySamples,arrival)});
   return {queued:true};
  }
  _finishFairBuzz(batch){
   if(this.pendingFairBuzz!==batch)return;
   this._cleanupFairBuzz();
   const pub=this.data?.public;
-  if(this.mode!=='host'||!pub||pub.phase!=='question'||String(pub.round)!==batch.round||
-     pub.current?.id!==batch.questionId||this.data.buzzers[batch.round])return;
+  if(this.mode!=='host'||!pub||!['question','paused'].includes(pub.phase)||
+     String(pub.round)!==batch.round||pub.current?.id!==batch.questionId||
+     this.data.buzzers[batch.round]||pub.buzzerResolved?.[batch.round])return;
+  // Eligibility (phase, deadline, buzzer release) was checked ON RECEIPT.
+  // Do not retrospectively revoke a valid click because the host paused,
+  // disarmed the buzzer or the timer expired during arbitration.
   const valid=[...batch.entries.values()].filter(entry=>
     this.data.members?.[entry.uid]?.status==='approved'&&
     this.data.roster?.[entry.uid]?.team===entry.team&&
-    canBuzz(pub,this.data.buzzers,entry.uid,entry.team,entry.at));
+    !buzzerLocked(pub,entry.uid,entry.team));
   const winning=chooseFairBuzzer(valid);
   if(!winning)return;
   const accepted={uid:winning.uid,team:winning.team,name:winning.name,at:winning.at};
@@ -1173,7 +1185,15 @@ export class PeerGame{
  async buzzer(room,round,team,name){if(this.mode==='guest')return this._rpc('buzz',{round});throw Error('Buzzer nur für Teilnehmer.')}
  async answer(room,round,team,text,edit){if(this.mode==='guest')return this._rpc('answer',{round,text,edit});throw Error('Antworten nur für Teilnehmer.')}
  async message(room,team,name,text){if(this.mode==='guest')return this._rpc('message',{text});const d=this._getHostData(room);if(!d.public?.teams?.[team])throw Error('Unbekanntes Team.');const id='m_'+randomHex(9);d.messages[team]??={};d.messages[team][id]={uid:this.uid,name:'HOST',text:safeText(text,500),at:Date.now()};const keys=Object.keys(d.messages[team]);for(const key of keys.slice(0,-80))delete d.messages[team][key];this._changed()}
- async setState(room,changes){const d=this._getHostData(room);if(changes.started===true&&!d.public.started){d.public.participatingTeams=participatingTeamIds({teams:d.public.teams},d.roster);d.public.selectionTurn=makeSelectionTurn(d.public,d.roster);d.public.boardSequence=true;}for(const [path,value]of Object.entries(changes))setPath(d.public,path,value);this._changed()}
+ async setState(room,changes){const d=this._getHostData(room);
+  const fairplayChange=Object.hasOwn(changes,'settings/fairplayBuzzer')||
+   (changes.settings&&Object.hasOwn(changes.settings,'fairplayBuzzer'));
+  if(fairplayChange){
+   const value=Object.hasOwn(changes,'settings/fairplayBuzzer')?changes['settings/fairplayBuzzer']:changes.settings.fairplayBuzzer;
+   if(typeof value!=='boolean')throw Error('Ungültige Ping-FairPlay-Einstellung.');
+   if(!canArrangeLobby(d.public)||changes.started===true)throw Error('Ping-FairPlay kann nur vor Spielbeginn in der Host-Lobby eingestellt werden.');
+  }
+  if(changes.started===true&&!d.public.started){d.public.participatingTeams=participatingTeamIds({teams:d.public.teams},d.roster);d.public.selectionTurn=makeSelectionTurn(d.public,d.roster);d.public.boardSequence=true;}for(const [path,value]of Object.entries(changes))setPath(d.public,path,value);this._changed()}
  async openQuestion(room,expectedRound,question,playerQuestion,participants,deadline,{covered=false}={}){
   const d=this._getHostData(room);
   const state=covered&&!d.public.selectionTurn?{...d.public,selectionTurn:makeSelectionTurn(d.public,d.roster),boardSequence:true}:d.public;
