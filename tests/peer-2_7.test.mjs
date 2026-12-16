@@ -1047,3 +1047,59 @@ test('late/malformed RTT pong and client-forged RTT report cannot change host ca
   assert.equal(ctx.latencySamples.length,old+1,'replayed pong must not count twice');
  }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
 });
+
+
+test('host action settles an overdue FairPlay window even if browser background-throttles timers',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await sleep(45);
+  assert.equal((await guest1.buzzer(room,'1','','')).queued,true);
+  host.pendingFairBuzz.startedAt-=220; // Simulates throttled setTimeout while a host action executes.
+  await assert.rejects(host.returnToBoard(room,1,q.id),/Offener Buzzer/);
+  assert.equal(host.data.buzzers['1'].uid,guest1.uid);
+  assert.equal(host.pendingFairBuzz,null);
+  await host.clearBuzzer(room,1);
+  await host.returnToBoard(room,1,q.id);
+  assert.equal(host.data.public.phase,'board');
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
+});
+test('disabling one guest RTT calibration does not suppress valid correction for another',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await sleep(45);
+  const a=host.guestConnections.get(guest1.uid),b=host.guestConnections.get(guest2.uid);
+  a.latencySamples=[]; // Deliberately missing RTT, not a room-wide shutdown.
+  const at=performance.now();
+  b.latencySamples=[{at:at-6,rtt:160},{at:at-3,rtt:158},{at,rtt:162}];
+  assert.equal((await guest1.buzzer(room,'1','','')).queued,true);
+  await sleep(35);
+  assert.equal((await guest2.buzzer(room,'1','','')).queued,true);
+  await sleep(210);
+  assert.equal(host.data.buzzers['1']?.uid,guest2.uid);
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
+});
+
+
+test('direct host finish cannot discard winner produced by overdue FairPlay timeout',async()=>{
+ const {host,guest1,guest2}=await setup();
+ try{
+  await host.setState(room,{'settings/fairplayBuzzer':true});
+  const q=host.hostQuiz.questions[0];
+  await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
+  await sleep(45);
+  assert.equal((await guest1.buzzer(room,'1','','')).queued,true);
+  host.pendingFairBuzz.startedAt-=250;
+  await assert.rejects(host.setState(room,{phase:'finished',current:null}),/Offener Buzzer/);
+  assert.equal(host.data.public.phase,'question','failed finish cannot skip a legitimate buzzer');
+  assert.equal(host.data.buzzers['1']?.uid,guest1.uid);
+  await host.clearBuzzer(room,'1');
+  await host.setState(room,{phase:'finished',current:null});
+  assert.equal(host.data.public.phase,'finished');
+ }finally{host.shutdown();guest1.shutdown();guest2.shutdown();}
+});

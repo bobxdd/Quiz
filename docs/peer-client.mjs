@@ -4,7 +4,7 @@
  * No Firebase, cloud database, or public hosting of private quiz solutions.
  */
 import {canBuzz,roundMode,applyBuzzerJudgement,buzzerCoverActive,buzzerLocked} from './round-rules.mjs';
-import {FAIRPLAY_WINDOW_MS,summarizeHostLatency,chooseFairBuzzer,iceRouteFromStats} from './buzzer-fairplay.mjs';
+import {FAIRPLAY_WINDOW_MS,summarizeHostLatency,chooseFairBuzzer,iceRouteFromStats,iceTransportRttMs} from './buzzer-fairplay.mjs';
 import {JOKER_TYPES,normalizeJokerConfig,initialJokers,placeJokerDrops,jokerCount,changeJokerCharge,drawJokerForQuestion,awardJokerForCorrectAnswer,activeChronobreak,canUseShield,canTeamChronobreak,CHRONOBREAK_MS} from './joker-system.mjs';
 import {decodePoint} from './map-tools.mjs';
 import {buildPublicBoard,buildTeams,buildScores,manualPlayerLabels,publicQuestion,updatePlayerScore,judgementDelta,questionSeconds,orderReady,orderResponseIndices} from './core.mjs';
@@ -296,7 +296,9 @@ export class PeerGame{
       connected:!!ctx?.conn?.open,lastReceived:ctx?.lastSeenAt||0,lastSent:ctx?.lastSentAt||0,
       lastAck:ctx?.lastAckAt||0,synced:!!ctx?.lastAckAt&&ctx.ackVersion===ctx.snapshotVersion,
       bufferedBytes:Number(ctx?.conn?.dataChannel?.bufferedAmount)||0,iceState:ctx?.iceState||'unknown',
-      route:ctx?.route||'unknown',latency:summarizeHostLatency(ctx?.latencySamples,performance.now())
+      route:ctx?.route||'unknown',
+       iceRttMs:typeof ctx?.iceRttMs==='number'&&Number.isFinite(ctx.iceRttAt)&&performance.now()-ctx.iceRttAt<18000?ctx.iceRttMs:null,
+       latency:summarizeHostLatency(ctx?.latencySamples,performance.now())
      };
     }):[]};
  }
@@ -323,8 +325,11 @@ export class PeerGame{
   try{
    const report=await pc.getStats();
    if(this.guestConnections.get(ctx.uid)!==ctx||seq!==ctx.routeProbeSequence)return;
-   const route=iceRouteFromStats(report);
-   if(route!==ctx.route){ctx.route=route;this._emit('.info/diagnostics');}
+   const route=iceRouteFromStats(report),rtt=iceTransportRttMs(report);
+   const changed=route!==ctx.route||rtt!==ctx.iceRttMs;
+   ctx.route=route;ctx.iceRttMs=rtt;
+   ctx.iceRttAt=rtt===null?null:performance.now();
+   if(changed)this._emit('.info/diagnostics');
   }catch{/* Unsupported stats should never delay, disconnect or alter a buzzer. */}
  }
  _probeLatency(ctx){
@@ -338,7 +343,12 @@ export class PeerGame{
   if(this.pendingFairBuzz){clearTimeout(this.pendingFairBuzz.timer);this.pendingFairBuzz=null;}
  }
  _assertFairBuzzSettled(round){
-  if(this.pendingFairBuzz?.round===String(round))
+  const batch=this.pendingFairBuzz;
+  if(batch?.round!==String(round))return;
+  // Browser tabs may throttle setTimeout for seconds. A host action after
+  // the official deadline must settle the batch, not remain blocked indefinitely.
+  if(performance.now()-batch.startedAt>=FAIRPLAY_WINDOW_MS)this._finishFairBuzz(batch);
+  if(this.pendingFairBuzz===batch)
    throw Error('Ping-FairPlay wertet gerade Buzzer aus. Bitte die Entscheidung abwarten oder den Buzzer zurücksetzen.');
  }
  _queueFairBuzz(ctx,member,round,now){
@@ -489,7 +499,13 @@ export class PeerGame{
    this.netError='Host-Netzwerkverbindung wird neu eingerichtet …';this._emit();
    clearTimeout(this.hostReconnectTimer);this.hostReconnectTimer=null;
    const previous=this.peer;this.peer=null;
-   for(const ctx of this.guestConnections.values())try{ctx.conn?.close()}catch{}
+   // PeerJS may not fire a close event after a forced restart.
+   // Always release our probe timers ourselves.
+   for(const ctx of this.guestConnections.values()){
+    clearInterval(ctx.latencyTimer);clearTimeout(ctx.firstProbeTimer);
+    ctx.latencyProbe=null;
+    try{ctx.conn?.close()}catch{}
+   }
    for(const ctx of this.projectorConnections)try{ctx.conn?.close()}catch{}
    for(const ctx of this.unverifiedConnections){clearTimeout(ctx.helloTimer);try{ctx.conn?.close()}catch{}}
    this.guestConnections.clear();this.projectorConnections.clear();this.unverifiedConnections.clear();
@@ -1190,7 +1206,14 @@ export class PeerGame{
  async answer(room,round,team,text,edit){if(this.mode==='guest')return this._rpc('answer',{round,text,edit});throw Error('Antworten nur für Teilnehmer.')}
  async message(room,team,name,text){if(this.mode==='guest')return this._rpc('message',{text});const d=this._getHostData(room);if(!d.public?.teams?.[team])throw Error('Unbekanntes Team.');const id='m_'+randomHex(9);d.messages[team]??={};d.messages[team][id]={uid:this.uid,name:'HOST',text:safeText(text,500),at:Date.now()};const keys=Object.keys(d.messages[team]);for(const key of keys.slice(0,-80))delete d.messages[team][key];this._changed()}
  async setState(room,changes){const d=this._getHostData(room);
-  if(['reveal','board','finished','review','answered'].includes(changes.phase))this._assertFairBuzzSettled(d.public.round);
+  if(['reveal','board','finished','review','answered'].includes(changes.phase)){
+   this._assertFairBuzzSettled(d.public.round);
+   // A pending batch may have just finished in the guard above; prevent an
+   // immediate phase exit from bypassing the newly confirmed buzzer.
+   const key=String(d.public.round);
+   if(roundMode(d.public.current)==='buzzer'&&d.buzzers[key]&&!d.public.buzzerResolved?.[key])
+    throw Error('Offener Buzzer: erst die Antwort bewerten oder den Buzzer zurücksetzen.');
+  }
   const fairplayChange=Object.hasOwn(changes,'settings/fairplayBuzzer')||
    (changes.settings&&Object.hasOwn(changes.settings,'fairplayBuzzer'));
   if(fairplayChange){

@@ -1948,7 +1948,7 @@ function renderTeams(){
   ${fairplayEditable?`<section class="glass panel bq-host-fairplay" aria-labelledby="bq-fairplay-lobby-title">
    <div class="panelhead"><div><h2 id="bq-fairplay-lobby-title">Buzzer-FairPlay</h2><p class="small muted">Nur der Host legt den Modus vor Spielbeginn fest.</p></div><span class="pill ${fairplay?'good':''}">${fairplay?'AKTIV':'KLASSISCH'}</span></div>
    <p>${fairplay?'Ping-Ausgleich ist für dieses Quiz eingeschaltet.':'Der klassische Buzzer ist aktiv: Das erste vom Host empfangene gültige Signal gewinnt.'}</p>
-   <p class="small muted">Optionaler Ausgleich: Der Host misst die RTT, sammelt konkurrierende Buzzer etwa 170 ms und gleicht maximal 120 ms geschätzte Übertragungszeit aus. Nicht vollkommen exakt; bei instabiler Kalibrierung bleibt das Eintreffprinzip bestehen. Nach „Spiel starten“ ist die Wahl gesperrt. Bitte Host-Tab während des Quiz aktiv halten.</p>
+   <p class="small muted">Optionaler Ausgleich: Der Host misst die RTT, sammelt konkurrierende Buzzer etwa 170 ms und gleicht maximal 120 ms geschätzte Übertragungszeit aus. Nicht vollkommen exakt; Spieler ohne stabile Pingmessung bekommen keine Zeitgutschrift; die Messwerte anderer bleiben aktiv. Nach „Spiel starten“ ist die Wahl gesperrt. Bitte Host-Tab während des Quiz aktiv halten.</p>
    ${btn(fairplay?'Ping-FairPlay ausschalten':'Ping-FairPlay einschalten','toggle-fairplay-buzz','small',`aria-pressed="${fairplay}"`)}
   </section>`:`<div class="hint" role="status">Buzzer-Modus: ${fairplay?'Ping-FairPlay':'Klassisch'} · Vor Spielbeginn festgelegt, während des Quiz nicht umschaltbar.</div>`}
   <section class="bq-host-lobby-next" aria-label="Spielstart">
@@ -1971,6 +1971,7 @@ function renderSetup(){
     <small>${client.lastAck?'Spielstand bestätigt um '+formatTime(client.lastAck):'Spielstand noch nicht bestätigt'}</small>
     <small>${client.bufferedBytes?'Übertragungspuffer '+client.bufferedBytes+' Byte':''}</small>
     <small>WebRTC-Weg: ${client.route==='relay'?'TURN-Relay':client.route==='direct'?'Direkt':'Nicht ermittelbar'}</small>
+    <small>${client.iceRttMs===null||client.iceRttMs===undefined?'Transport-RTT nicht verfügbar':'WebRTC-Transport-RTT '+client.iceRttMs+' ms (nur Diagnose, nicht für Buzzerwertung)'}</small>
     <small>${!client.connected?'Keine aktive Verbindung':client.latency?'RTT '+client.latency.rttMs+' ms · '+(client.latency.fluctuationMs===null?'Kalibrierung läuft':'Schwankung '+client.latency.fluctuationMs+' ms')+' · '+client.latency.samples+' Messungen'+(client.latency.rttMs>240?' · Ausgleich für sehr hohen Ping begrenzt':''):'RTT-Kalibrierung läuft / nicht verfügbar'}</small></div>`).join('')||'<p class="small muted">Noch keine Teilnehmer.</p>'}
   ${diagnostics?.lastBackupAt?`<p class="small muted">Spielstand gesichert um ${formatTime(diagnostics.lastBackupAt)}</p>`:''}
   ${diagnostics?.backupError?`<p role="alert">${e(diagnostics.backupError)}</p>`:''}

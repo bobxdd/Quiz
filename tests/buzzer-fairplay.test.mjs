@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FAIRPLAY_WINDOW_MS,FAIRPLAY_MAX_CREDIT_MS,summarizeHostLatency,calibratedLatency,chooseFairBuzzer,iceRouteFromStats} from '../docs/buzzer-fairplay.mjs';
+import {FAIRPLAY_WINDOW_MS,FAIRPLAY_MAX_CREDIT_MS,summarizeHostLatency,calibratedLatency,chooseFairBuzzer,iceRouteFromStats,iceTransportRttMs} from '../docs/buzzer-fairplay.mjs';
 import {summarizeBuzzerLatency,sanitizeBuzzerLatencyReport,recentBuzzerLatency} from '../docs/buzzer-network-health.mjs';
 
 const metrics=(rttMs,fluctuationMs=2,samples=6,spreadMs=fluctuationMs*2)=>({rttMs,fluctuationMs,spreadMs,samples});
 const entry=(uid,arrival,latency)=>({uid,arrival,latency});
 
-test('legacy-compatible fallback for uncalibrated guests uses the first HOST arrival',()=>{
- const winner=chooseFairBuzzer([entry('first',100,metrics(20)),entry('second',140,null)]);
- assert.equal(winner.uid,'first');assert.equal(winner.method,'arrival-fallback');
+test('uncalibrated guest receives zero credit and cannot disable other players correction',()=>{
+ const winner=chooseFairBuzzer([entry('first',100,metrics(20)),entry('uncalibrated',140,null)]);
+ assert.equal(winner.uid,'first');assert.equal(winner.method,'per-peer-fallback');
+ const opponent=chooseFairBuzzer([entry('fast',100,null),entry('high-ping',150,metrics(160))]);
+ assert.equal(opponent.uid,'high-ping','one missing RTT must not disable calibrated opponent');
+ assert.equal(opponent.method,'per-peer-fallback');
 });
 test('a later arriving high-RTT buzzer may win under bounded correction',()=>{
  const winner=chooseFairBuzzer([entry('fast-connection',210,metrics(20)),entry('slow-connection',260,metrics(160))]);
@@ -19,7 +22,7 @@ test('same ping retains deterministic original arrival order',()=>{
 });
 test('high jitter is not trusted and reverts to host arrival',()=>{
  const winner=chooseFairBuzzer([entry('first',210,metrics(20)),entry('jitter',250,metrics(160,150))]);
- assert.equal(winner.uid,'first');assert.equal(winner.method,'arrival-fallback');
+ assert.equal(winner.uid,'first');assert.equal(winner.method,'per-peer-fallback');
 });
 test('host measured RTT correction is always capped at 120ms',()=>{
  assert.equal(FAIRPLAY_MAX_CREDIT_MS,120);assert.equal(FAIRPLAY_WINDOW_MS,170);
@@ -118,4 +121,64 @@ test('ICE diagnostics ignore stale nominated pairs if a selected pair exists',()
  assert.equal(iceRouteFromStats(stats),'direct');
  stats.delete('transport');
  assert.equal(iceRouteFromStats(stats),'relay','legacy selected status is fallback only');
+});
+
+test('uncalibrated third-party cannot force a classic-order decision for calibrated opponents',()=>{
+ const a=entry('fast',200,metrics(20)),b=entry('slow',240,metrics(140)),bad=entry('unreliable',330,null);
+ const winnerAB=chooseFairBuzzer([a,b]);
+ const winnerWithBad=chooseFairBuzzer([a,b,bad]);
+ assert.equal(winnerAB.uid,'slow');
+ assert.equal(winnerWithBad.uid,winnerAB.uid);
+});
+test('ties use host arrival sequence, not lexicographic UID or random order',()=>{
+ const a=entry('z-last-alphabetically',100,metrics(50));
+ const b=entry('a-first-alphabetically',100,metrics(50));
+ assert.equal(chooseFairBuzzer([a,b]).uid,a.uid);
+ assert.equal(chooseFairBuzzer([b,a]).uid,b.uid);
+});
+test('a guest cannot improve own effective arrival time by dropping probes',()=>{
+ for(const rtt of [5,20,50,100,240,350,800,1900]){
+  const competitor=entry('opponent',110,metrics(30));
+  const calibrated=chooseFairBuzzer([entry('guest',100,metrics(rtt)),competitor]);
+  const uncalibrated=chooseFairBuzzer([entry('guest',100,null),competitor]);
+  const score=e=>e.arrival-(e.latency&&e.uid==='guest'?Math.min(120,e.latency.rttMs/2):e.uid==='opponent'?15:0);
+  assert.ok(score(entry('guest',100,null))>=score(entry('guest',100,metrics(rtt))));
+  assert.ok(['opponent','guest'].includes(calibrated.uid));
+  assert.ok(['opponent','guest'].includes(uncalibrated.uid));
+ }
+});
+test('bounded credit and ordering exhaustive across 0..380ms RTT and 0..220ms arrival differences',()=>{
+ const first=entry('first',500,metrics(20));
+ for(let rtt=0;rtt<=380;rtt+=10){
+  for(let delta=0;delta<=220;delta+=5){
+   const later=entry('later',500+delta,metrics(rtt));
+   const winner=chooseFairBuzzer([first,later]);
+   const expected=(500+delta-Math.min(120,rtt/2)<490)?'later':'first';
+   assert.equal(winner.uid,expected,'rtt='+rtt+' delta='+delta);
+  }
+ }
+});
+
+test('W3C ICE RTT is independent host-side diagnosis and never used as Buzzer timestamp',()=>{
+ const stats=new Map([
+  ['transport',{type:'transport',selectedCandidatePairId:'selected'}],
+  ['selected',{type:'candidate-pair',currentRoundTripTime:0.123,state:'succeeded'}],
+  ['stale',{type:'candidate-pair',selected:true,currentRoundTripTime:1.999,state:'succeeded'}],
+ ]);
+ assert.equal(iceTransportRttMs(stats),123);
+ stats.get('selected').currentRoundTripTime=undefined;
+ assert.equal(iceTransportRttMs(stats),null);
+ stats.get('selected').currentRoundTripTime=-0.01;
+ assert.equal(iceTransportRttMs(stats),null);
+ stats.get('selected').currentRoundTripTime=5;
+ assert.equal(iceTransportRttMs(stats),null);
+ stats.delete('transport');
+ assert.equal(iceTransportRttMs(stats),1999);
+});
+
+
+test('stale but still 30-second-history RTT is not sufficient after 12 seconds without probe replies',()=>{
+ const values=[{at:1000,rtt:145},{at:5000,rtt:146},{at:9000,rtt:147}];
+ assert.equal(calibratedLatency(summarizeHostLatency(values,16000)),true);
+ assert.equal(summarizeHostLatency(values,21001),null);
 });

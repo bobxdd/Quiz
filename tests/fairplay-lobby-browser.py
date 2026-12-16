@@ -1,5 +1,5 @@
 """Host lobby-only FairPlay toggle with real Chromium UI and mocked PeerJS transport."""
-import asyncio,importlib.util
+import asyncio,importlib.util,os
 from pathlib import Path
 from playwright.async_api import async_playwright,expect
 
@@ -10,7 +10,10 @@ spec.loader.exec_module(fixture)
 
 async def main():
  async with async_playwright() as p:
-  browser=await p.chromium.launch(args=['--no-sandbox','--no-proxy-server'])
+  engine=os.environ.get('BRAINQUIZ_BROWSER','chromium')
+  if engine not in {'chromium','firefox','webkit'}:raise ValueError('Unsupported browser')
+  flags=['--no-sandbox','--no-proxy-server'] if engine=='chromium' else []
+  browser=await getattr(p,engine).launch(args=flags)
   context=await browser.new_context(viewport={'width':1280,'height':900})
   page=await context.new_page();errors=[]
   page.on('pageerror',lambda err:errors.append(str(err)))
