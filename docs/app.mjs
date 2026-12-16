@@ -1948,7 +1948,7 @@ function renderTeams(){
   ${fairplayEditable?`<section class="glass panel bq-host-fairplay" aria-labelledby="bq-fairplay-lobby-title">
    <div class="panelhead"><div><h2 id="bq-fairplay-lobby-title">Buzzer-FairPlay</h2><p class="small muted">Nur der Host legt den Modus vor Spielbeginn fest.</p></div><span class="pill ${fairplay?'good':''}">${fairplay?'AKTIV':'KLASSISCH'}</span></div>
    <p>${fairplay?'Ping-Ausgleich ist für dieses Quiz eingeschaltet.':'Der klassische Buzzer ist aktiv: Das erste vom Host empfangene gültige Signal gewinnt.'}</p>
-   <p class="small muted">Optionaler Ausgleich: Der Host misst die RTT, sammelt konkurrierende Buzzer etwa 170 ms und gleicht maximal 120 ms geschätzte Übertragungszeit aus. Nicht vollkommen exakt; bei instabiler Kalibrierung bleibt das Eintreffprinzip bestehen. Nach „Spiel starten“ ist die Wahl gesperrt. Bitte Host-Tab während des Quiz aktiv halten.</p>
+   <p class="small muted">Optionaler Ausgleich: Der Host misst die RTT, sammelt konkurrierende Buzzer etwa 170 ms und gleicht maximal 120 ms geschätzte Übertragungszeit aus. Nicht vollkommen exakt; Spieler ohne stabile Pingmessung bekommen keine Zeitgutschrift; die Messwerte anderer bleiben aktiv. Nach „Spiel starten“ ist die Wahl gesperrt. Bitte Host-Tab während des Quiz aktiv halten.</p>
    ${btn(fairplay?'Ping-FairPlay ausschalten':'Ping-FairPlay einschalten','toggle-fairplay-buzz','small',`aria-pressed="${fairplay}"`)}
   </section>`:`<div class="hint" role="status">Buzzer-Modus: ${fairplay?'Ping-FairPlay':'Klassisch'} · Vor Spielbeginn festgelegt, während des Quiz nicht umschaltbar.</div>`}
   <section class="bq-host-lobby-next" aria-label="Spielstart">
