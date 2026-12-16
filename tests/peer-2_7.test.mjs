@@ -911,6 +911,8 @@ test('host FairPlay choice is accepted ONLY before the game; other settings rema
   assert.equal(host.data.public.settings.fairplayBuzzer,false);
   await host.setState(room,{started:false});
   assert.equal(host.data.public.settings.fairplayBuzzer,false);
+  await assert.rejects(host.setState(room,{'settings/fairplayBuzzer':true}),/nur vor Spielbeginn/,'resetting started flag must not reopen FairPlay');
+  assert.equal(host.data.public.fairplayChoiceLocked,true);
   // A started round cannot be reopened for settings edits.
   const q=host.hostQuiz.questions[0];
   await host.openQuestion(room,0,q,publicQuestion(q,false),{},0);
