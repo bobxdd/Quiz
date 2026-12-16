@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FAIRPLAY_WINDOW_MS,FAIRPLAY_MAX_CREDIT_MS,summarizeHostLatency,calibratedLatency,chooseFairBuzzer,iceRouteFromStats} from '../docs/buzzer-fairplay.mjs';
+import {FAIRPLAY_WINDOW_MS,FAIRPLAY_MAX_CREDIT_MS,summarizeHostLatency,calibratedLatency,chooseFairBuzzer,iceRouteFromStats,iceTransportRttMs} from '../docs/buzzer-fairplay.mjs';
 import {summarizeBuzzerLatency,sanitizeBuzzerLatencyReport,recentBuzzerLatency} from '../docs/buzzer-network-health.mjs';
 
 const metrics=(rttMs,fluctuationMs=2,samples=6,spreadMs=fluctuationMs*2)=>({rttMs,fluctuationMs,spreadMs,samples});
@@ -157,4 +157,21 @@ test('bounded credit and ordering exhaustive across 0..380ms RTT and 0..220ms ar
    assert.equal(winner.uid,expected,'rtt='+rtt+' delta='+delta);
   }
  }
+});
+
+test('W3C ICE RTT is independent host-side diagnosis and never used as Buzzer timestamp',()=>{
+ const stats=new Map([
+  ['transport',{type:'transport',selectedCandidatePairId:'selected'}],
+  ['selected',{type:'candidate-pair',currentRoundTripTime:0.123,state:'succeeded'}],
+  ['stale',{type:'candidate-pair',selected:true,currentRoundTripTime:1.999,state:'succeeded'}],
+ ]);
+ assert.equal(iceTransportRttMs(stats),123);
+ stats.get('selected').currentRoundTripTime=undefined;
+ assert.equal(iceTransportRttMs(stats),null);
+ stats.get('selected').currentRoundTripTime=-0.01;
+ assert.equal(iceTransportRttMs(stats),null);
+ stats.get('selected').currentRoundTripTime=5;
+ assert.equal(iceTransportRttMs(stats),null);
+ stats.delete('transport');
+ assert.equal(iceTransportRttMs(stats),1999);
 });
