@@ -104,6 +104,8 @@ jobs:
           export HOME=/root
           timeout -k 10s 150s env BRAINQUIZ_BROWSER=firefox python tests/recovery-projector-browser.py
           timeout -k 10s 150s env BRAINQUIZ_BROWSER=webkit python tests/recovery-projector-browser.py
+          timeout -k 10s 150s env BRAINQUIZ_BROWSER=firefox python tests/fairplay-lobby-browser.py
+          timeout -k 10s 150s env BRAINQUIZ_BROWSER=webkit python tests/fairplay-lobby-browser.py
   package:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
