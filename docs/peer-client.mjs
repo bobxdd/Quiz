@@ -337,6 +337,10 @@ export class PeerGame{
  _cleanupFairBuzz(){
   if(this.pendingFairBuzz){clearTimeout(this.pendingFairBuzz.timer);this.pendingFairBuzz=null;}
  }
+ _assertFairBuzzSettled(round){
+  if(this.pendingFairBuzz?.round===String(round))
+   throw Error('Ping-FairPlay wertet gerade Buzzer aus. Bitte die Entscheidung abwarten oder den Buzzer zurücksetzen.');
+ }
  _queueFairBuzz(ctx,member,round,now){
   const pub=this.data.public,questionId=pub.current?.id,arrival=performance.now();
   const existing=this.pendingFairBuzz;
@@ -1186,6 +1190,7 @@ export class PeerGame{
  async answer(room,round,team,text,edit){if(this.mode==='guest')return this._rpc('answer',{round,text,edit});throw Error('Antworten nur für Teilnehmer.')}
  async message(room,team,name,text){if(this.mode==='guest')return this._rpc('message',{text});const d=this._getHostData(room);if(!d.public?.teams?.[team])throw Error('Unbekanntes Team.');const id='m_'+randomHex(9);d.messages[team]??={};d.messages[team][id]={uid:this.uid,name:'HOST',text:safeText(text,500),at:Date.now()};const keys=Object.keys(d.messages[team]);for(const key of keys.slice(0,-80))delete d.messages[team][key];this._changed()}
  async setState(room,changes){const d=this._getHostData(room);
+  if(['reveal','board','finished','review','answered'].includes(changes.phase))this._assertFairBuzzSettled(d.public.round);
   const fairplayChange=Object.hasOwn(changes,'settings/fairplayBuzzer')||
    (changes.settings&&Object.hasOwn(changes.settings,'fairplayBuzzer'));
   if(fairplayChange){
@@ -1262,6 +1267,7 @@ export class PeerGame{
  }
  async cancelQuestion(room,round,id){
   const d=this._getHostData(room),p=d.public,key=String(round);
+  this._assertFairBuzzSettled(round);
   if(p.round!==Number(round)||p.current?.id!==id)throw Error('Diese Frage ist nicht mehr aktiv.');
   if(d.buzzers[key])throw Error('Zuerst den offenen Buzzer bewerten oder zurücksetzen.');
   if(p.buzzerJudgements?.[key]||p.buzzerResolved?.[key]||
@@ -1282,6 +1288,7 @@ export class PeerGame{
  }
  async returnToBoard(room,round,id){
   const d=this._getHostData(room);
+  this._assertFairBuzzSettled(round);
   if(activeChronobreak(d.public))throw Error('Chronobreak ist noch aktiv.');
   if(d.public.round!==Number(round)||d.public.current?.id!==id)throw Error('Diese Frage ist nicht mehr aktiv.');
   if(d.public?.current?.firstAnswerPending&&!['ready'].includes(d.public.phase))throw Error('Das Ausgleichs-Team muss zuerst bewertet werden.');
@@ -1302,7 +1309,9 @@ export class PeerGame{
   if(!next)throw Error('Runde 2 bzw. das Ausgleichs-Board kann nur aus der Übersicht bei freien Fragen gestartet werden.');
   d.public=next;this._changed();return clone(next);
  }
- async updateCurrent(room,round,id,changes,phases=['question','paused','review']){const d=this._getHostData(room);if(activeChronobreak(d.public))throw Error('Chronobreak läuft noch.');if(d.teamEmoji)throw Error('Diese Teamrunde hat eine eigene Phasensteuerung.');
+ async updateCurrent(room,round,id,changes,phases=['question','paused','review']){const d=this._getHostData(room);
+  if(['reveal','board','finished','review','answered'].includes(changes?.phase))this._assertFairBuzzSettled(round);
+  if(activeChronobreak(d.public))throw Error('Chronobreak läuft noch.');if(d.teamEmoji)throw Error('Diese Teamrunde hat eine eigene Phasensteuerung.');
   if(changes?.phase==='reveal'&&d.public?.current?.firstAnswerPending)throw Error('Erst die Erstantwort bewerten.');
   if(changes?.phase==='reveal'&&['question','paused','review','answered'].includes(d.public?.phase)&&
     d.public?.current?.roundMode==='buzzer'&&d.buzzers[String(round)]&&!d.public?.buzzerResolved?.[String(round)])
