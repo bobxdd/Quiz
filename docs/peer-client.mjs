@@ -338,7 +338,12 @@ export class PeerGame{
   if(this.pendingFairBuzz){clearTimeout(this.pendingFairBuzz.timer);this.pendingFairBuzz=null;}
  }
  _assertFairBuzzSettled(round){
-  if(this.pendingFairBuzz?.round===String(round))
+  const batch=this.pendingFairBuzz;
+  if(batch?.round!==String(round))return;
+  // Browser tabs may throttle setTimeout for seconds. A host action after
+  // the official deadline must settle the batch, not remain blocked indefinitely.
+  if(performance.now()-batch.startedAt>=FAIRPLAY_WINDOW_MS)this._finishFairBuzz(batch);
+  if(this.pendingFairBuzz===batch)
    throw Error('Ping-FairPlay wertet gerade Buzzer aus. Bitte die Entscheidung abwarten oder den Buzzer zurücksetzen.');
  }
  _queueFairBuzz(ctx,member,round,now){
