@@ -21,12 +21,14 @@ export function summarizeHostLatency(history,now){
  const rtts=recent.map(s=>s.rtt);
  const fluctuation=rtts.length<3?null:median(rtts.slice(1).map((v,i)=>Math.abs(v-rtts[i])));
  return {rttMs:Math.round(median(rtts)),
-   fluctuationMs:fluctuation===null?null:Math.round(fluctuation),samples:rtts.length};
+   fluctuationMs:fluctuation===null?null:Math.round(fluctuation),
+   spreadMs:Math.round(Math.max(...rtts)-Math.min(...rtts)),samples:rtts.length};
 }
 export function calibratedLatency(value){
  return !!value&&Number.isFinite(value.rttMs)&&value.rttMs>=0&&
   value.rttMs<=MAX_RTT_MS&&Number.isInteger(value.samples)&&value.samples>=MIN_SAMPLES&&
-  Number.isFinite(value.fluctuationMs)&&value.fluctuationMs<=45;
+  Number.isFinite(value.fluctuationMs)&&value.fluctuationMs<=45&&
+  Number.isFinite(value.spreadMs)&&value.spreadMs>=0&&value.spreadMs<=90;
 }
 /**
  * Compare arrivals on the HOST'S monotonic clock. For missing/unstable
