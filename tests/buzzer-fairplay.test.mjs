@@ -22,7 +22,7 @@ test('same ping retains deterministic original arrival order',()=>{
 });
 test('high jitter is not trusted and reverts to host arrival',()=>{
  const winner=chooseFairBuzzer([entry('first',210,metrics(20)),entry('jitter',250,metrics(160,150))]);
- assert.equal(winner.uid,'first');assert.equal(winner.method,'arrival-fallback');
+ assert.equal(winner.uid,'first');assert.equal(winner.method,'per-peer-fallback');
 });
 test('host measured RTT correction is always capped at 120ms',()=>{
  assert.equal(FAIRPLAY_MAX_CREDIT_MS,120);assert.equal(FAIRPLAY_WINDOW_MS,170);
