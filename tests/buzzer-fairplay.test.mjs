@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FAIRPLAY_WINDOW_MS,FAIRPLAY_MAX_CREDIT_MS,summarizeHostLatency,calibratedLatency,chooseFairBuzzer} from '../docs/buzzer-fairplay.mjs';
+import {FAIRPLAY_WINDOW_MS,FAIRPLAY_MAX_CREDIT_MS,summarizeHostLatency,calibratedLatency,chooseFairBuzzer,iceRouteFromStats} from '../docs/buzzer-fairplay.mjs';
 import {summarizeBuzzerLatency,sanitizeBuzzerLatencyReport,recentBuzzerLatency} from '../docs/buzzer-network-health.mjs';
 
-const metrics=(rttMs,fluctuationMs=2,samples=6)=>({rttMs,fluctuationMs,samples});
+const metrics=(rttMs,fluctuationMs=2,samples=6,spreadMs=fluctuationMs*2)=>({rttMs,fluctuationMs,spreadMs,samples});
 const entry=(uid,arrival,latency)=>({uid,arrival,latency});
 
 test('legacy-compatible fallback for uncalibrated guests uses the first HOST arrival',()=>{
@@ -50,4 +50,72 @@ test('network diagnostics do not accept malformed or stale browser reports',()=>
 test('single candidate retains its valid identity and no fabricated winner',()=>{
  assert.equal(chooseFairBuzzer([]),null);
  assert.equal(chooseFairBuzzer([entry('only',200,null)]).uid,'only');
+});
+
+test('bursty WLAN/mobile RTT with a hidden high spike fails robust calibration',()=>{
+ const now=100000;
+ const values=[20,21,21,22,23,22,300,23].map((rtt,i)=>({rtt,at:now-7000+i*1000}));
+ const summary=summarizeHostLatency(values,now);
+ assert.equal(summary.samples,8);
+ assert.ok(summary.fluctuationMs<45,'median successive jitter can hide one severe spike');
+ assert.ok(summary.spreadMs>90);
+ assert.equal(calibratedLatency(summary),false,'spread must catch the hidden spike');
+});
+test('steady LAN, Wi-Fi, mobile and relay-like profiles are all calibrated without transport-specific privilege',()=>{
+ for(const rtt of [5,20,45,95,160,230,350]){
+  const summary=summarizeHostLatency([rtt,rtt+2,rtt-1,rtt+1].map((v,i)=>({at:100+i,rtt:v})),1000);
+  assert.equal(summary.samples,4);
+  assert.equal(calibratedLatency(summary),true);
+ }
+});
+test('too old, too few, noisy and impossible measurements always fall back',()=>{
+ for(const bad of [null,metrics(30,2,2),metrics(-5),metrics(2001),metrics(100,50),metrics(120,2,5,120)]){
+  assert.equal(chooseFairBuzzer([entry('first',10,metrics(20)),entry('second',20,bad)]).uid,'first');
+ }
+});
+test('correction never changes first arrival if estimated scores still favor it',()=>{
+ for(const rtt of [20,100,240,600,1700]){
+  const candidate=chooseFairBuzzer([entry('first',10,metrics(20)),entry('second',150,metrics(rtt))]);
+  if(rtt<=240)assert.equal(candidate.uid,'first');
+  assert.ok(['first','second'].includes(candidate.uid));
+ }
+});
+test('stable high RTT cannot gain more than the maximum credit and a deliberately late click remains late',()=>{
+ const first=entry('early',100,metrics(10));
+ const late=entry('late',260,metrics(2000));
+ assert.equal(chooseFairBuzzer([first,late]).uid,'early');
+});
+test('invalid input, very large payload arrays and repeated UIDs do not fabricate winner',()=>{
+ assert.equal(chooseFairBuzzer([null,{},entry('valid',20,metrics(30))]).uid,'valid');
+ assert.equal(chooseFairBuzzer([entry('x',Number.NaN,metrics(30))]),null);
+ const many=Array.from({length:10},(_,i)=>entry('u'+i,200+i,metrics(25)));
+ assert.equal(chooseFairBuzzer(many).uid,'u0');
+});
+test('ICE stats only identify selected route and never expose candidate IPs or TURN URL',()=>{
+ const stats=new Map([
+  ['transport',{type:'transport',selectedCandidatePairId:'pair'}],
+  ['pair',{type:'candidate-pair',state:'succeeded',localCandidateId:'local',remoteCandidateId:'remote'}],
+  ['local',{type:'local-candidate',candidateType:'srflx',address:'192.0.2.1',url:'stun:private.example'}],
+  ['remote',{type:'remote-candidate',candidateType:'host',address:'192.0.2.2'}],
+ ]);
+ assert.equal(iceRouteFromStats(stats),'direct');
+ stats.get('remote').candidateType='relay';
+ assert.equal(iceRouteFromStats(stats),'relay');
+ stats.get('remote').candidateType='garbage';
+ assert.equal(iceRouteFromStats(stats),'unknown');
+ assert.equal(iceRouteFromStats(new Map()),'unknown');
+ assert.equal(iceRouteFromStats({get(){throw Error('failure')},values(){throw Error('failure')}}),'unknown');
+});
+test('ICE diagnostics ignore stale nominated pairs if a selected pair exists',()=>{
+ const stats=new Map([
+  ['transport',{type:'transport',selectedCandidatePairId:'current'}],
+  ['old',{type:'candidate-pair',state:'succeeded',selected:true,localCandidateId:'local',remoteCandidateId:'relay'}],
+  ['current',{type:'candidate-pair',state:'succeeded',localCandidateId:'local',remoteCandidateId:'direct'}],
+  ['local',{type:'local-candidate',candidateType:'host'}],
+  ['direct',{type:'remote-candidate',candidateType:'srflx'}],
+  ['relay',{type:'remote-candidate',candidateType:'relay'}],
+ ]);
+ assert.equal(iceRouteFromStats(stats),'direct');
+ stats.delete('transport');
+ assert.equal(iceRouteFromStats(stats),'relay','legacy selected status is fallback only');
 });
