@@ -17,7 +17,7 @@ export function summarizeHostLatency(history,now){
  const recent=history.filter(sample=>sample&&Number.isFinite(sample.at)&&sample.at<=now&&
   now-sample.at<=MAX_SAMPLE_AGE_MS&&Number.isFinite(sample.rtt)&&
   sample.rtt>=0&&sample.rtt<=MAX_RTT_MS).slice(-8);
- if(!recent.length)return null;
+ if(!recent.length||now-recent[recent.length-1].at>12000)return null;
  const rtts=recent.map(s=>s.rtt);
  const fluctuation=rtts.length<3?null:median(rtts.slice(1).map((v,i)=>Math.abs(v-rtts[i])));
  return {rttMs:Math.round(median(rtts)),
