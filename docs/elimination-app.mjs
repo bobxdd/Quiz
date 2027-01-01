@@ -126,7 +126,9 @@ import * as F from './elimination-effects.mjs';
   else {const s=state,all=s.final?s.players.filter(p=>p.lives>0):s.players,mid=Math.ceil(all.length/2),total=s.total;
    body='<div class="bar"><div><small>RAUM</small><strong>'+e(room)+'</strong></div><div><small>PHASE</small><strong>'+e(s.final&&s.phase!=="finished"?"Finale":labels[s.phase])+'</strong></div><div><small>RUNDE</small><strong>'+s.round+'</strong></div><div><small>FRAGEN</small><strong>'+(s.final?(s.finalPass===1?s.turn:s.turn-s.quota):s.turn)+' / '+(s.final?s.quota:s.phase==="lobby"?"–":total)+'</strong></div>'+(role==="host"?btn("invite","Einladung kopieren")+btn("presentation","Bühnenansicht"):"")+(role==="presenter"?"":btn("back","Raum verlassen"))+'</div><div class="'+(role==="host"?"host-layout":"public-layout")+'"><div class="show-layout">'+players(all.slice(0,mid))+'<section class="panel show-stage phase-'+e(s.phase)+'" aria-live="polite"><div class="stage-top"><span>RUNDE '+s.round+'</span><span>'+e(s.final?"FINALE":labels[s.phase])+'</span></div><div class="stage-content">'+stage()+timerMarkup()+'</div>'+(s.total?'<div class="stage-progress" role="progressbar" aria-label="Fragenfortschritt" aria-valuemin="0" aria-valuemax="'+s.total+'" aria-valuenow="'+s.turn+'"><span style="width:'+Math.min(100,s.turn/s.total*100)+'%"></span></div>':"")+'</section>'+players(all.slice(mid))+'</div>'+hostPanel()+'</div>';
   }
-  root.innerHTML=top+(status&&role!=="presenter"?'<p class="status" role="status">'+e(status)+'</p>':"")+(error?'<p class="error" role="alert">'+e(error)+'</p>':"")+body+solutionOverlay();
+  const reveal=solutionOverlay();
+  const overlay=role==="host"&&reveal?'<div data-dismiss-solution style="position:fixed;inset:0;z-index:80;cursor:pointer">'+reveal+'</div>':reveal;
+  root.innerHTML=top+(status&&role!=="presenter"?'<p class="status" role="status">'+e(status)+'</p>':"")+(error?'<p class="error" role="alert">'+e(error)+'</p>':"")+body+overlay;
   if(selection){const el=guessFocus?[...root.querySelectorAll('[data-guess-id]')].find(x=>x.dataset.guessId===guessFocus):document.getElementById(focused);if(el){el.focus();try{if(selection[0]!==null)el.setSelectionRange(...selection)}catch{}}}
   tickClock();if(events.length)F.playEffects(root,events);
  }
@@ -166,7 +168,13 @@ import * as F from './elimination-effects.mjs';
  }
  root.addEventListener("input",ev=>{const {id,value}=ev.target;if(id==="room")room=value;if(id==="name")name=value;if(id==="timer-seconds")timerDraft=value;if(id==="tie-prompt")tiePrompt=value;if(id==="tie-target")tieTarget=value;if(id==="guest-guess")guestGuess=value;if(ev.target.dataset?.guessId)guesses[ev.target.dataset.guessId]=value;if(ev.target.dataset?.tieId){if(ev.target.checked)tieIds.add(ev.target.dataset.tieId);else tieIds.delete(ev.target.dataset.tieId)}});
  root.addEventListener("submit",ev=>{ev.preventDefault();if(ev.target.id==="join-form")void startGuest();else if(ev.target.id==="guest-estimate-form"){try{error="";L.parseEstimateValue(guestGuess);net.send({t:"estimate-answer",prompt:state.estimate.prompt,value:guestGuess});}catch(err){notify(err)}}});
- root.addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b||b.disabled)return;const a=b.dataset.act;error="";try{
+ root.addEventListener("click",ev=>{
+  if(role==="host"&&ev.target.closest("[data-dismiss-solution]")&&showingSolution()){
+   model.review.showUntil=0;
+   sync();
+   return;
+  }
+  const b=ev.target.closest("button");if(!b||b.disabled)return;const a=b.dataset.act;error="";try{
   if(busy&&role==="landing")return;
   if(a==="new-quiz"&&role==="landing"){const title=window.prompt("Name des neuen Quiz");if(!title?.trim())return;const q=L.createQuiz(title);location.href="./elimination-editor.html?quiz="+encodeURIComponent(q.id);return}
   if(a==="delete-quiz"&&role==="landing"){const q=L.loadQuiz(b.dataset.id);if(confirm("Quiz „"+q.title+"“ mit allen Fragen endgültig löschen?")){L.deleteQuiz(q.id,q.revision);load();render()}return}
