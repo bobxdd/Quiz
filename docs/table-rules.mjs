@@ -4,18 +4,18 @@ export const games={
  chess:['Schach',[2],'Schachmatt durch kluge Züge','Weiß beginnt. Wähle Figur und Ziel. Rochade über das Zielfeld des Königs, en passant und freie Umwandlung sind möglich. Ab dreifacher Stellung oder 50 Zügen je Seite ohne Bauernzug oder Schlag kannst du Remis beanspruchen. Automatisch bei fünffacher Stellung, 75 solchen Zügen, Patt oder unzureichendem Material.'],
  draughts:['Dame',[2],'Schlagen, springen, krönen','Weiß beginnt. Ziehe und schlage diagonal vorwärts. Schlagen ist Pflicht, auch bei Folgesprüngen. Am Rand endet der Zug und der Stein wird zur Dame. Damen ziehen diagonal beliebig weit, auch rückwärts. Remis bei dreifacher Stellung oder nach 40 Zügen je Seite ohne Schlag oder Bewegung eines einfachen Steins.'],
  mill:['Mühle',[2],'Drei in einer Reihe','Setzt abwechselnd je neun Steine. Verschiebt danach entlang der Linien. Mit drei Steinen darfst du springen. Eine geschlossene Mühle erlaubt eine Entnahme. Steine in Mühlen sind geschützt, solange andere verfügbar sind. Weniger als drei Steine oder kein Zug mehr bedeutet die Niederlage. Bei dreifacher Stellung gilt Remis.'],
- race:['Wie „Mensch ärgere dich nicht“',[2,3,4,5,6,7,8],'21 Spielpläne · Schutzfelder optional','Eine Figur steht auf dem farbigen Startfeld A, drei warten im Haus. Das Spiel würfelt aus, wer beginnt. Ziehe im Uhrzeigersinn um die volle Augenzahl, wenn möglich. Landest du auf einer fremden Figur, wirfst du sie raus. Auf eigenen Figuren darfst du nicht landen. Solange Figuren im Haus warten, musst du den eigenen Start bei der ersten Gelegenheit räumen. Ist er frei oder von einem Gegner besetzt, musst du mit einer Sechs eine Figur einsetzen. Nach jeder Sechs würfelst du erneut. Nach einer vollen Runde geht es über das Feld vor deinem Start in die eigene Zielreihe. Überspringen ist erlaubt, über das Ende hinausziehen nicht. Wer alle vier im Ziel hat, gewinnt.'],
+ race:['Wie „Mensch ärgere dich nicht“',[2,3,4,5,6,7,8],'21 Spielpläne · Schutzfelder optional','Alle vier Figuren starten im Haus. Der Startwurf bestimmt nur, wer beginnt. Solange alle vier im Haus sind, hast du pro Zug bis zu drei Versuche, eine Sechs zu würfeln. Mit einer Sechs setzt du eine Figur auf A. Ziehe im Uhrzeigersinn um die volle Augenzahl, wenn möglich. Landest du auf einer fremden Figur, wirfst du sie raus. Auf eigenen Figuren darfst du nicht landen. Solange Figuren im Haus warten, musst du den eigenen Start bei der ersten Gelegenheit räumen. Ist er frei oder von einem Gegner besetzt, musst du mit einer Sechs eine Figur einsetzen. Nach jeder Sechs würfelst du erneut. Nach einer vollen Runde geht es über das Feld vor deinem Start in die eigene Zielreihe. Überspringen ist erlaubt, über das Ende hinausziehen nicht. Wer alle vier im Ziel hat, gewinnt.'],
  ships:['Schiffe versenken',[2],'Zwei Raster · vier Regelvarianten','Stellt eure Schiffe verdeckt auf dem eigenen 10 × 10-Raster auf. Nur waagerecht oder senkrecht, ohne Überlappung. Nach der Bestätigung bleibt die Flotte stehen. Spieler 1 beginnt. Wählt im Zielraster eine Koordinate, z. B. B7. Ein Schiff sinkt erst, wenn alle seine Felder getroffen sind. Wer die gegnerische Flotte zuerst versenkt, gewinnt.'],
  halma:['Sternhalma',[2,3,4,6],'Mit Sprungketten übers Sternbrett','Bringe deine zehn Steine in die gegenüberliegende Spitze. Gehe ein Feld oder springe über eigene und fremde Steine. Auch das Ende einer ganzen Sprungkette ist direkt anwählbar. Zielsteine bleiben im Ziel. Ist die Zielspitze voll, kannst du von außen mit einem fremden Stein dort den Platz tauschen. Erst zehn eigene Steine im Ziel gewinnen.'],
  who:['Wer bin ich?',[2,3,4,5,6,7,8],'Mit Ja und Nein zur eigenen Identität','Schreibt einander verdeckt eine Identität zu oder lasst das Spiel Begriffe ziehen. Alle sehen die Karten der anderen. Frag über Discord, wer du bist. Bei Ja fragst du weiter, bei Nein geht es reihum. Wer deinen Begriff vergeben hat, bestätigt deine Lösung. Gelöste Plätze werden übersprungen. Die erste richtige Lösung gewinnt, die anderen spielen bis zur letzten Auflösung weiter. Teile deinen Bildschirm nicht, solange andere noch raten.']
 };
 // The first four IDs remain compatible with existing room selections.
 export const maps=[
- ['Kreuz',4,10,'classic'],['6er-Stern',6,8,'classic'],['8er-Stern',8,8,'classic'],
- ['Feuerwall XL',8,10,'fort'],['Piratenbucht',4,10,'bay'],['Korallenriff',6,8,'bay'],
- ['Inselmeer',8,6,'bay'],['Bergfeste',4,12,'fort'],['Zitadelle',6,10,'fort'],
+ ['Kreuz',4,10,'classic'],['6er-Stern',6,10,'classic'],['8er-Stern',8,10,'classic'],
+ ['Feuerwall XL',8,10,'fort'],['Piratenbucht',4,10,'bay'],['Korallenriff',6,10,'bay'],
+ ['Inselmeer',8,10,'bay'],['Bergfeste',4,12,'fort'],['Zitadelle',6,10,'fort'],
  ...[['Summoner’s Rift','vale'],['Dornwald','grove'],['Howling Abyss','frost'],['Koeshin’s Crossing','blossom']].flatMap(([name,theme])=>
-  [4,6,8].map(n=>[name,n,n===4?10:8,theme]))
+  [4,6,8].map(n=>[name,n,10,theme]))
 ].map(([name,seats,step,theme])=>({name,seats,step,theme}));
 export const planFor=(n,i)=>maps[i].seats>=n?i:maps.findIndex(m=>m.theme===maps[i].theme&&m.seats===(n<=6?6:8));
 const range=n=>Array.from({length:n},(_,i)=>i);
@@ -198,7 +198,7 @@ export function create(type,n=2,track=0,safe=false,randomNames=false,mode=0){
   s.board=fill(star.length);
   lineups[n].forEach((a,p)=>tips[a].forEach(i=>s.board[i]=p));
  }
- if(type==='race'){s.track=planFor(n,track);s.board=range(n).map(()=>[0,-1,-1,-1]);s.safe=!!safe;s.die=0;s.rolled=0}
+ if(type==='race'){s.track=planFor(n,track);s.board=range(n).map(()=>fill(4));s.attempt=0;s.safe=!!safe;s.die=0;s.rolled=0}
  if(type==='who'){
   s.identities=fill(n,'');s.ready=fill(n,false);s.order=[];s.questions=fill(n,0);
   if(randomNames){
@@ -213,9 +213,10 @@ export function create(type,n=2,track=0,safe=false,randomNames=false,mode=0){
  return s;
 }
 function record(s,p,text){s.log.unshift([p,text]);s.log.length=Math.min(10,s.log.length)}
-function roll(){
+// Each face gets exactly 42 byte values. Discard 252..255 before reducing.
+export function roll(random=crypto){
  const u=new Uint8Array(1);
- do{crypto.getRandomValues(u)}while(u[0]>=252);
+ do{random.getRandomValues(u)}while(u[0]>=252);
  return 1+u[0]%6;
 }
 export function firstRoll(s,dice=roll){
@@ -264,9 +265,14 @@ export function play(s,p,a,dice=roll){
  const next=()=>s.turn=(p+1)%s.n;
  const b=s.board;
  if(s.type==='race'&&a.kind==='roll'){
-  check(!s.die);s.die=s.rolled=dice();
+  check(!s.die);
+  const value=dice();
+  check(Number.isInteger(value)&&value>=1&&value<=6,'Ungültiger Würfelwurf.');
+  s.die=s.rolled=value;
+  const retry=b[p].every(d=>d===-1)&&value!==6&&s.attempt<2;
+  s.attempt=retry?s.attempt+1:0;
   if(!runners(s).length){
-   const again=s.die===6;
+   const again=retry||s.die===6;
    record(s,p,s.die+(again?' · Noch ein Wurf':' · Kein Zug'));
    if(!again)next();
    s.die=0;

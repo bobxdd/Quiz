@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {layout,board} from '../docs/table-art.mjs';
-import {maps,navies,fits,shotCount,firstRoll,create,play,view,moves,trackInfo,trackCell,safeCell,randomFleet,goal,star,tips} from '../docs/table-rules.mjs';
+import {maps,navies,fits,shotCount,roll as fairRoll,firstRoll,create,play,view,moves,trackInfo,trackCell,safeCell,randomFleet,goal,star,tips} from '../docs/table-rules.mjs';
 import {SQUARES} from '../docs/chess-engine.mjs';
 const go=(s,from,to,promotion)=>play(s,s.turn,{kind:'move',from,to,promotion});
 const roll=(s,n)=>play(s,s.turn,{kind:'roll'},()=>n);
@@ -65,7 +65,8 @@ test('tisch: sichere Felder schützen genau auf Sternen, alle Pläne und Besetzu
 });
 test('tisch: Würfel, Freimachen, Ziel und Rundenende',()=>{
  const s=create('race'),{total}=trackInfo(s);
- assert.deepEqual(s.board[0],[0,-1,-1,-1]);
+ assert.deepEqual(s.board,[[-1,-1,-1,-1],[-1,-1,-1,-1]]);
+ roll(s,6);go(s,0,0);
  roll(s,2);go(s,0,2);assert.equal(s.turn,1);
  s.board[1].fill(-1);
  roll(s,6);assert.throws(()=>roll(s,6));go(s,0,0);assert.equal(s.turn,1);
@@ -129,7 +130,7 @@ test('Bretter: Abstände, Reihenfolge, Einmündung und alle vier Zielfelder',()=
  for(let n=2;n<=8;n++)for(const t of maps.keys()){
   const s=create('race',n,t),{step,total,starts,stations}=trackInfo(s);
   const {loop,arms,unit}=layout(s);
-  assert.equal(total,[40,48,64,80,40,48,48,48,60,40,48,64,40,48,64,40,48,64,40,48,64][s.track]);assert.ok(stations>=n);
+  assert.equal(total,[40,60,80,80,40,60,80,48,60,40,60,80,40,60,80,40,60,80,40,60,80][s.track]);assert.ok(stations>=n);
   assert.equal(loop.length,total);
   const cells=loop.concat(arms.flatMap(x=>[...x.lane,...x.yard]));
   const distance=([x,y],[a,b])=>Math.hypot(x-a,y-b)/unit;
@@ -159,11 +160,11 @@ test('Bretter: Abstände, Reihenfolge, Einmündung und alle vier Zielfelder',()=
 test('Startwurf mit Gleichstand, Räumpflicht, Sechs und genaues Ziel',()=>{
  const s=create('race',3),{total}=trackInfo(s),dice=[2,5,5,3,6];
  firstRoll(s,()=>dice.shift());assert.equal(s.turn,2);
- roll(s,6);assert.deepEqual(moves(s),[[0,6]]);go(s,0,6);
+ roll(s,6);go(s,0,0);roll(s,6);assert.deepEqual(moves(s),[[0,6]]);go(s,0,6);
  roll(s,6);assert.deepEqual(moves(s),[[1,0],[2,0],[3,0]]);go(s,1,0);roll(s,1);assert.deepEqual(moves(s),[[1,1]]);go(s,1,1);
  s.board[0]=[total-1,total,total+2,total+3];roll(s,2);go(s,0,total+1);assert.equal(s.winner,0);
  const t=create('race');t.board[0]=[total-1,total,total+1,total+2];roll(t,5);assert.equal(t.turn,1);
- t.board[1].fill(-1);roll(t,1);assert.equal(t.turn,0);
+ t.board[1].fill(-1);roll(t,1);roll(t,1);roll(t,1);assert.equal(t.turn,0);
 });
 test('Schach: 50 und 75 Züge, Matt geht vor',()=>{
  const s=create('chess');assert.throws(()=>play(s,0,{kind:'claim'}));
@@ -290,5 +291,31 @@ test('Die vier Fantasy-Karten behalten beim Vergrößern Motiv und Figurenzahl',
   assert.equal(html.match(/class="spot track [^"]*safe/g).length,n);
   assert.ok(html.includes('class="board race realm '+theme));
   assert.ok(html.includes('<polygon class="route"'));
+ }
+});
+
+test('Würfel: 42 gleichwertige Bytes je Augenzahl und vier Ablehnungen',()=>{
+ const counts=Array(6).fill(0);
+ let next=0;
+ const source={getRandomValues(a){a[0]=next++}};
+ for(let i=0;i<252;i++)counts[fairRoll(source)-1]++;
+ assert.deepEqual(counts,[42,42,42,42,42,42]);
+ assert.equal(fairRoll(source),1);
+ assert.equal(next,257);
+});
+test('Alle im Haus: drei Versuche, Einsetzen, Nachwurf und korrekter Zugwechsel',()=>{
+ for(const [track,{seats}] of maps.entries()){
+  const s=create('race',seats,track);
+  assert.ok(s.board.flat().every(d=>d===-1));
+  assert.throws(()=>roll(s,7)); assert.equal(s.die,0);
+  for(const n of [1,2,3]){roll(s,n);assert.deepEqual(moves(s),[])}
+  assert.equal(s.turn,1);assert.equal(s.attempt,0);
+  roll(s,4);roll(s,5);assert.equal(s.attempt,2);
+  roll(s,6);assert.equal(s.attempt,0);assert.equal(moves(s).length,4);
+  go(s,3,0);assert.equal(s.turn,1);
+  roll(s,1);go(s,3,1);assert.equal(s.turn,2%seats);
+  s.board[s.turn][0]=trackInfo(s).total-9;
+  roll(s,1);go(s,0,trackInfo(s).total-8);
+  assert.equal(s.attempt,0);
  }
 });

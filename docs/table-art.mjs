@@ -44,9 +44,8 @@ const yards={
 export function layout(s){
  const {step,stations:n,starts}=trackInfo(s);
  const angle=2*Math.PI/n,depth=step/2-1;
- // Leave space between the innermost goals even on the short eight-arm plan.
- const inner=n===4?1:n===6?2:Math.max(2.82,5.35-depth);
- const outer=inner+depth,unit=(n===4?43:n===6?39:step===6?37:step===8?38:40)/outer;
+ const inner=n===4?1:n===6?2:2.82;
+ const outer=inner+depth,unit=(n===4?43:n===6?39:40)/outer;
  const point=(k,r,t=0)=>[50+unit*(r*Math.sin(k*angle)+t*Math.cos(k*angle)),50+unit*(-r*Math.cos(k*angle)+t*Math.sin(k*angle))];
  const loop=[],arms=[];
  for(let k=0;k<n;k++){
