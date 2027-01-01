@@ -47,7 +47,10 @@ dialog{display:none;width:min(460px,94%);padding:26px}dialog[open]{display:grid}
 #host,aside,.players,.fleet{display:grid;gap:12px;min-width:0}
 hr{border:none;border-top:1px solid var(--line);width:100%}
 .demo{width:min(340px,100%);margin:auto;pointer-events:none}.demo>*{width:100%}
-.tracks{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tracks{grid-template-columns:repeat(12,minmax(0,1fr));gap:8px}
+.tracks>button{grid-column:span 4}
+.tracks>button:nth-child(n+4){grid-column:span 3}
+@media(max-width:385px){.tracks>button:nth-child(n+4){grid-column:span 6}}
 .tracks button{padding:8px 5px;display:grid;gap:6px;justify-items:center;font-size:.92rem;opacity:1}
 .tracks button[aria-pressed=true]{border-color:#b9e3ca;box-shadow:0 0 0 1px var(--mint);background:#394d42}
 .mini{width:100%;pointer-events:none}.safety{color:#f5d992;cursor:pointer}.safety input{accent-color:var(--mint);width:20px;height:20px}
@@ -215,28 +218,47 @@ button.sea:not(.marked):hover:enabled{background:#90c7aa}
 .fleet-list span.spent{position:relative}
 .fleet-list span.spent:after{content:"";position:absolute;inset:40% 0;background:#171c1b}
 
-/* Relief, etched stepping stones and team miniatures on the three realm boards. */
-.board.realm{--slab:#e9d8a2;--rimstone:#786143;border-color:#a78d66;background:#1a2221}
-.realm.grove{--slab:#ccb7d6;--rimstone:#695274}
-.realm.frost{--slab:#dcebf1;--rimstone:#56748b}
+/* Each map carries its own light, metal and stone colours. */
+.board.realm{
+ --stone:#f5e7bc;--inlay:#ceaf70;--ink:#46361c;--shade:#0b160f;
+ background:var(--shade);border-color:var(--inlay);isolation:isolate
+}
+.realm.vale{--map:url('./board-vale.webp');--crop:113% 100%}
+.realm.frost{--crop:126% 100%;--map:url('./board-frost.webp');--stone:#d5ecff;--inlay:#8cb9d9;--ink:#214263;--shade:#030c21}
+.realm.blossom{--crop:128% 100%;--map:url('./board-blossom.webp');--stone:#ffe3d7;--inlay:#e2af97;--ink:#643c55;--shade:#251932}
+.realm.grove{--stone:#e4d8f6;--inlay:#ba99d7;--ink:#43325b}
+.realm:not(.grove)::before{
+ content:"";position:absolute;inset:0;pointer-events:none;
+ background:radial-gradient(ellipse,#10182016 45%,color-mix(in srgb,var(--shade) 62%,transparent)),var(--map) center/var(--crop,cover) no-repeat
+}
 .realm .under,.sentinel,.emblem{pointer-events:none}
-.realm .track{font-size:calc(var(--size)*.38);border:0;box-shadow:0 .2cqw .15cqw #111b,0 0 0 .18cqw #171719}
-.realm .track:not(.tint,.safe,.yard,.lane){color:#413937;background:linear-gradient(145deg,#fff9e0,var(--slab) 46%,var(--rimstone));box-shadow:inset 0 0 0 .21cqw var(--rimstone),inset .24cqw .23cqw .11cqw #fff9,0 .21cqw .22cqw #111b}
-.vale .track:not(.tint){border-radius:39% 51% 42% 50%}
-.frost .track:not(.tint){border-radius:27%}
-.realm .track.yard,.realm .track.launch{background:#1b222a;box-shadow:inset 0 0 1.6cqw #0009}
-.realm .track.safe{background:#59331d;color:#ffdb78;outline:.28cqw solid #ffdc8c}
-.realm .track.pick,.realm .track.target{outline:.38cqw solid #fff9bb;box-shadow:0 0 1.6cqw #fff395,0 0 0 .62cqw #19231b}
-.realm .sentinel{position:absolute;width:111%;height:130%;bottom:0;filter:drop-shadow(0 .19cqw .1cqw #0008)}
-.realm .emblem{width:80%;color:var(--rimstone)}
-.realm .spot.target:has(.sentinel):after{width:93%;height:93%;background:none;box-shadow:0 0 0 .45cqw #ff7862}
-.realm .heart{color:#f5d6a1;font-size:5.7cqw}
-.realm .direction{filter:drop-shadow(0 0 .2cqw #111)}
+.realm .track{
+ --surface:var(--stone);--edge:var(--inlay);
+ font-size:calc(var(--size)*.36);font-weight:850;color:var(--ink);
+ background:none;box-shadow:none;outline:0;border:0
+}
+/* The visible disc is narrower than its hit area. */
+.realm .track::before{
+ content:"";position:absolute;inset:12%;border-radius:50%;z-index:-1;
+ background:radial-gradient(circle at 36% 24%,color-mix(in srgb,var(--surface),white 33%),var(--surface) 54%,color-mix(in srgb,var(--surface),var(--ink) 32%));
+ box-shadow:inset 0 0 0 .19cqw var(--edge),inset 0 .35cqw .15cqw #fff9,0 0 0 .27cqw #0f141b,0 .42cqw .35cqw #060810bd
+}
+.realm .track:is(.lane,.yard){--surface:#38404a;--edge:#727c86}
+.realm .track.tint{--surface:var(--goal);--edge:color-mix(in srgb,var(--goal),white 24%);color:#141822}
+.realm .track:is(.yard,.launch).tint{--surface:color-mix(in srgb,var(--goal),#10111a 76%);color:var(--goal)}
+.realm .track:is(.yard,.launch).tint::before{inset:7%;background:var(--surface);box-shadow:inset 0 .35cqw .47cqw #070614b3,0 0 0 .26cqw #10121a;border:.22cqw solid var(--goal)}
+.realm .track.safe{--surface:#423126;--edge:#ffdb91;color:#ffe4a0}
+.realm .track:is(.pick,.target),.realm button.track:focus-visible{
+ outline:.32cqw solid #fff9d7;box-shadow:0 0 0 .56cqw #121c1d,0 0 1.4cqw .53cqw #ffe08d9c
+}
+.realm .sentinel{position:absolute;width:90%;height:104%;bottom:9%;filter:drop-shadow(0 .19cqw .1cqw #0008)}
+.realm .emblem{width:53%;color:var(--ink)}
+.realm .spot.target:has(.sentinel):after{width:90%;height:90%;background:none;box-shadow:0 0 0 .36cqw #ff7862}
+.realm .track.target:not(:has(.sentinel)){color:transparent}
+.realm .track.target .emblem{visibility:hidden}
+.realm .heart{color:var(--stone);font-size:3.85cqw;background:var(--shade);box-shadow:inset 0 0 0 .24cqw var(--inlay),0 0 0 .24cqw #111823,0 .5cqw 1cqw #0007}
+.realm .heart:has(.die){box-shadow:none;background:none}
+.realm .direction{filter:drop-shadow(0 0 .22cqw #111)}
 .tracks .mini{max-width:139px}
-.tracks [data-track]{font-size:clamp(.72rem,1vw,.88rem)}
+.tracks [data-track]{font-size:clamp(.72rem,1vw,.88rem);overflow-wrap:anywhere}
 @media(max-width:480px){.tracks [data-track]{font-size:clamp(.65rem,2.95vw,.86rem)}}
-
-.realm .track.lane.tint{background:linear-gradient(145deg,color-mix(in srgb,var(--goal),white 33%),var(--goal) 55%,color-mix(in srgb,var(--goal),black 26%));outline:0;box-shadow:inset 0 0 0 .17cqw #fff6,0 0 0 .19cqw #181718,0 .3cqw .2cqw #0008}
-.realm .track.lane.tint.target{outline:.36cqw solid #fff9bb}
-.realm .track.lane.target:not(:has(.sentinel)){color:transparent}
-.realm .track.yard.tint{outline-width:.19cqw}

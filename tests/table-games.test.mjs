@@ -129,7 +129,7 @@ test('Bretter: Abstände, Reihenfolge, Einmündung und alle vier Zielfelder',()=
  for(let n=2;n<=8;n++)for(const t of maps.keys()){
   const s=create('race',n,t),{step,total,starts,stations}=trackInfo(s);
   const {loop,arms,unit}=layout(s);
-  assert.equal(total,[40,48,64,80,40,48,48,48,60,40,48,64,40,48,64,40,48,64][s.track]);assert.ok(stations>=n);
+  assert.equal(total,[40,48,64,80,40,48,48,48,60,40,48,64,40,48,64,40,48,64,40,48,64][s.track]);assert.ok(stations>=n);
   assert.equal(loop.length,total);
   const cells=loop.concat(arms.flatMap(x=>[...x.lane,...x.yard]));
   const distance=([x,y],[a,b])=>Math.hypot(x-a,y-b)/unit;
@@ -139,6 +139,15 @@ test('Bretter: Abstände, Reihenfolge, Einmündung und alle vier Zielfelder',()=
   }
   for(const [i,pt] of loop.entries())assert.ok(distance(pt,loop[(i+1)%total])<1.3);
   for(const [k,{p,gate,lane}] of arms.entries()){
+   // Each goal is a single straight line from the gate towards the centre.
+   for(const [j,pt] of lane.entries()){
+    assert.ok(Math.abs(distance(gate,pt)-(j+1))<1e-6);
+    assert.ok(Math.abs(distance(gate,[50,50])-distance(pt,[50,50])-(j+1))<1e-6);
+   }
+   const yard=arms[k].yard;
+   assert.equal(yard[0][1],yard[1][1]);
+   assert.equal(yard[0][0],yard[2][0]);
+   assert.ok(distance(yard[0],[50,50])>3);
    if(p<0)continue;
    assert.equal(starts[p],k*step);
    assert.deepEqual(loop[trackCell(s,p,total-1)],gate);
@@ -183,10 +192,10 @@ test('Feldzahlen und Material aller Duellbretter',()=>{
  assert.equal(randomFleet().flat().length,30);
 });
 
-test('Sechs verschiedene Pläne je Größe, alle bis ins Ziel spielbar',()=>{
+test('Sieben verschiedene Pläne je Größe, alle bis ins Ziel spielbar',()=>{
  for(const seats of [4,6,8]){
   const plans=maps.filter(m=>m.seats===seats);
-  assert.equal(plans.length,6);assert.equal(new Set(plans.map(m=>m.theme)).size,6);
+  assert.equal(plans.length,7);assert.equal(new Set(plans.map(m=>m.theme)).size,7);
  }
  let seed=565;
  const dice=()=>1+((seed=(seed*16807)%2147483647)%6);
@@ -271,14 +280,15 @@ test('Mühle, Dame und Sternhalma: die gegnerische Seite darf keinen Zug ausfüh
  }
 });
 
-test('Flusstal, Dornwald und Frostbrücke behalten beim Vergrößern Motiv und Figurenzahl',()=>{
- for(const t of [9,12,15])for(const n of [4,6,8]){
+test('Die vier Fantasy-Karten behalten beim Vergrößern Motiv und Figurenzahl',()=>{
+ for(const t of [9,12,15,18])for(const n of [4,6,8]){
   const s=create('race',n,t,true),{stations,theme}=trackInfo(s);
   assert.equal(stations,n);assert.equal(theme,maps[t].theme);
   const html=board(s);
   assert.equal(html.match(/class="sentinel"/g).length,4*n);
   assert.equal(html.match(/class="emblem"/g).length,n);
   assert.equal(html.match(/class="spot track [^"]*safe/g).length,n);
-  assert.ok(html.includes('id="'+theme+'-ground"'));
+  assert.ok(html.includes('class="board race realm '+theme));
+  assert.ok(html.includes('<polygon class="route"'));
  }
 });

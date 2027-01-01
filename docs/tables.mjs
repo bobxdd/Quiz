@@ -34,7 +34,7 @@ function countsLabel(counts){return counts.length===1?'2':counts.length===7?'2 �
 function plans(n,change){
  const current=planFor(n,track),seats=maps[current].seats;
  const tabs=[4,6,8].map(k=>'<button data-size="'+k+'" aria-pressed="'+(k===seats)+'" '+(!change||k<n?'disabled':'')+'>Bis '+k+'</button>').join('');
- return '<div class="row map-tabs"><strong>Spielplan</strong>'+tabs+'</div><div class="tracks">'+['vale','grove','frost','classic','bay','fort'].map(theme=>{
+ return '<div class="row map-tabs"><strong>Spielplan</strong>'+tabs+'</div><div class="tracks">'+['vale','frost','blossom','classic','grove','bay','fort'].map(theme=>{
   const i=maps.findIndex(m=>m.seats===seats&&m.theme===theme);
   return '<button data-track="'+i+'" aria-pressed="'+(current===i)+'" '+(!change?'disabled':'')+'><span class="mini">'+preview('race',i,seats,safe)+'</span>'+maps[i].name+'<small>'+maps[i].step*seats+' Felder</small></button>';
  }).join('')+'</div><label class="safety"><input type="checkbox" id="safe" '+(safe?'checked ':'')+(!change?'disabled':'')+'> ★ Sichere Felder</label><p>'+(safe?'Auf Sternen dürfen mehrere Farben stehen. Dort wird niemand geschlagen.':'Auf der gesamten Laufbahn könnt ihr euch rauswerfen.')+'</p>';
