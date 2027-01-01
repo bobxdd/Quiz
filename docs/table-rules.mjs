@@ -4,14 +4,18 @@ export const games={
  chess:['Schach',[2],'Schachmatt durch kluge Züge','Weiß beginnt. Wähle Figur und Ziel. Rochade über das Zielfeld des Königs, en passant und freie Umwandlung sind möglich. Ab dreifacher Stellung oder 50 Zügen je Seite ohne Bauernzug oder Schlag kannst du Remis beanspruchen. Automatisch bei fünffacher Stellung, 75 solchen Zügen, Patt oder unzureichendem Material.'],
  draughts:['Dame',[2],'Schlagen, springen, krönen','Weiß beginnt. Ziehe und schlage diagonal vorwärts. Schlagen ist Pflicht, auch bei Folgesprüngen. Am Rand endet der Zug und der Stein wird zur Dame. Damen ziehen diagonal beliebig weit, auch rückwärts. Remis bei dreifacher Stellung oder nach 40 Zügen je Seite ohne Schlag oder Bewegung eines einfachen Steins.'],
  mill:['Mühle',[2],'Drei in einer Reihe','Setzt abwechselnd je neun Steine. Verschiebt danach entlang der Linien. Mit drei Steinen darfst du springen. Eine geschlossene Mühle erlaubt eine Entnahme. Steine in Mühlen sind geschützt, solange andere verfügbar sind. Weniger als drei Steine oder kein Zug mehr bedeutet die Niederlage. Bei dreifacher Stellung gilt Remis.'],
- race:['Wie „Mensch ärgere dich nicht“',[2,3,4,5,6,7,8],'Kreuz und Sterne · 2 bis 8 Plätze','Eine Figur steht auf dem farbigen Startfeld A, drei warten im Haus. Das Spiel würfelt aus, wer beginnt. Ziehe im Uhrzeigersinn um die volle Augenzahl, wenn möglich. Landest du auf einer fremden Figur, wirfst du sie raus. Auf eigenen Figuren darfst du nicht landen. Solange Figuren im Haus warten, musst du den eigenen Start bei der ersten Gelegenheit räumen. Ist er frei oder von einem Gegner besetzt, musst du mit einer Sechs eine Figur einsetzen. Nach jeder Sechs würfelst du erneut. Nach einer vollen Runde geht es über das Feld vor deinem Start in die eigene Zielreihe. Überspringen ist erlaubt, über das Ende hinausziehen nicht. Wer alle vier im Ziel hat, gewinnt.'],
- ships:['Schiffe versenken',[2],'Verdecktes Duell auf See','Platziere zehn Schiffe (1 × 5, 2 × 4, 3 × 3, 4 × 2) waagerecht oder senkrecht. Sie dürfen sich auch diagonal nicht berühren. Bei einem Treffer schießt du erneut. Alle gegnerischen Schiffe versenkt? Sieg!'],
+ race:['Wie „Mensch ärgere dich nicht“',[2,3,4,5,6,7,8],'9 Spielpläne · Schutzfelder optional','Eine Figur steht auf dem farbigen Startfeld A, drei warten im Haus. Das Spiel würfelt aus, wer beginnt. Ziehe im Uhrzeigersinn um die volle Augenzahl, wenn möglich. Landest du auf einer fremden Figur, wirfst du sie raus. Auf eigenen Figuren darfst du nicht landen. Solange Figuren im Haus warten, musst du den eigenen Start bei der ersten Gelegenheit räumen. Ist er frei oder von einem Gegner besetzt, musst du mit einer Sechs eine Figur einsetzen. Nach jeder Sechs würfelst du erneut. Nach einer vollen Runde geht es über das Feld vor deinem Start in die eigene Zielreihe. Überspringen ist erlaubt, über das Ende hinausziehen nicht. Wer alle vier im Ziel hat, gewinnt.'],
+ ships:['Schiffe versenken',[2],'Zwei Raster · vier Regelvarianten','Stellt eure Schiffe verdeckt auf dem eigenen 10 × 10-Raster auf. Nur waagerecht oder senkrecht, ohne Überlappung. Nach der Bestätigung bleibt die Flotte stehen. Spieler 1 beginnt. Wählt im Zielraster eine Koordinate, z. B. B7. Ein Schiff sinkt erst, wenn alle seine Felder getroffen sind. Wer die gegnerische Flotte zuerst versenkt, gewinnt.'],
  halma:['Sternhalma',[2,3,4,6],'Mit Sprungketten übers Sternbrett','Bringe deine zehn Steine in die gegenüberliegende Spitze. Gehe ein Feld oder springe über eigene und fremde Steine. Auch das Ende einer ganzen Sprungkette ist direkt anwählbar. Zielsteine bleiben im Ziel. Ist die Zielspitze voll, kannst du von außen mit einem fremden Stein dort den Platz tauschen. Erst zehn eigene Steine im Ziel gewinnen.'],
  who:['Wer bin ich?',[2,3,4,5,6,7,8],'Mit Ja und Nein zur eigenen Identität','Schreibt einander verdeckt eine Identität zu oder lasst das Spiel Begriffe ziehen. Alle sehen die Karten der anderen. Frag über Discord, wer du bist. Bei Ja fragst du weiter, bei Nein geht es reihum. Wer deinen Begriff vergeben hat, bestätigt deine Lösung. Gelöste Plätze werden übersprungen. Die erste richtige Lösung gewinnt, die anderen spielen bis zur letzten Auflösung weiter. Teile deinen Bildschirm nicht, solange andere noch raten.']
 };
-export const tracks=['Kreuz','6er-Stern','8er-Stern','8er-Stern XL'];
-export const capacities=[4,6,8,8];
-export const planFor=(n,i)=>Math.max(i,capacities.findIndex(k=>k>=n));
+// The first four IDs remain compatible with existing room selections.
+export const maps=[
+ ['Kreuz',4,10,'classic'],['6er-Stern',6,8,'classic'],['8er-Stern',8,8,'classic'],
+ ['Feuerwall XL',8,10,'fort'],['Piratenbucht',4,10,'bay'],['Korallenriff',6,8,'bay'],
+ ['Inselmeer',8,6,'bay'],['Bergfeste',4,12,'fort'],['Zitadelle',6,10,'fort']
+].map(([name,seats,step,theme])=>({name,seats,step,theme}));
+export const planFor=(n,i)=>maps[i].seats>=n?i:maps.findIndex(m=>m.theme===maps[i].theme&&m.seats===(n<=6?6:8));
 const range=n=>Array.from({length:n},(_,i)=>i);
 const fill=(n,v=-1)=>Array(n).fill(v);
 const check=(ok,message='Dieser Zug ist nicht möglich.')=>{if(!ok)throw Error(message)};
@@ -21,31 +25,47 @@ const millAt=(b,i)=>millLines.some(line=>line.includes(i)&&line.every(j=>b[j]===
 const adj=range(24).map(i=>[...new Set(millLines.flatMap(l=>l.includes(i)?l.filter(j=>Math.abs(l.indexOf(i)-l.indexOf(j))===1):[]))]);
 const count=(a,v)=>a.filter(x=>x===v).length;
 const mod=(n,m)=>(n%m+m)%m;
-const cell=i=>String.fromCharCode(65+i%10)+(1+Math.floor(i/10));
+const cell=i=>String.fromCharCode(65+Math.floor(i/10))+(1+i%10);
 export const coord=cell;
-export const shipSizes=[5,4,4,3,3,3,2,2,2,2];
+const smallFleet=[5,4,3,3,2];
+export const navies=[
+ {name:'Papier',sizes:[5,4,4,3,3,3,2,2,2,2],gap:2,repeat:true,rule:'Ein Feld Abstand, auch diagonal. Nach jedem Treffer schießt du erneut.'},
+ {name:'Spielblock',sizes:[5,4,3,3,3,2,2,2],gap:1,repeat:true,rule:'Schiffe dürfen sich nur an den Ecken berühren. Nach jedem Treffer schießt du erneut.'},
+ {name:'Steckbrett',sizes:smallFleet,gap:0,rule:'Schiffe dürfen direkt nebeneinander liegen. Ein Schuss pro Zug, auch bei einem Treffer. Treffer nennen die Schiffsklasse.'},
+ {name:'Salve',sizes:smallFleet,gap:0,salvo:true,rule:'Schiffe dürfen sich berühren. Markiere je eigenem schwimmenden Schiff ein Ziel. Erst nach dem Abfeuern erfährst du alle Treffer. Danach wechselt der Zug.'}
+];
+const classes=['Flugzeugträger','Schlachtschiff','Kreuzer','U-Boot','Zerstörer'];
+export function shotCount(s){
+ const p=s.turn,shots=s.shots[1-p],own=s.fleets?s.fleets[p]:s.own;
+ return Math.min(100-s.shots[p].length,own.filter(ship=>ship.some(x=>!shots.includes(x))).length);
+}
 export function shipCells(start,size,vertical){
  if(!Number.isInteger(start)||start<0||start>=100||(vertical?Math.floor(start/10):start%10)+size>10)return [];
  return range(size).map(i=>start+i*(vertical?10:1));
 }
-export function fits(fleet,ship){
- return ship.length>0&&ship.every(i=>fleet.flat().every(j=>Math.abs(i%10-j%10)>1||Math.abs(Math.floor(i/10)-Math.floor(j/10))>1));
+export function fits(fleet,ship,mode=0){
+ const gap=navies[mode].gap,other=fleet.flat();
+ return ship.length>0&&ship.every(i=>other.every(j=>{
+  const dx=Math.abs(i%10-j%10),dy=Math.abs(Math.floor(i/10)-Math.floor(j/10));
+  return gap===2?Math.max(dx,dy)>1:dx+dy>gap;
+ }));
 }
-function validFleet(f){
- if(!Array.isArray(f)||f.length!==shipSizes.length)return false;
- return shipSizes.every((size,i)=>{
+function validFleet(f,mode){
+ const {sizes}=navies[mode];
+ if(!Array.isArray(f)||f.length!==sizes.length)return false;
+ return sizes.every((size,i)=>{
   const ship=f[i];
   return Array.isArray(ship)&&ship.length===size&&[true,false].some(v=>{
    const cells=shipCells(ship[0],size,v);
    return cells.length===size&&cells.every((x,j)=>x===ship[j]);
-  })&&fits(f.slice(0,i),ship);
+  })&&fits(f.slice(0,i),ship,mode);
  });
 }
-export function randomFleet(){
+export function randomFleet(mode=0){
  const f=[];
- for(const n of shipSizes){
-  const options=range(200).map(i=>shipCells(i%100,n,i>=100)).filter(a=>fits(f,a));
-  if(!options.length)return randomFleet();
+ for(const n of navies[mode].sizes){
+  const options=range(200).map(i=>shipCells(i%100,n,i>=100)).filter(a=>fits(f,a,mode));
+  if(!options.length)return randomFleet(mode);
   f.push(options[Math.floor(Math.random()*options.length)]);
  }
  return f;
@@ -77,9 +97,9 @@ function jumps(s,i){
  return [...new Set(out)];
 }
 export function trackInfo(s){
- const stations=capacities[s.track],step=[10,8,8,10][s.track];
+ const {seats:stations,step,theme}=maps[s.track];
  const starts=range(s.n).map(i=>Math.floor(i*stations/s.n)*step);
- return {step,stations,total:stations*step,starts};
+ return {step,stations,total:stations*step,starts,theme};
 }
 export function trackCell(s,p,d){
  const {total,starts}=trackInfo(s);
@@ -166,8 +186,8 @@ function repetition(s){
  }
  if(s.seen[k]>=3&&s.winner===null){s.winner=-1;s.reason='Dreifache Stellung'}
 }
-export function create(type,n=2,track=0,safe=false,randomNames=false){
- check(Object.hasOwn(games,type)&&games[type][1].includes(n)&&[0,1,2,3].includes(track),'Spielerzahl oder Spielplan passt nicht.');
+export function create(type,n=2,track=0,safe=false,randomNames=false,mode=0){
+ check(Object.hasOwn(games,type)&&games[type][1].includes(n)&&Number.isInteger(track)&&maps[track]&&Number.isInteger(mode)&&navies[mode],'Spielerzahl oder Spielplan passt nicht.');
  const s={type,n,turn:0,winner:null,track,board:[],log:[],last:[],seen:{},reason:''};
  if(type==='chess'){s.fen=new Chess().fen();s.check=false}
  if(type==='mill'){s.board=fill(24);s.left=[9,9];s.take=false}
@@ -186,7 +206,7 @@ export function create(type,n=2,track=0,safe=false,randomNames=false){
    }
   }
  }
- if(type==='ships'){s.fleets=[[],[]];s.shots=[[],[]];s.ready=[false,false]}
+ if(type==='ships'){s.mode=mode;s.fleets=[[],[]];s.shots=[[],[]];s.ready=[false,false]}
  if(['chess','mill','draughts'].includes(type))repetition(s);
  return s;
 }
@@ -231,7 +251,7 @@ export function play(s,p,a,dice=roll){
   return;
  }
  if(s.type==='ships'&&a.kind==='fleet'){
-  check(!s.ready[p]&&validFleet(a.fleet),'Flotte unvollständig oder zu dicht.');
+  check(!s.ready[p]&&validFleet(a.fleet,s.mode),'Flotte unvollständig oder zu dicht.');
   s.fleets[p]=a.fleet.map(x=>[...x]);s.ready[p]=true;
   return;
  }
@@ -249,6 +269,27 @@ export function play(s,p,a,dice=roll){
    if(!again)next();
    s.die=0;
   }
+  return;
+ }
+ if(s.type==='ships'){
+  const rules=navies[s.mode],targets=rules.salvo?a.targets:[a.to];
+  check(s.ready.every(Boolean)&&(rules.salvo?a.kind==='salvo':a.kind==='move'&&a.from===-1));
+  const quota=rules.salvo?shotCount(s):1;
+  check(Array.isArray(targets)&&targets.length===quota&&new Set(targets).size===quota);
+  const shots=s.shots[p],enemy=s.fleets[1-p];
+  for(const j of targets)check(Number.isInteger(j)&&j>=0&&j<100&&!shots.includes(j));
+  const sunk=ship=>ship.every(k=>shots.includes(k));
+  let hit=false;
+  for(const j of targets){
+   shots.push(j);
+   const id=enemy.findIndex(ship=>ship.includes(j));
+   hit=id>=0;
+   const result=!hit?'Wasser':(sunk(enemy[id])?'Versenkt':'Treffer')+(rules.gap===0?' · '+classes[id]:'');
+   record(s,p,cell(j)+' · '+result);
+  }
+  s.last=[...targets];
+  if(enemy.every(sunk)){s.winner=p;s.reason='Flotte versenkt'}
+  else if(!hit||!rules.repeat)next();
   return;
  }
  const [i,j,promo]=[a.from,a.to,a.promotion||''];
@@ -307,14 +348,7 @@ export function play(s,p,a,dice=roll){
   if(s.die!==6)next();
   s.die=0;return;
  }
- if(s.type==='ships'){
-  s.shots[p].push(j);
-  const target=s.fleets[1-p].find(ship=>ship.includes(j));
-  const sunk=ship=>ship.every(k=>s.shots[p].includes(k));
-  record(s,p,cell(j)+' · '+(!target?'Wasser':sunk(target)?'Versenkt':'Treffer'));
-  if(!target)next();
-  if(s.fleets[1-p].every(sunk)){s.winner=p;s.reason='Flotte versenkt'}
- }
+
 }
 export function view(s,p){
  const {seen,fleets,identities,...pub}=s;

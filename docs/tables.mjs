@@ -1,7 +1,7 @@
 import {createNetwork} from './elimination-net.mjs';
-import {games,tracks,capacities,planFor,firstRoll,create,play,view,moves,trackInfo,goal,shipCells,shipSizes,fits,randomFleet} from './table-rules.mjs';
+import {games,maps,navies,shotCount,planFor,firstRoll,create,play,view,moves,trackInfo,goal,shipCells,fits,randomFleet} from './table-rules.mjs';
 import {paint,mascot,board,preview,ocean,chessman} from './table-art.mjs';
-const N=createNetwork('brainquiz-tables-v1-',['move','fleet','roll','claim','assign','reply']);
+const N=createNetwork('brainquiz-tables-v1-',['move','fleet','salvo','roll','claim','assign','reply']);
 const $=q=>document.querySelector(q),app=$('#app'),top=$('#top'),notice=$('#notice'),rules=$('#rules');
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(id,label,primary=false,off=false)=>'<button data-act="'+id+'" class="'+(primary?'primary':'')+'" '+(off?'disabled':'')+'>'+label+'</button>';
@@ -9,6 +9,7 @@ const tell=err=>notice.textContent=String(err?.message||err||'');
 const invited=N.normalize(new URL(location.href).searchParams.get('room'));
 let role='home',net=null,room='',people=[],self=0,localCount=2,game=null,s=null;
 let type='chess',track=0,safe=false,epoch=0,seq=0,session=0,linkName='',busy=false;
+let mode=0,marked=[];
 let randomNames=false,draft="";
 let source=null,legal=[],fleet=[],vertical=false,covered=false,promo=null;
 const seats=()=>people.map((p,i)=>({name:p.name,online:role==='local'||!i||!!net?.connected(p.id)}));
@@ -17,23 +18,39 @@ const cleanName=v=>String(v||'').trim().replace(/[\x00-\x1f\u202a-\u202e\u2066-\
 const url=()=>new URL('./spielesammlung.html?room='+room,location.href).href;
 function drawRules(){
  rules.innerHTML='<h2>'+games[type][0]+'</h2><p>'+games[type][3]+'</p>'+
+ (type==='ships'?'<p><b>'+navies[mode].name+' · '+navies[mode].sizes.length+' Schiffe</b><br>'+navies[mode].rule+'</p>':'')+
  (type==='race'?'<p>Pfeil am Start · ★ Schutzfeld. Mit Schutz können verschiedene Farben auf demselben Stern stehen. Ohne Schutz ist jedes Streckenfeld angreifbar. In der eigenen Zielreihe bist du immer sicher.</p>':'')+button('close','Verstanden',true);
  rules.showModal();
 }
 function home(){
  top.innerHTML='';$('nav').hidden=false;
  const cards=Object.entries(games).map(([id,[title,counts,sub]])=>
-  '<button class="card '+(id==='who'?'wide':'')+'" data-game="'+id+'"><span class="art" aria-hidden="true">'+preview(id,0,4)+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
+  '<button class="card '+(id==='who'?'wide':'')+'" data-game="'+id+'"><span class="art" aria-hidden="true">'+preview(id,id==='race'?4:0,4)+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
  const join='<form id="join" class="panel row"><strong>Tisch beitreten</strong><input aria-label="Dein Name" id="guest" placeholder="Dein Name" maxlength="22" required value="'+esc(linkName)+'"><input aria-label="Raumcode" id="code" placeholder="Raumcode" maxlength="8" value="'+esc(N.valid(invited)?invited:'')+'" required><button class="primary">Beitreten</button></form>';
  app.innerHTML='<div class="title"><div><small>BRETTSPIELE</small><h1>Spielesammlung</h1></div>'+mascot(2)+'</div>'+join+'<div class="cards">'+cards+'</div>';
  if(N.valid(invited))$('#guest').focus();
 }
 function countsLabel(counts){return counts.length===1?'2':counts.length===7?'2 – 8':counts.join(' / ')}
 function plans(n,change){
- return '<h3>Strecke</h3><div class="tracks">'+tracks.map((label,i)=>{
-  const seats=capacities[i],t=create('race',seats,i,safe);
-  return '<button data-track="'+i+'" aria-pressed="'+(planFor(n,track)===i)+'" '+(!change||seats<n?'disabled':'')+'><span class="mini">'+preview('race',i,seats,safe)+'</span>'+label+'<small>'+trackInfo(t).total+' Felder · bis '+seats+'</small></button>';
+ const current=planFor(n,track),seats=maps[current].seats;
+ const tabs=[4,6,8].map(k=>'<button data-size="'+k+'" aria-pressed="'+(k===seats)+'" '+(!change||k<n?'disabled':'')+'>Bis '+k+'</button>').join('');
+ return '<div class="row map-tabs"><strong>Spielplan</strong>'+tabs+'</div><div class="tracks">'+['classic','bay','fort'].map(theme=>{
+  const i=maps.findIndex(m=>m.seats===seats&&m.theme===theme);
+  return '<button data-track="'+i+'" aria-pressed="'+(current===i)+'" '+(!change?'disabled':'')+'><span class="mini">'+preview('race',i,seats,safe)+'</span>'+maps[i].name+'<small>'+maps[i].step*seats+' Felder</small></button>';
  }).join('')+'</div><label class="safety"><input type="checkbox" id="safe" '+(safe?'checked ':'')+(!change?'disabled':'')+'> ★ Sichere Felder</label><p>'+(safe?'Auf Sternen dürfen mehrere Farben stehen. Dort wird niemand geschlagen.':'Auf der gesamten Laufbahn könnt ihr euch rauswerfen.')+'</p>';
+}
+function fleetList(sizes,used=[]){
+ const gone=used.map(ship=>ship.length);
+ return '<div class="fleet-list">'+sizes.map(n=>{
+  const index=gone.indexOf(n);if(index>=0)gone.splice(index,1);
+  return '<span class="'+(index>=0?'spent':'')+'" aria-label="Länge '+n+(index>=0?' erledigt':'')+'">'+'<i></i>'.repeat(n)+'</span>';
+ }).join('')+'</div>';
+}
+function shipSetup(change){
+ const v=navies[mode];
+ return '<h3>Regeln · 10 × 10 Felder</h3><div class="navies">'+navies.map(({name,sizes},i)=>
+  '<button data-mode="'+i+'" aria-pressed="'+(mode===i)+'" '+(!change?'disabled':'')+'>'+name+'<small>'+sizes.length+' Schiffe</small></button>').join('')+'</div>'+
+  fleetList(v.sizes)+'<p>'+v.rule+'</p><small>Reihen A–J · Spalten 1–10</small>';
 }
 function whoSetup(change){
  return '<div class="who-preview">'+preview('who')+'</div><h3>Identitäten</h3><div class="row">'+
@@ -44,7 +61,7 @@ function config(){
  $('nav').hidden=true;top.innerHTML=button('home','Zurück');
  const counts=games[type][1];
  app.innerHTML='<section class="setup"><div class="panel"><div class="row"><small>'+countsLabel(counts)+' SPIELER</small>'+button('rules','Regeln')+'</div><h1>'+games[type][0]+'</h1>'+
- (type==='race'?plans(localCount,true):type==='who'?whoSetup(true):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Online spielen</h2><p>Du spielst mit und lädst die anderen per Link oder Raumcode ein. Lass den Host-Tab offen.</p><form id="host"><input id="hostName" placeholder="Dein Name" maxlength="22" aria-label="Dein Name" value="'+esc(linkName)+'" required><button class="primary">Tisch erstellen</button></form><hr><h2>Am selben Gerät</h2><p>Ihr zieht abwechselnd auf diesem Bildschirm.</p><div class="row">'+counts.map(n=>'<button data-count="'+n+'" aria-pressed="'+(localCount===n)+'">'+n+'</button>').join('')+'</div>'+button('local','Lokal starten',true)+'</div></section>';
+ (type==='race'?plans(localCount,true):type==='ships'?shipSetup(true):type==='who'?whoSetup(true):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Online spielen</h2><p>Du spielst mit und lädst die anderen per Link oder Raumcode ein. Lass den Host-Tab offen.</p><form id="host"><input id="hostName" placeholder="Dein Name" maxlength="22" aria-label="Dein Name" value="'+esc(linkName)+'" required><button class="primary">Tisch erstellen</button></form><hr><h2>Am selben Gerät</h2><p>Ihr zieht abwechselnd auf diesem Bildschirm.</p><div class="row">'+counts.map(n=>'<button data-count="'+n+'" aria-pressed="'+(localCount===n)+'">'+n+'</button>').join('')+'</div>'+button('local','Lokal starten',true)+'</div></section>';
 }
 function header(){
  $('nav').hidden=true;
@@ -71,17 +88,18 @@ function lobby(){
  const host=role==='host',valid=games[type][1].includes(people.length),all=people.every(x=>x.online);
  app.innerHTML='<section class="setup"><div class="panel"><small>RAUM '+esc(room)+'</small><h1>'+games[type][0]+'</h1>'+
  (host?'<select id="choice" aria-label="Spiel wechseln">'+Object.entries(games).map(([id,[name,counts]])=>'<option value="'+id+'" '+(id===type?'selected':'')+' '+(people.length>counts.at(-1)?'disabled':'')+'>'+name+'</option>').join('')+'</select>':'')+
- (type==='race'?plans(Math.max(2,people.length),host):type==='who'?whoSetup(host):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Am Tisch</h2>'+roster()+
+ (type==='race'?plans(Math.max(2,people.length),host):type==='ships'?shipSetup(host):type==='who'?whoSetup(host):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Am Tisch</h2>'+roster()+
  '<p>'+(!all?'Ein Spieler ist offline.':!valid?'Benötigt werden '+countsLabel(games[type][1])+' Spieler.':host?'Alle verbunden.':'Warte auf den Start durch den Host.')+'</p>'+
  (host?button('begin','Partie starten',true,!valid||!all):'')+'<input readonly aria-label="Einladungslink" value="'+esc(url())+'"></div></section>';
 }
-function resetChoice(){source=null;promo=null}
+function resetChoice(){source=null;promo=null;marked=[]}
 function receive(snapshot){
  const changed=seq!==snapshot.seq||epoch!==snapshot.epoch;
- if(epoch!==snapshot.epoch)draft='';
- ({type,track,safe,randomNames,self,people,seq,epoch,s}=snapshot);
+ const newGame=epoch!==snapshot.epoch||!s;
+ if(newGame)draft='';
+ ({type,track,safe,randomNames,mode,self,people,seq,epoch,s}=snapshot);
  if(changed)resetChoice();
- if(s&&snapshot.seq===0&&s.type==='ships'&&changed)fleet=randomFleet();
+ if(s&&newGame&&s.type==='ships'){vertical=false;fleet=s.ready[self]?[]:randomFleet(mode)}
  if(!s){fleet=[];vertical=false}
 
  tell('');render();
@@ -94,17 +112,17 @@ function sync(){
   s=view(game,self);resetChoice();render();return;
  }
  const list=seats();
- const snap=i=>({type,track,safe,randomNames,self:i,people:list,epoch,seq,s:game?view(game,i):null});
+ const snap=i=>({type,track,safe,randomNames,mode,self:i,people:list,epoch,seq,s:game?view(game,i):null});
  for(let i=1;i<people.length;i++)if(list[i].online)net.send(people[i].id,snap(i));
  s=game?view(game,0):null;render();
 }
 function renameSeats(){if(role==='host')people.forEach((p,i)=>p.online=!i||net.connected(p.id))}
 function start(){
  if(role==='host'&&!seats().every(p=>p.online))throw Error('Noch nicht alle verbunden.');
- resetChoice();draft='';game=create(type,people.length,track,safe,randomNames);
+ resetChoice();draft='';game=create(type,people.length,track,safe,randomNames,mode);
  if(type==='race')firstRoll(game);
  if(type==='who')game.shared=role==='local';seq=0;epoch++;self=0;covered=false;
- fleet=type==='ships'?randomFleet():[];vertical=false;sync();
+ fleet=type==='ships'?randomFleet(mode):[];vertical=false;sync();
  if(type==='who'&&role==='local'){covered=true;render()}
 }
 function commit(i,a){
@@ -180,13 +198,24 @@ function who(){
  return '<div class="identities">'+cards+'</div>'+(s.winner!==null?'':'<p>'+text+'</p><div class="row">'+
  (canJudge?button('yes','Ja · weiterfragen')+button('no','Nein · wechseln')+button('solved','Erraten',true):canPlay()?button('pass','Zug abgeben'):'')+'</div>');
 }
+function nextSize(sizes,placed){
+ const left=[...sizes];
+ for(const ship of placed)left.splice(left.indexOf(ship.length),1);
+ return left[0];
+}
 function ships(){
- const p=self,other=1-p;
+ const p=self,other=1-p,v=navies[s.mode],sizes=v.sizes;
  if(!s.ready.every(Boolean)){
   if(s.ready[p])return '<div class="fleet">'+ocean(s.own)+'</div>';
-  return '<div class="fleet">'+ocean(fleet,[],[],[],'place')+'<div class="row">'+button('random','Zufällig')+button('clear','Leeren')+button('undo','Zurück',false,!fleet.length)+button('rotate',vertical?'Senkrecht ↓':'Waagerecht →',false,fleet.length===shipSizes.length)+'</div><p>'+(fleet.length===shipSizes.length?'Alle Schiffe platziert.':'Startfeld für Schiff mit '+shipSizes[fleet.length]+' Feldern wählen.')+'</p>'+button('ready','Flotte bestätigen',true,fleet.length!==shipSizes.length)+'</div>';
+  const full=fleet.length===sizes.length;
+  return '<div class="fleet">'+ocean(fleet,[],[],[],'place')+fleetList(sizes,fleet)+
+   '<div class="row">'+button('random','Zufällig')+button('clear','Leeren')+button('undo','Zurück',false,!fleet.length)+button('rotate',vertical?'Senkrecht ↓':'Waagerecht →',false,full)+'</div><p>'+
+   (full?'Flotte bereit. Klicke ein Schiff an, um es zu versetzen.':'Start für '+nextSize(sizes,fleet)+' Felder wählen. '+v.rule)+'</p>'+button('ready','Flotte bestätigen',true,!full)+'</div>';
  }
- return '<div class="waters"><div><h3>Gegnerisches Meer</h3>'+ocean([],s.shots[p],s.hits[p],s.sunk[p],canPlay()?'fire':'')+'</div><div><h3>Deine Flotte</h3>'+ocean(s.own,s.shots[other],s.hits[other],s.sunk[other])+'</div></div><p>× Treffer · Punkt = Wasser · Rot = versenkt</p>';
+ const salvo=v.salvo&&canPlay(),remaining=salvo?shotCount(s):0;
+ return '<div class="waters"><div><h3>Zielraster</h3>'+ocean([],s.shots[p],s.hits[p],s.sunk[p],canPlay()?'fire':'',marked)+
+  fleetList(sizes,s.sunk[p])+(salvo?'<div class="row">'+button('sendSalvo','Salve abfeuern · '+marked.length+'/'+remaining,true,marked.length!==remaining)+button('unmark','Abwählen',false,!marked.length)+'</div>':'')+
+  '</div><div><h3>Eigene Flotte</h3>'+ocean(s.own,s.shots[other],s.hits[other],s.sunk[other])+fleetList(sizes,s.sunk[other])+'</div></div><p>'+v.name+' · × Treffer · • Wasser · Rot = versenkt</p>';
 }
 function render(){
  if(role==='home')return home();
@@ -200,14 +229,14 @@ function render(){
  if(s.chain!=null)source=s.chain;
  else if(legal[0]?.[0]===-1)source=-1;
  const race=type==='race';
- const controls=race?'<div class="panel"><strong>'+tracks[s.track]+' · '+trackInfo(s).total+' Felder</strong><p>'+(safe?'★ Sichere Felder':'Ohne Schutzfelder')+'</p>'+
- (s.die?'<div class="row">'+legal.map(([i])=>button('run'+i,'Figur '+(i+1),true)).join('')+'</div>':button('roll','Würfeln',true,!canPlay()))+'</div>':'';
+ const controls=race?'<div class="panel"><strong>'+maps[s.track].name+' · '+trackInfo(s).total+' Felder</strong><p>'+(safe?'★ Sichere Felder':'Ohne Schutzfelder')+'</p>'+
+ (s.die&&!canPlay()?'<p>Figur wird gewählt …</p>':s.die?'<div class="row">'+legal.map(([i])=>button('run'+i,'Figur '+(i+1),true)).join('')+'</div>':button('roll','Würfeln',true,!canPlay()))+'</div>':'';
  const result=s.winner!==null?'<div class="panel"><h2>'+status()+'</h2><p>'+esc(s.reason)+'</p>'+(role==='guest'?'<p>Warte auf den Host.</p>':button('rematch','Noch einmal',true))+'</div>':'';
  const promote=promo?'<div class="promote"><b>Umwandeln</b>'+['q','r','b','n'].map((v,i)=>'<button data-promo="'+v+'" aria-label="'+['Dame','Turm','Läufer','Springer'][i]+'">'+chessman(v,self===1)+'</button>').join('')+button('cancel','Zurück')+'</div>':'';
  app.innerHTML='<div class="layout '+type+'-layout"><section class="surface"><div class="bar"><h2>'+games[type][0]+'</h2><strong style="--team:'+paint(s,s.turn)+'">'+status()+'</strong></div>'+
  (type==='who'?who():type==='ships'?ships():'<div class="play">'+board(s,{legal,source,flip:role!=='local'&&self===1})+promote+'</div>')+'</section><aside>'+result+
  (s.winner===null?controls:'')+(type==='chess'&&canPlay()&&s.claim?button('claim','Remis beanspruchen · '+s.claim):'')+roster()+
- (s.log.length?'<div class="panel log"><small>LETZTE ZÜGE</small>'+s.log.slice(0,4).map(([p,label])=>'<div><b>'+esc(people[p].name)+'</b><span>'+esc(label)+'</span></div>').join('')+'</div>':'')+
+ (s.log.length?'<div class="panel log"><small>LETZTE ZÜGE</small>'+s.log.slice(0,type==='ships'&&navies[mode].salvo?5:4).map(([p,label])=>'<div><b>'+esc(people[p].name)+'</b><span>'+esc(label)+'</span></div>').join('')+'</div>':'')+
  (role==='host'?button('lobby','Zurück zur Lobby'):role==='local'?button('lobby','Spielauswahl'):'')+'</aside></div>';
  if(writing&&$('#word'))$('#word').focus();
 }
@@ -234,10 +263,18 @@ async function handle(b){
   randomNames=d.who==='1';if(role==='host')sync();else render();return;
  }
  if(['yes','no','solved','pass'].includes(a)){action({kind:'reply',reply:a});return}
- if(d.game){role='config';type=d.game;localCount=2;track=0;render();return}
- if(d.count||d.track!=null){
+ if(d.game){role='config';type=d.game;localCount=2;track=0;mode=0;render();return}
+ if(d.count||d.track!=null||d.size||d.mode!=null){
+  if((role!=='config'&&role!=='host')||s)return;
   if(role==='config')linkName=$('#hostName').value;
-  if(d.count)localCount=+d.count;else track=+d.track;
+  if(d.count){
+   localCount=+d.count;
+   const seats=localCount<=4?4:localCount<=6?6:8;
+   track=maps.findIndex(m=>m.seats===seats&&m.theme===maps[track].theme);
+  }
+  else if(d.size)track=maps.findIndex(m=>m.seats===+d.size&&m.theme===maps[track].theme);
+  else if(d.mode!=null)mode=+d.mode;
+  else track=+d.track;
   if(role==='host')sync();else render();return;
  }
  if(a==='local'&&role==='config'){
@@ -261,28 +298,61 @@ async function handle(b){
  if(a?.startsWith('run')){run(+a.slice(3));return}
  if(a==='roll'||a==='claim'){action({kind:a});return}
  if(a==='uncover'){covered=false;render();return}
- if(a==='random')fleet=randomFleet();
+ if(a==='random')fleet=randomFleet(mode);
  if(a==='undo')fleet.pop();
  if(a==='clear')fleet=[];
  if(a==='rotate')vertical=!vertical;
  if(d.place!=null){
-  if(fleet.length===shipSizes.length)return tell('Mit „Leeren“ neu beginnen oder das letzte Schiff zurücknehmen.');
-  const ship=shipCells(+d.place,shipSizes[fleet.length],vertical);
-  if(!fits(fleet,ship))throw Error('Kein Platz. Halte auch diagonal ein Feld Abstand.');
+  const idx=fleet.findIndex(ship=>ship.includes(+d.place)),v=navies[mode];
+  if(idx>=0){
+   fleet.splice(idx,1);render();return;
+  }
+  const size=nextSize(v.sizes,fleet);
+  if(!size)return tell('Wähle ein Schiff aus, um es zu versetzen.');
+  const ship=shipCells(+d.place,size,vertical);
+  if(!ship.length)throw Error('Das Schiff würde über den Rand ragen.');
+  if(!fits(fleet,ship,mode))throw Error(['Ein Feld Abstand halten, auch diagonal.','Nur diagonale Berührung ist erlaubt.','Die Schiffe überlappen sich.'][mode]||'Die Schiffe überlappen sich.');
   fleet.push(ship);
  }
  if(a==='ready'){
-  action({kind:'fleet',fleet});
-  if(role==='local')fleet=covered&&!game.ready.every(Boolean)?randomFleet():[];
+  action({kind:'fleet',fleet:[...fleet].sort((a,b)=>b.length-a.length)});
+  if(role==='local')fleet=covered&&!game.ready.every(Boolean)?randomFleet(mode):[];
   return;
  }
- if(d.fire!=null){move(-1,+d.fire);return}
+ if(a==='unmark')marked=[];
+ if(a==='sendSalvo'){action({kind:'salvo',targets:[...marked]});return}
+ if(d.fire!=null){
+  if(!navies[mode].salvo){move(-1,+d.fire);return}
+  const i=+d.fire;
+  if(marked.includes(i))marked=marked.filter(x=>x!==i);
+  else if(marked.length<shotCount(s))marked.push(i);
+  else return tell('Erst ein Ziel abwählen oder die Salve abfeuern.');
+ }
  if(role!=='home')render();
 }
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('button');
  if(!b||b.disabled||b.type==='submit'&&b.form||busy)return;
  tell('');handle(b).catch(tell);
+});
+function clearHint(){
+ for(const el of app.querySelectorAll('.sea.legal,.sea.illegal'))el.classList.remove('legal','illegal');
+}
+function showPlacement(ev){
+ const tile=ev.target.closest('[data-place]');
+ if(!tile)return;
+ clearHint();
+ const start=+tile.dataset.place,existing=fleet.find(ship=>ship.includes(start));
+ if(existing)return;
+ const length=nextSize(navies[mode].sizes,fleet);
+ if(!length)return;
+ const cells=shipCells(start,length,vertical);
+ const hint=fits(fleet,cells,mode)?'legal':'illegal';
+ for(const id of cells.length?cells:[start])$('[data-place="'+id+'"]').classList.add(hint);
+}
+for(const event of ['pointerover','focusin'])app.addEventListener(event,showPlacement);
+for(const event of ['pointerout','focusout'])app.addEventListener(event,ev=>{
+ if(ev.target.closest('[data-place]'))clearHint();
 });
 app.addEventListener('change',ev=>{
  if(ev.target.id==='safe'){

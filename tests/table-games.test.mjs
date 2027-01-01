@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {layout,board} from '../docs/table-art.mjs';
-import {firstRoll,create,play,view,moves,trackInfo,trackCell,safeCell,randomFleet,goal,star,tips} from '../docs/table-rules.mjs';
+import {maps,navies,fits,shotCount,firstRoll,create,play,view,moves,trackInfo,trackCell,safeCell,randomFleet,goal,star,tips} from '../docs/table-rules.mjs';
 import {SQUARES} from '../docs/chess-engine.mjs';
 const go=(s,from,to,promotion)=>play(s,s.turn,{kind:'move',from,to,promotion});
 const roll=(s,n)=>play(s,s.turn,{kind:'roll'},()=>n);
@@ -51,7 +51,7 @@ test('tisch: Mühlenbildung, Schutz, Fliegen, Partieende',()=>{
  s.take=true;go(s,-1,1);assert.equal(s.winner,1);
 });
 test('tisch: sichere Felder schützen genau auf Sternen, alle Pläne und Besetzungen',()=>{
- for(const safe of [true,false])for(const n of [2,3,4,5,6,7,8])for(const track of [0,1,2,3]){
+ for(const safe of [true,false])for(const n of [2,3,4,5,6,7,8])for(const track of maps.keys()){
   const s=create('race',n,track,safe),{total,starts,step}=trackInfo(s);
   assert.equal(new Set(starts).size,n);
   const target=step/2;
@@ -126,10 +126,10 @@ test('Zufallskarten ohne Wiederholung und große Spielpläne',()=>{
 });
 
 test('Bretter: Abstände, Reihenfolge, Einmündung und alle vier Zielfelder',()=>{
- for(let n=2;n<=8;n++)for(const t of [0,1,2,3]){
+ for(let n=2;n<=8;n++)for(const t of maps.keys()){
   const s=create('race',n,t),{step,total,starts,stations}=trackInfo(s);
   const {loop,arms,unit}=layout(s);
-  assert.equal(total,[40,48,64,80][s.track]);assert.ok(stations>=n);
+  assert.equal(total,[40,48,64,80,40,48,48,48,60][s.track]);assert.ok(stations>=n);
   assert.equal(loop.length,total);
   const cells=loop.concat(arms.flatMap(x=>[...x.lane,...x.yard]));
   const distance=([x,y],[a,b])=>Math.hypot(x-a,y-b)/unit;
@@ -181,4 +181,92 @@ test('Feldzahlen und Material aller Duellbretter',()=>{
   if(name==='chess')assert.equal(s.fen.split(' ')[0].match(/[a-z]/gi).length,32);
  }
  assert.equal(randomFleet().flat().length,30);
+});
+
+test('Drei verschiedene Pläne je Größe, alle bis ins Ziel spielbar',()=>{
+ for(const seats of [4,6,8]){
+  const plans=maps.filter(m=>m.seats===seats);
+  assert.equal(plans.length,3);assert.equal(new Set(plans.map(m=>m.theme)).size,3);
+ }
+ let seed=565;
+ const dice=()=>1+((seed=(seed*16807)%2147483647)%6);
+ for(const [i,{seats,theme}] of maps.entries())for(const safe of [false,true]){
+  const s=create('race',seats,i,safe);
+  assert.equal(trackInfo(s).theme,theme);
+  for(let turn=0;turn<4000&&s.winner===null;turn++){
+   roll(s,dice());
+   if(s.die)go(s,...moves(s)[0]);
+  }
+  assert.ok(s.winner>=0&&s.winner!==null);
+  const total=trackInfo(s).total;
+  assert.deepEqual(s.board[s.winner].sort((a,b)=>a-b),[total,total+1,total+2,total+3]);
+ }
+});
+const battle=mode=>{
+ const s=create('ships',2,0,false,false,mode);
+ for(const p of [0,1])play(s,p,{kind:'fleet',fleet:randomFleet(mode)});
+ return s;
+};
+test('Schiffe: Überlappung, Seitenabstand und diagonaler Kontakt je Variante',()=>{
+ for(const [i,v] of navies.entries()){
+  assert.equal(fits([[11,12]],[12,13],i),false);
+  assert.equal(fits([[11,12]],[21,22],i),i>=2);
+  assert.equal(fits([[11,12]],[23,24],i),i!==0);
+  assert.ok(fits([[11,12]],[14,15],i));
+  const s=battle(i);
+  assert.deepEqual(s.fleets[0].map(x=>x.length),v.sizes);
+  assert.equal(s.fleets[1].flat().length,[30,24,17,17][i]);
+  assert.throws(()=>play(s,0,{kind:'fleet',fleet:randomFleet(i)}));
+  assert.equal(view(s,1).fleets,undefined);assert.deepEqual(view(s,1).own,s.fleets[1]);
+  const invalid=create('ships',2,0,false,false,i);
+  const f=randomFleet(i);f[0]=[9,10,11,12,13];
+  assert.throws(()=>play(invalid,0,{kind:'fleet',fleet:f}));
+  assert.throws(()=>play(invalid,0,{kind:'move',from:-1,to:0}));
+ }
+});
+test('Schiffe: Treffer, Fehlschuss, Zugwechsel und versteckte Positionen',()=>{
+ for(const i of [0,1,2]){
+  const s=battle(i),enemy=s.fleets[1],j=enemy[0][0];
+  go(s,-1,j);assert.equal(s.turn,i===2?1:0);
+  assert.equal(s.log[0][1].includes('Flugzeugträger'),i===2);
+  assert.deepEqual(view(s,0).hits[0],[j]);assert.deepEqual(view(s,0).sunk[0],[]);
+  const water=Array.from({length:100},(_,j)=>j).find(j=>!s.fleets[1-s.turn].flat().includes(j));
+  go(s,-1,water);assert.equal(s.turn,i===2?0:1);
+  while(s.winner===null){
+   const t=s.turn;
+   go(s,-1,s.fleets[1-t].flat().find(j=>!s.shots[t].includes(j)));
+  }
+  const winner=i===2?0:1;
+  assert.equal(s.winner,winner);assert.equal(view(s,winner).sunk[winner].length,navies[i].sizes.length);
+ }
+});
+test('Salve: gemeinsam auswerten, Sinken verringert nächste Salve, keine Teilzüge',()=>{
+ const s=battle(3),fire=targets=>play(s,s.turn,{kind:'salvo',targets});
+ assert.throws(()=>go(s,-1,3));
+ for(const bad of [[1,2,3],[0,0,1,2,3],[0,1,2,3,100],[0,1,2,3,4,5]])assert.throws(()=>fire(bad));
+ assert.deepEqual(s.shots,[[],[]]);fire(s.fleets[1][0]);
+ assert.equal(s.turn,1);assert.equal(shotCount(view(s,1)),4);
+ assert.throws(()=>fire(s.fleets[0][0]));
+ while(s.winner===null){
+  const t=s.turn,available=Array.from({length:100},(_,i)=>i);
+  const order=[...new Set([...s.fleets[1-t].flat(),...available])];
+  fire(order.filter(j=>!s.shots[t].includes(j)).slice(0,shotCount(view(s,t))));
+ }
+ assert.equal(s.winner,0);assert.equal(view(s,0).sunk[0].length,5);
+});
+
+test('Bretter: Zugpflicht und keine Züge auf belegte eigene Felder',()=>{
+ for(const i of maps.keys()){
+  const s=create('race',maps[i].seats,i),{total}=trackInfo(s);
+  s.board[0]=[0,4,total+2,-1];roll(s,4);
+  assert.deepEqual(moves(s),[[1,8]]);assert.throws(()=>go(s,0,4));go(s,1,8);
+  assert.equal(s.turn,1);
+ }
+});
+test('Mühle, Dame und Sternhalma: die gegnerische Seite darf keinen Zug ausführen',()=>{
+ for(const type of ['mill','draughts','halma']){
+  const s=create(type),[from,to]=moves(s)[0],before=structuredClone(s);
+  assert.throws(()=>play(s,1,{kind:'move',from,to}));assert.deepEqual(s,before);
+  go(s,from,to);assert.equal(s.turn,1);
+ }
 });
