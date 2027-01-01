@@ -68,23 +68,6 @@ export function realmArt(theme,loop,unit){
   '<polygon points="'+points+'" stroke="var(--inlay)" stroke-width="'+unit*.075+'"/>';
 }
 
-const helms={
- blossom:'M3 16Q0 11 2 6Q6 6 9 9Q9 4 14 2Q19 4 19 9Q22 6 26 6Q28 11 25 16L14 12Z',
- vale:'M3 15L5 8L10 6L14 0L17 6L23 9L25 16L20 12L8 12Z',
- grove:'M3 16L0 3L6 8L10 6L14 3L18 6L22 8L28 3L25 16L20 12L8 12Z',
- frost:'M3 16L4 10L0 6L8 7L14 2L20 7L28 6L24 10L25 16L14 12Z'
-};
-export function sentinel(theme,color,number){
- return '<svg class="sentinel" aria-hidden="true" viewBox="0 0 28 32" style="color:'+color+'">'+
-  '<g stroke="#191d25" stroke-linejoin="round" stroke-width="1.25" fill="currentColor">'+
-  '<path d="M7 16Q8 21 4 26Q1 32 14 31Q27 32 24 26Q20 21 21 16Z"/><path fill="#101321" opacity=".35" stroke="none" d="M18 21Q24 29 9 30Q28 33 22 26L21 19Z"/>'+
-  '<path d="M3 16Q4 5 14 5Q24 5 25 16Q23 21 14 21Q5 21 3 16Z" fill="#19242c"/>'+
-  '<path d="'+helms[theme]+'"/></g>'+
-  '<path fill="#fff" opacity=".55" d="M5 11L13 5L11 9ZM5 23L8 19L10 20L7 25Z"/>'+
-  '<path fill="#ffe99d" d="M7 13L12 14L11 17H8ZM21 13L16 14L17 17H20Z"/>'+
-  '<path fill="#ffefb5" stroke="#483929" stroke-width=".6" d="M14 6L16 9L14 12L12 9Z"/>'+
-  '<text x="14" y="29" text-anchor="middle" fill="#151921" font-family="system-ui" font-size="11" font-weight="900">'+number+'</text></svg>';
-}
 const emblems={
  blossom:'M12 12C-2 12 4 22 12 14C20 22 26 12 12 12C26 12 20 2 12 10C4 2 -2 12 12 12Z',
  vale:'M12 21V10M12 16Q3 16 3 7Q12 7 12 16M12 12Q12 3 21 3Q21 12 12 12',

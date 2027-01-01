@@ -1,3 +1,5 @@
+import {camp} from './table-camp.mjs';
+import {playMotion} from './table-motion.mjs';
 import {effect,moveSound,unlockSound,toggleSound,soundOn} from './table-sounds.mjs';
 import {simulateThrow,showThrow} from './dice-cup.mjs';
 import {createNetwork} from './elimination-net.mjs';
@@ -55,16 +57,22 @@ function shipSetup(change){
   '<button data-mode="'+i+'" aria-pressed="'+(mode===i)+'" '+(!change?'disabled':'')+'>'+name+'<small>'+sizes.length+' Schiffe</small></button>').join('')+'</div>'+
   fleetList(v.sizes)+'<p>'+v.rule+'</p><small>Reihen A–J · Spalten 1–10</small>';
 }
-function whoSetup(change){
- return '<div class="who-preview">'+preview('who')+'</div><h3>Identitäten</h3><div class="row">'+
+function whoSetup(change,scene){
+ return scene+'<h3>Identitäten</h3><div class="row">'+
  ['Selbst vergeben','Zufällig ziehen'].map((name,i)=>'<button data-who="'+i+'" aria-pressed="'+(randomNames===!!i)+'" '+(change?'':'disabled')+'>'+name+'</button>').join('')+'</div><p>'+
  (randomNames?'Aus einem Vorrat von Berufen, Tieren, Dingen und Fantasiewesen.':'Jeder schreibt dem nächsten Spieler einen Namen oder Begriff auf die Karte.')+'</p>';
+}
+let atFire=[];
+function lobbyFire(players){
+ const scene=camp(players,null,role==='config'?-1:self,app.querySelector('.identities:not(.playing)')?atFire:[]);
+ atFire=players.filter(p=>p.online!==false).map(p=>p.name);
+ return scene;
 }
 function config(){
  $('nav').hidden=true;top.innerHTML=audioButton()+button('home','Zurück');
  const counts=games[type][1];
- app.innerHTML='<section class="setup"><div class="panel"><div class="row"><small>'+countsLabel(counts)+' SPIELER</small>'+button('rules','Regeln')+'</div><h1>'+games[type][0]+'</h1>'+
- (type==='race'?plans(localCount,true):type==='ships'?shipSetup(true):type==='who'?whoSetup(true):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Online spielen</h2><p>Du spielst mit und lädst die anderen per Link oder Raumcode ein. Lass den Host-Tab offen.</p><form id="host"><input id="hostName" placeholder="Dein Name" maxlength="22" aria-label="Dein Name" value="'+esc(linkName)+'" required><button class="primary">Tisch erstellen</button></form><hr><h2>Am selben Gerät</h2><p>Ihr zieht abwechselnd auf diesem Bildschirm.</p><div class="row">'+counts.map(n=>'<button data-count="'+n+'" aria-pressed="'+(localCount===n)+'">'+n+'</button>').join('')+'</div>'+button('local','Lokal starten',true)+'</div></section>';
+ app.innerHTML='<section class="setup'+(type==='who'?' camp-setup':'')+'"><div class="panel"><div class="row"><small>'+countsLabel(counts)+' SPIELER</small>'+button('rules','Regeln')+'</div><h1>'+games[type][0]+'</h1>'+
+ (type==='race'?plans(localCount,true):type==='ships'?shipSetup(true):type==='who'?whoSetup(true,lobbyFire(Array.from({length:localCount},(_,i)=>({name:'Spieler '+(i+1),online:true})))):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Online spielen</h2><p>Du spielst mit und lädst die anderen per Link oder Raumcode ein. Lass den Host-Tab offen.</p><form id="host"><input id="hostName" placeholder="Dein Name" maxlength="22" aria-label="Dein Name" value="'+esc(linkName)+'" required><button class="primary">Tisch erstellen</button></form><hr><h2>Am selben Gerät</h2><p>Ihr zieht abwechselnd auf diesem Bildschirm.</p><div class="row">'+counts.map(n=>'<button data-count="'+n+'" aria-pressed="'+(localCount===n)+'">'+n+'</button>').join('')+'</div>'+button('local','Lokal starten',true)+'</div></section>';
 }
 function header(){
  $('nav').hidden=true;
@@ -86,15 +94,16 @@ function roster(){
    if(type==='ships')details=!s.ready.every(Boolean)?s.ready[i]?'Bereit':'Platziert':s.sunk[i].length+' versenkt';
   }
   const active=s&&s.winner===null&&s.turn===i&&(type!=='ships'||s.ready.every(Boolean));
-  return '<div class="player '+(active?'active':'')+'" style="--team:'+paint({type},i)+'">'+mascot(i)+'<div><strong>'+esc(p.name)+(role!=='local'&&i===self?' (du)':'')+'</strong><small>'+(!p.online&&role!=='local'&&!(type==='race'&&s?.order?.includes(i))?'Offline':(i===0&&role!=='local'?'Host · ':'')+(details||'Bereit'))+'</small></div>'+
+  return '<div class="player '+(active?'active':'')+'" style="--team:'+paint({type},i)+'">'+mascot(i,type==='race'||type==='who')+'<div><strong>'+esc(p.name)+(role!=='local'&&i===self?' (du)':'')+'</strong><small>'+(!p.online&&role!=='local'&&!(type==='race'&&s?.order?.includes(i))?'Offline':(i===0&&role!=='local'?'Host · ':'')+(details||'Bereit'))+'</small>'+
+   (type==='who'&&s?.cards[i]?'<div class="card-label">'+esc(s.cards[i])+'</div>':'')+'</div>'+
    (role==='host'&&!s&&i?'<button data-kick="'+i+'" aria-label="Entfernen">×</button>':'')+'</div>';
  }).join('')+'</div>';
 }
 function lobby(){
  const host=role==='host',valid=games[type][1].includes(people.length),all=people.every(x=>x.online);
- app.innerHTML='<section class="setup"><div class="panel"><small>RAUM '+esc(room)+'</small><h1>'+games[type][0]+'</h1>'+
+ app.innerHTML='<section class="setup'+(type==='who'?' camp-setup':'')+'"><div class="panel"><small>RAUM '+esc(room)+'</small><h1>'+games[type][0]+'</h1>'+
  (host?'<select id="choice" aria-label="Spiel wechseln">'+Object.entries(games).map(([id,[name,counts]])=>'<option value="'+id+'" '+(id===type?'selected':'')+' '+(people.length>counts.at(-1)?'disabled':'')+'>'+name+'</option>').join('')+'</select>':'')+
- (type==='race'?plans(Math.max(2,people.length),host):type==='ships'?shipSetup(host):type==='who'?whoSetup(host):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Am Tisch</h2>'+roster()+
+ (type==='race'?plans(Math.max(2,people.length),host):type==='ships'?shipSetup(host):type==='who'?whoSetup(host,lobbyFire(people)):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Am Tisch</h2>'+roster()+
  '<p>'+(!all?'Ein Spieler ist offline.':!valid?'Benötigt werden '+countsLabel(games[type][1])+' Spieler.':host?'Alle verbunden.':'Warte auf den Start durch den Host.')+'</p>'+
  (host?button('begin','Partie starten',true,!valid||!all):'')+'<input readonly aria-label="Einladungslink" value="'+esc(url())+'"></div></section>';
 }
@@ -103,13 +112,22 @@ let playback=null;
 function stopPlayback(){
  playback?.abort();playback=null;app.inert=false;
 }
-function present(shot,changed=true){
+function present(shot,prior=null,changed=true){
  if(!changed&&playback)return;
+ // A faster peer may send a second move while this tab still shows the first.
+ // Skip the outdated positions instead of animating a stale board.
+ if(playback)prior=null;
  stopPlayback();
- if(!shot||s?.type!=='race'){render();return}
+ const dice=shot&&s?.type==='race';
+ const sound=prior&&s&&!dice?moveSound(prior,s,self,role==='local'):null;
+ if(!dice&&!(sound&&['race','who'].includes(s.type))){
+  if(sound)effect(sound);
+  render();return;
+ }
  const controller=playback=new AbortController();
  app.inert=true;
- showThrow(shot,{signal:controller.signal}).catch(tell).finally(()=>{
+ const job=dice?showThrow(shot,{signal:controller.signal}):playMotion(app,prior,s,sound,controller.signal);
+ job.catch(tell).finally(()=>{
   if(playback!==controller)return;
   playback=null;app.inert=false;render();
  });
@@ -117,14 +135,14 @@ function present(shot,changed=true){
 function receive(snapshot){
  const prior=s,changed=seq!==snapshot.seq||epoch!==snapshot.epoch;
  const newGame=epoch!==snapshot.epoch||!s;
+ const consecutive=!newGame&&snapshot.seq===seq+1;
  if(newGame)draft='';
  ({type,track,safe,randomNames,mode,self,people,seq,epoch,s}=snapshot);
  if(changed)resetChoice();
  if(s&&newGame&&s.type==='ships'){vertical=false;fleet=s.ready[self]?[]:randomFleet(mode)}
  if(!s){fleet=[];vertical=false}
 
- if(changed&&!snapshot.shot&&s)effect(moveSound(newGame?null:prior,s,self));
- tell('');present(snapshot.shot,changed);
+ tell('');present(consecutive?snapshot.shot:null,consecutive?prior:null,changed);
 }
 function sync(shot=null,acted=false){
  const old=s;
@@ -133,15 +151,13 @@ function sync(shot=null,acted=false){
   self=game.type==='ships'&&!game.ready.every(Boolean)?(game.ready[0]?1:0):game.turn;
   covered=['ships','who'].includes(game.type)&&game.winner===null&&self!==prior;
   s=view(game,self);resetChoice();
-  if(acted&&!shot)effect(moveSound(old,s,self,true));
-  present(shot);return;
+  present(shot,acted?old:null);return;
  }
  const list=seats();
  const snap=i=>({shot,type,track,safe,randomNames,mode,self:i,people:list,epoch,seq,s:game?view(game,i):null});
  for(let i=1;i<people.length;i++)if(list[i].online)net.send(people[i].id,snap(i));
  s=game?view(game,0):null;
- if(acted&&!shot)effect(moveSound(old,s,self));
- present(shot);
+ present(shot,acted?old:null);
 }
 function renameSeats(){if(role==='host')people.forEach((p,i)=>p.online=!i||net.connected(p.id))}
 function start(){
@@ -217,16 +233,13 @@ function who(){
  if(!s.ready.every(Boolean)){
   if(s.ready[self])return '<div class="pass"><h2>Karte vergeben</h2><p>Warte auf die anderen Spieler.</p></div>';
   const i=(self+1)%s.n;
-  return '<form id="assign" class="pass">'+mascot(i)+'<h2>Karte für '+esc(people[i].name)+'</h2><input id="word" aria-label="Geheime Identität" placeholder="Name oder Begriff" maxlength="52" required autocomplete="off" value="'+esc(draft)+'"><button class="primary">Verdeckt abgeben</button></form>';
+  return '<form id="assign" class="pass">'+mascot(i,true)+'<h2>Karte für '+esc(people[i].name)+'</h2><input id="word" aria-label="Geheime Identität" placeholder="Name oder Begriff" maxlength="52" required autocomplete="off" value="'+esc(draft)+'"><button class="primary">Verdeckt abgeben</button></form>';
  }
  const judge=(s.turn+s.n-1)%s.n;
  const canJudge=role==='local'||self===judge||self===0&&s.turn!==0;
- const cards=s.cards.map((name,i)=>{
-  const done=s.order.indexOf(i);
-  return '<div class="person '+(i===s.turn&&s.winner===null?'asks':'')+'" style="--team:'+paint(s,i)+'"><strong>'+esc(name||'❓')+'</strong>'+mascot(i)+'<b>'+esc(people[i].name)+(self===i&&role!=='local'?' (du)':'')+'</b><small>'+(done>=0?'✓ Platz '+(done+1):s.turn===i?'Fragt gerade':'')+'</small></div>';
- }).join('');
+ const cards=camp(people,s,self);
  const text=role==='local'?'Stell eine Ja-Nein-Frage und trage die Antwort der Gruppe ein.':canPlay()?'Frag über Discord. '+esc(people[judge].name)+' bestätigt die Antwort.':canJudge?'Beantworte die Frage über Discord und bestätige das Ergebnis.':'Die Gruppe antwortet über Discord.';
- return '<div class="identities">'+cards+'</div>'+(s.winner!==null?'':'<p>'+text+'</p><div class="row">'+
+ return cards+(s.winner!==null?'':'<p>'+text+'</p><div class="row">'+
  (canJudge?button('yes','Ja · weiterfragen')+button('no','Nein · wechseln')+button('solved','Erraten',true):canPlay()?button('pass','Zug abgeben'):'')+'</div>');
 }
 function nextSize(sizes,placed){
@@ -255,7 +268,7 @@ function render(){
  header();renameSeats();
  if(!people.length){app.innerHTML='<h2>Verbindung zum Tisch …</h2>';return}
  if(!s)return lobby();
- if(covered){app.innerHTML='<div class="panel pass">'+mascot(self)+'<h2>Weitergeben an '+esc(people[self].name)+'</h2>'+button('uncover','Bereit',true)+'</div>';return}
+ if(covered){app.innerHTML='<div class="panel pass">'+mascot(self,type==='who')+'<h2>Weitergeben an '+esc(people[self].name)+'</h2>'+button('uncover','Bereit',true)+'</div>';return}
  legal=canPlay()?moves(s):[];
  if(s.chain!=null)source=s.chain;
  else if(legal[0]?.[0]===-1)source=-1;

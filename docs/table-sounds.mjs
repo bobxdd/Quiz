@@ -28,8 +28,48 @@ const surfaces={
  card:[245,.105,.94,.87],slide:[980,.11,.92,.72],win:[620,.25,.21,1.04]
 };
 const cache=new Map();
+// A short voiced mascot chirp. Excite three changing vocal resonances with
+// a pulse train: bright rising "yay" vs. nasal, descending "n-ei-n".
+function voice(yes){
+ const rate=ctx.sampleRate,b=ctx.createBuffer(1,Math.floor(rate*(yes?.455:.49)),rate);
+ const samples=b.getChannelData(0);
+ // time fraction, pitch, formants, loudness
+ const keys=yes?[
+  [0,275,310,2900,3580,.34],[.14,345,400,2680,3420,.65],[.36,473,775,2040,3140,1],
+  [.62,441,660,2350,3190,.96],[.88,385,385,2810,3440,.68],[1,396,320,2860,3510,0]
+ ]:[
+  [0,316,295,1100,1880,.56],[.19,301,302,1190,1960,.61],[.30,286,900,1510,2870,1],
+  [.57,211,665,1890,2880,.91],[.75,179,340,2490,3200,.69],[.85,165,280,1190,1950,.59],[1,150,260,1160,1900,0]
+ ];
+ const poles=[100,142,201].map(bw=>Math.exp(-Math.PI*bw/rate));
+ const last=[0,0,0],older=[0,0,0];
+ let phase=1,seg=0,peak=.001;
+ for(let i=0;i<samples.length;i++){
+  const t=i/samples.length;
+  if(t>keys[seg+1][0])seg++;
+  const left=keys[seg],right=keys[seg+1],u=(t-left[0])/(right[0]-left[0]);
+  const interp=k=>left[k]+(right[k]-left[k])*u;
+  phase+=(interp(1)+3*Math.sin(t*21))/rate;
+  const pulse=phase>=1?1:0;
+  phase-=pulse;
+  let sum=0;
+  for(let k=0;k<3;k++){
+   const w=2*Math.PI*interp(k+2)/rate,r=poles[k];
+   const out=pulse*Math.sin(w)+2*r*Math.cos(w)*last[k]-r*r*older[k];
+   older[k]=last[k];last[k]=out;
+   sum+=out*[1,.45,.17][k];
+  }
+  samples[i]=sum*interp(5)*Math.min(1,t*45);
+  peak=Math.max(peak,Math.abs(samples[i]));
+ }
+ for(let i=0;i<samples.length;i++)samples[i]=.81*samples[i]/peak;
+ return b;
+}
 function sample(kind){
  if(cache.has(kind))return cache.get(kind);
+ if(kind==='yay'||kind==='nay'){
+  const b=voice(kind==='yay');cache.set(kind,b);return b;
+ }
  const [hz,length,noise,end]=surfaces[kind];
  const rate=ctx.sampleRate,b=ctx.createBuffer(1,Math.ceil(rate*length),rate),out=b.getChannelData(0);
  let phase=0,low=0;
@@ -55,6 +95,8 @@ export function effect(kind,strength=1){
  if(!enabled||!master||ctx.state!=='running'||document.hidden)return;
  try{
   switch(kind){
+   case 'yay':case 'nay':knock(kind,.71);break;
+   case 'step':knock('piece',.31,0,1.32);break;
    case 'capture':knock('piece',.78);knock('hit',.8,.055);knock('piece',.38,.13,1.36);break;
    case 'lost':knock('hit',.54);knock('lost',.92,.045);knock('piece',.25,.18,.65);break;
    case 'die':knock('die',strength);knock('piece',.36*strength,0,.72);break;
@@ -72,6 +114,10 @@ export function moveSound(before,after,self,shared=false){
  if(after.type==='race'){
   const victim=after.board.findIndex((team,i)=>team.some((v,j)=>v===-1&&before.board[i][j]>=0));
   if(victim>=0)return !shared&&victim===self?'lost':'capture';
+ }
+ if(after.type==='who'&&before.ready.every(Boolean)){
+  if(after.lastReply==='yes'||after.lastReply==='solved')return 'yay';
+  if(after.lastReply==='no')return 'nay';
  }
  if(after.winner!==null)return 'win';
  switch(after.type){

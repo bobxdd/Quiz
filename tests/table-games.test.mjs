@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {layout,board} from '../docs/table-art.mjs';
 import {maps,navies,fits,shotCount,roll as fairRoll,firstRoll,create,play,view,moves,trackInfo,trackCell,safeCell,randomFleet,goal,star,tips} from '../docs/table-rules.mjs';
+import {racePath} from '../docs/table-motion.mjs';
+import {camp,places,seatFor} from '../docs/table-camp.mjs';
+import {suits} from '../docs/table-mascots.mjs';
+import {moveSound} from '../docs/table-sounds.mjs';
 import {SQUARES} from '../docs/chess-engine.mjs';
 const go=(s,from,to,promotion)=>play(s,s.turn,{kind:'move',from,to,promotion});
 const roll=(s,n)=>play(s,s.turn,{kind:'roll'},()=>n);
@@ -367,4 +371,58 @@ test('Platzierung nach einer Sechs, übersprungene Plätze und Abschluss der Par
  assert.deepEqual(s.order,[0,2,3,1]);assert.equal(s.winner,0);
  assert.throws(()=>roll(s,6));
  assert.deepEqual(create('race',4).order,[]);
+});
+
+
+test('Maskottchen folgen dem Weg vom Haus bis ins Ziel auf jedem Brett',()=>{
+ for(const [t,{seats}] of maps.entries()){
+  const s=create('race',seats,t),{total,starts}=trackInfo(s);
+  const {loop,arms}=layout(s),arm=p=>arms.find(a=>a.p===p);
+  const move=(n,to)=>{
+   roll(s,n);const before=view(s,0);
+   go(s,2,to);return racePath(before,view(s,0));
+  };
+  assert.deepEqual(move(6,0).path,[arm(0).yard[2],loop[starts[0]]]);
+  s.board[0][2]=starts[1]-3;s.board[1][3]=0;
+  const hit=move(3,starts[1]);
+  assert.deepEqual(hit.victim,{key:'1-3',home:arm(1).yard[3]});
+  assert.deepEqual(hit.path,loop.slice(starts[1]-3,starts[1]+1));
+  assert.equal(s.turn,1);s.board[1][2]=total-2;
+  const home=move(5,total+3);
+  assert.ok(home.goal);
+  assert.deepEqual(home.path,[loop[starts[1]-2],loop[starts[1]-1],...arm(1).lane]);
+ }
+});
+test('Sitzkreis mit festen Plätzen, geschützten Namen und einzelnem Beitritt',()=>{
+ assert.equal(new Set(suits).size,8);
+ assert.equal(new Set(places.map(String)).size,8);
+ for(let self=0;self<8;self++){
+  assert.equal(seatFor(self,self),0);
+  assert.equal(new Set(places.map((_,i)=>seatFor(i,self))).size,8);
+  for(let i=0;i<8;i++)assert.equal((seatFor(i,self)+seatFor(self,0))%8,seatFor(i,0));
+ }
+ const players=places.map((_,i)=>({name:'<Gast '+i+'>',online:true}));
+ for(let n=1;n<=8;n++){
+  const circle=camp(players.slice(0,n),null,-1,players.slice(0,n-1).map(p=>p.name));
+  assert.equal(circle.match(/class="cushion"/g).length,n);
+  assert.equal(circle.match(/ arriving"/g).length,1);
+  assert.ok(circle.includes('arriving" data-seat="'+(n-1)+'"'));
+  assert.ok(!circle.includes('<Gast'));
+ }
+});
+test('Wer bin ich? Reaktionen folgen bestätigten Antworten, eigene Karte bleibt geheim',()=>{
+ const s=create('who',3,1,false,true);
+ const players=places.slice(0,3).map((_,i)=>({name:'Gast '+i,online:true}));
+ s.identities[0]='GeheimerBegriff';
+ assert.ok(!camp(players,view(s,0),0).includes(s.identities[0]));
+ for(const [reply,expected] of [['yes','yay'],['no','nay'],['solved','yay']]){
+  const before=view(s,0);
+  assert.throws(()=>play(s,s.turn,{kind:'reply',reply}));
+  assert.deepEqual(view(s,0),before);
+  play(s,(s.turn+2)%3,{kind:'reply',reply});
+  assert.equal(moveSound(before,view(s,0),0),expected);
+ }
+ assert.deepEqual(s.order,[1]);
+ assert.equal(view(s,0).cards[0],'');
+ assert.equal(view(s,1).cards[1],s.identities[1]);
 });

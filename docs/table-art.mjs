@@ -1,11 +1,11 @@
-import {realms,realmArt,sentinel,emblem} from './table-realms.mjs';
+import {realms,realmArt,emblem} from './table-realms.mjs';
 import {Chess,SQUARES} from './chess-engine.mjs';
 import {star,goal,millLines,trackInfo,trackCell,safeCell,coord,create} from './table-rules.mjs';
 export const colors=['#eee3c7','#e48172','#82cbb5','#efbd56','#bd99eb','#80bfdb','#ff98be','#a6da64'];
-const lacquer=['#ff635c','#ffda52','#45d190','#62a8ff','#b68aff','#ff87c7','#ff943e','#52dee3'];
-export const paint=(s,p)=>s.type==='race'?lacquer[p]:s.type==='chess'&&p===1?'#abb5ba':colors[p];
+import {suits as lacquer,mascot,pawn} from './table-mascots.mjs';
+export {mascot};
+export const paint=(s,p)=>(s.type==='race'||s.type==='who')?lacquer[p]:s.type==='chess'&&p===1?'#abb5ba':colors[p];
 const series=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
-export const mascot=p=>'<img alt="" class="mascot" src="./characters/'+['rogue','blades','mage','druid'][p%4]+'.webp">';
 const names={k:'König',q:'Dame',r:'Turm',b:'Läufer',n:'Springer',p:'Bauer'};
 const shapes={
  k:'M32 5v15M24 11h16M21 45C18 36 7 28 16 22Q22 18 32 25Q42 18 48 22C57 28 46 36 43 45Z M32 26v14',
@@ -108,7 +108,7 @@ export function board(s,{legal=[],source=null,flip=false,preview=false}={}){
    const stack=pieces||[],[p,i]=stack.find(x=>x[0]===s.turn)||stack[0]||[];
    const m=legal.find(([idx])=>idx===i&&p===s.turn);
    const dst=legal.find(([,d])=>trackCell(s,s.turn,d)===id);
-   const pick=m||dst,content=stack.length>1?'<span class="stack">'+stack.map(([owner,num])=>token(lacquer[owner],num+1)).join('')+'</span>':pieces?(realm?sentinel(theme,lacquer[p],i+1):token(lacquer[p],String(i+1),'runner')):base;
+   const pick=m||dst,content=stack.length>1?'<span class="stack">'+stack.map(([owner,num])=>pawn(owner,num)).join('')+'</span>':pieces?pawn(p,i):base;
    const safe=safeCell(s,id),label=stack.map(([a,j])=>'Spieler '+(a+1)+' · Figur '+(j+1)).join(', ');
    const style=pos(...point,unit*(realm?.91:.85))+';--size:'+unit+'cqw;--goal:'+(lacquer[home]||'#88948e');
    return '<'+tag+' class="spot track '+cls+(home>=0?' tint':'')+(safe?' safe':'')+(m?' pick':dst?' target':'')+'" style="'+style+'" '+(pick?'data-run="'+pick[0]+'"':'')+' aria-label="'+(label||base||'Feld '+(id+1))+(safe?' Schutzfeld':'')+'">'+(realm&&!content&&!cls&&id%step===(s.safe?2:step/2)?emblem(theme):content)+'</'+tag+'>';
@@ -151,7 +151,7 @@ export function ocean(fleet,shots=[],hits=[],sunk=[],action='',marked=[]){
  })+'</div>';
 }
 export function preview(type,track=0,n=2,safe=false){
- if(type==='who')return '<span class="who-art">'+['?','Pirat','Eule'].map((word,i)=>'<span><b>'+word+'</b>'+mascot(i+1)+'</span>').join('')+'</span>';
+ if(type==='who')return '<span class="who-art">'+['?','Pirat','Eule'].map((word,i)=>'<span><b>'+word+'</b>'+mascot(i+1,true)+'</span>').join('')+'</span>';
  if(type==='ships')return ocean([[20,21,22,23],[6,16,26],[63,64,65,66,67],[80,81]],[9,16,41,64,65],[16,64,65]);
  const s=create(type,type==='halma'?6:type==='race'?n:2,track,safe);
  if(type==='mill'){[0,2,9,13,16,22].forEach(i=>s.board[i]=0);[1,3,7,10,14,18,21].forEach(i=>s.board[i]=1)}

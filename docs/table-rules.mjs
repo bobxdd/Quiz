@@ -252,6 +252,7 @@ export function play(s,p,a,dice=roll){
   const current=s.turn,author=mod(current-1,s.n);
   check(['yes','no','solved','pass'].includes(a.reply));
   check(a.reply==='pass'?p===current:p===author||p===0&&p!==current||p===current&&s.shared===true);
+  s.lastReply=a.reply;
   if(a.reply!=='pass')s.questions[current]++;
   record(s,current,{yes:'Ja',no:'Nein',solved:'Gelöst',pass:'Weiter'}[a.reply]);
   if(a.reply==='yes')return;
