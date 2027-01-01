@@ -30,11 +30,57 @@ import * as F from './elimination-effects.mjs';
  function solutionOverlay(){if(!showingSolution())return "";const r=state.review,answer=r.reveal;return '<div class="answer-reveal" role="status" aria-live="polite"><div class="answer-reveal-card"><div class="answer-reveal-header"><span>AUFLÖSUNG</span>'+(state.final?"":'<span class="'+(r.correct?"status-right":"status-wrong")+'">'+(r.correct?"✓ Richtig":"✕ Falsch")+'</span>')+'</div><div class="answer-reveal-body '+(validImage(answer.image)?"has-image":"")+'">'+(validImage(answer.image)?'<img src="'+e(answer.image)+'" alt="Lösungsbild">':"")+'<div><small>RICHTIGE ANTWORT</small><h2>'+e(answer.solution)+'</h2></div></div><div class="answer-reveal-time"><span style="animation-duration:'+Math.max(0,solutionEnd-performance.now())+'ms"></span></div></div></div>'}
  function sync(animate=true){if(!model)return;const f=R.finalOrder(model);if(model.finalChoice&&!f?.first)model.finalChoice=null;if(model.finalTiebreak&&(!f?.tiebreak)&&model.estimate?.kind!=="final-order")model.finalTiebreak=null;model.rev=++revision;const now=Date.now(),view=viewer=>{const snap=R.snapshot(model,now,viewer);snap.players.forEach(p=>p.online=!!net?.connected(p.id));return snap};const next=view("host");for(const p of next.players){try{const guest=view(p.id);net?.send(p.id,guest.estimate?.enteredIds.includes(p.id)?{...guest,ownGuess:model.estimate.guesses[p.id]}:guest)}catch{}}try{presentation?.postMessage({t:"state",room,data:view(null)})}catch{}if(animate)receive(next);else{state=next;render()}}
  function mergeHistory(s){const h=L.loadPlayed(quizId);s.used=[...new Set([...s.used,...h.ids])];s.usedPrompts=[...new Set([...s.usedPrompts,...h.prompts])];s.deck=L.unplayedQuestions(s.deck,{ids:s.used,prompts:s.usedPrompts});}
- function transact(label,fn){ledger.run(model,label,s=>{mergeHistory(s);const ids=s.used.length,prompts=s.usedPrompts.length;fn(s);if(s.used.length!==ids||s.usedPrompts.length!==prompts)L.mergePlayed(quizId,s.used,s.usedPrompts);});sync()}
+ // An older host can keep its room open while a second tab frees space.
+ // Only omit explicit defaults that the existing question reader restores.
+ function compactPool(){
+  const raw=localStorage.getItem(L.KEY);
+  if(!raw)return 0;
+  const data=JSON.parse(raw);
+  if(data?.version!==3||!Array.isArray(data.quizzes))return 0;
+  for(const quiz of data.quizzes){
+   for(const q of quiz.questions){
+    const before=L.normalizeQuestion(q);
+    if(q.kind==="normal")delete q.kind;
+    if(q.difficulty==="mittel")delete q.difficulty;
+    if(q.notes==="")delete q.notes;
+    if(q.image==="")delete q.image;
+    if(JSON.stringify(before)!==JSON.stringify(L.normalizeQuestion(q)))return 0;
+   }
+  }
+  const compact=JSON.stringify(data);
+  if(compact.length>=raw.length||localStorage.getItem(L.KEY)!==raw)return 0;
+  localStorage.setItem(L.KEY,compact);
+  return raw.length-compact.length;
+ }
+ const quotaError=err=>err?.name==="QuotaExceededError"||err?.name==="NS_ERROR_DOM_QUOTA_REACHED";
+ let historyPending=false;
+ function saveHistory(s){
+  const save=()=>L.mergePlayed(quizId,s.used,s.usedPrompts);
+  try{
+   try{save()}catch(err){
+    if(!quotaError(err)||!compactPool())throw err;
+    save();
+   }
+   historyPending=false;
+  }catch(err){
+   if(!quotaError(err))throw err;
+   // The live model and undo ledger still exclude every exposed question.
+   historyPending=true;
+  }
+ }
+ function transact(label,fn){
+  ledger.run(model,label,s=>{
+   mergeHistory(s);
+   const ids=s.used.length,prompts=s.usedPrompts.length;
+   fn(s);
+   if(historyPending||s.used.length!==ids||s.usedPrompts.length!==prompts)saveHistory(s);
+  });
+  sync();
+ }
  function refreshUnplayed(s){mergeHistory(s);s.deck=[];R.refreshDeck(s,L.unplayedQuestions(library,{ids:s.used,prompts:s.usedPrompts}));}
  async function startHost(id){
   if(busy)return;busy=true;error="";status="Raum wird erstellt …";render();
-  try{quizId=id;const record=L.loadQuiz(id);library=record.questions;model=R.create();model.title=record.title;ledger.clear();revision=0;refreshUnplayed(model);net=await N.host((id,n)=>R.add(model,id,n),(id,msg)=>{if(msg.t==="final-order"){const change=s=>R.selectFinalOrder(s,msg.first,id,msg.key);if(model.phase==="lobby"){change(model);sync()}else transact("Finalist wählt Reihenfolge",change);return}if(msg.t==="estimate-answer"){if(typeof msg.value!=="string"||msg.value.length>40)throw Error("Ungültige Schätzung");const value=L.parseEstimateValue(msg.value);transact("Schätzung abgegeben: "+R.player(model,id).name,s=>R.submitEstimate(s,id,msg.prompt,value));return}if(msg.t!=="ready"||model.phase!=="lobby"||typeof msg.ready!=="boolean")throw Error("Unzulässige Aktion");R.player(model,id).ready=msg.ready;sync()},()=>sync(),notify);room=net.room;role="host";status="Host verbunden";sync()}
+  try{quizId=id;const record=L.loadQuiz(id);library=record.questions;model=R.create();historyPending=false;model.title=record.title;ledger.clear();revision=0;refreshUnplayed(model);net=await N.host((id,n)=>R.add(model,id,n),(id,msg)=>{if(msg.t==="final-order"){const change=s=>R.selectFinalOrder(s,msg.first,id,msg.key);if(model.phase==="lobby"){change(model);sync()}else transact("Finalist wählt Reihenfolge",change);return}if(msg.t==="estimate-answer"){if(typeof msg.value!=="string"||msg.value.length>40)throw Error("Ungültige Schätzung");const value=L.parseEstimateValue(msg.value);transact("Schätzung abgegeben: "+R.player(model,id).name,s=>R.submitEstimate(s,id,msg.prompt,value));return}if(msg.t!=="ready"||model.phase!=="lobby"||typeof msg.ready!=="boolean")throw Error("Unzulässige Aktion");R.player(model,id).ready=msg.ready;sync()},()=>sync(),notify);room=net.room;role="host";status="Host verbunden";sync()}
   catch(err){notify(err)}finally{busy=false;render()}
  }
  async function startGuest(){
@@ -126,6 +172,8 @@ import * as F from './elimination-effects.mjs';
   else {const s=state,all=s.final?s.players.filter(p=>p.lives>0):s.players,mid=Math.ceil(all.length/2),total=s.total;
    body='<div class="bar"><div><small>RAUM</small><strong>'+e(room)+'</strong></div><div><small>PHASE</small><strong>'+e(s.final&&s.phase!=="finished"?"Finale":labels[s.phase])+'</strong></div><div><small>RUNDE</small><strong>'+s.round+'</strong></div><div><small>FRAGEN</small><strong>'+(s.final?(s.finalPass===1?s.turn:s.turn-s.quota):s.turn)+' / '+(s.final?s.quota:s.phase==="lobby"?"–":total)+'</strong></div>'+(role==="host"?btn("invite","Einladung kopieren")+btn("presentation","Bühnenansicht"):"")+(role==="presenter"?"":btn("back","Raum verlassen"))+'</div><div class="'+(role==="host"?"host-layout":"public-layout")+'"><div class="show-layout">'+players(all.slice(0,mid))+'<section class="panel show-stage phase-'+e(s.phase)+'" aria-live="polite"><div class="stage-top"><span>RUNDE '+s.round+'</span><span>'+e(s.final?"FINALE":labels[s.phase])+'</span></div><div class="stage-content">'+stage()+timerMarkup()+'</div>'+(s.total?'<div class="stage-progress" role="progressbar" aria-label="Fragenfortschritt" aria-valuemin="0" aria-valuemax="'+s.total+'" aria-valuenow="'+s.turn+'"><span style="width:'+Math.min(100,s.turn/s.total*100)+'%"></span></div>':"")+'</section>'+players(all.slice(mid))+'</div>'+hostPanel()+'</div>';
   }
+  if(role==="host"&&historyPending)body='<p class="status" role="status">Browserspeicher voll. Ihr könnt weiterspielen. Neue Fragen gelten vorerst nur in diesem Raum als gespielt.</p>'+body;
+  if(role==="landing"&&!invited&&params.get("speicher")==="1")body='<section class="panel"><h2>Speicher für das laufende Spiel</h2><p>Leere Felder und Standardwerte werden platzsparend gespeichert. Alle Fragen, Bilder und Spielverläufe bleiben erhalten.</p>'+btn("compact-pool","Speicher freigeben","primary")+'</section>'+body;
   const reveal=solutionOverlay();
   const overlay=role==="host"&&reveal?'<div data-dismiss-solution style="position:fixed;inset:0;z-index:80;cursor:pointer">'+reveal+'</div>':reveal;
   root.innerHTML=top+(status&&role!=="presenter"?'<p class="status" role="status">'+e(status)+'</p>':"")+(error?'<p class="error" role="alert">'+e(error)+'</p>':"")+body+overlay;
@@ -176,6 +224,10 @@ import * as F from './elimination-effects.mjs';
   }
   const b=ev.target.closest("button");if(!b||b.disabled)return;const a=b.dataset.act;error="";try{
   if(busy&&role==="landing")return;
+  if(a==="compact-pool"&&role==="landing"){
+   status=compactPool()?"Platz geschaffen. Im offenen Host-Tab die Frage erneut aufdecken. Den Host-Tab nicht neu laden.":"Keine weiteren Einsparungen möglich. Für den Speicherschutz eine neue Lobby öffnen.";
+   render();return;
+  }
   if(a==="new-quiz"&&role==="landing"){const title=window.prompt("Name des neuen Quiz");if(!title?.trim())return;const q=L.createQuiz(title);location.href="./elimination-editor.html?quiz="+encodeURIComponent(q.id);return}
   if(a==="delete-quiz"&&role==="landing"){const q=L.loadQuiz(b.dataset.id);if(confirm("Quiz „"+q.title+"“ mit allen Fragen endgültig löschen?")){L.deleteQuiz(q.id,q.revision);load();render()}return}
   if(a==="host"&&role==="landing"){void startHost(b.dataset.id);return}
