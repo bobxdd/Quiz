@@ -15,7 +15,7 @@ function orientation(q,rand){
  q.set(Math.sqrt(1-u)*Math.sin(a),Math.sqrt(1-u)*Math.cos(a),
        Math.sqrt(u)*Math.sin(b),Math.sqrt(u)*Math.cos(b));
 }
-function launch(count,rand){
+function launch(count,rand,drop){
  const world=new C.World();
  world.gravity.set(0,0,-9.81/.025);
  world.solver.iterations=18;
@@ -32,12 +32,31 @@ function launch(count,rand){
   wall(sign*(w/2+1),0,1,h,16);
   wall(0,sign*(h/2+1),w,1,16);
  }
- const offset=(rand()-.5)*1.25;
+ const offset=(rand()-.5)*1.25,angle=rand()*2*Math.PI;
+ const impacts=[];
+ let tick=0;
+ function contact({contact}){
+  const speed=Math.abs(contact.getImpactVelocityAlongNormal());
+  if(speed<2.8)return;
+  // Merge near-simultaneous corner and die contacts into one audible knock.
+  const prior=impacts.at(-1),time=tick/hz;
+  if(prior&&time-prior.time<.024)prior.speed=Math.max(prior.speed,speed);
+  else impacts.push({time,speed});
+ }
  const bodies=Array.from({length:count},(_,i)=>{
   const body=new C.Body({mass:1,shape:new C.Box(new C.Vec3(.5,.5,.5))});
   const row=Math.floor(i/3),cols=Math.min(3,count-row*3);
-  body.position.set(-4.3-row*1.78,offset+(i%3-(cols-1)/2)*1.78,2.4+rand()*1.25);
-  body.velocity.set(17+rand()*14,(rand()-.5)*16,rand()*13-1);
+  const lateral=(i%3-(cols-1)/2)*1.78;
+  if(drop){
+   const dx=count<=3?0:(row-.5)*1.78;
+   body.position.set(dx*Math.cos(angle)-lateral*Math.sin(angle)+offset,
+    dx*Math.sin(angle)+lateral*Math.cos(angle),5.5+rand()*3.5);
+   body.velocity.set((rand()-.5)*21,(rand()-.5)*16,-rand()*5);
+  }else{
+   body.position.set(-4.3-row*1.78,offset+lateral,2.4+rand()*1.25);
+   body.velocity.set(17+rand()*14,(rand()-.5)*16,rand()*13-1);
+  }
+  body.addEventListener('collide',contact);
   orientation(body.quaternion,rand);
   for(const k of ['x','y','z'])body.angularVelocity[k]=(rand()-.5)*75;
   body.angularDamping=.25;body.linearDamping=.12;
@@ -46,7 +65,7 @@ function launch(count,rand){
  });
  const frames=[];
  let quiet=0;
- for(let tick=0;tick<=hz*3;tick++){
+ for(;tick<=hz*3;tick++){
   if(tick%stride===0){
    const frame=bodies.map(({position:p,quaternion:q})=>[p.x,p.y,p.z,q.x,q.y,q.z,q.w].map(x=>+x.toFixed(5)));
    frames.push(frame);
@@ -54,7 +73,7 @@ function launch(count,rand){
     const values=frame.map(p=>topFace(p.slice(3)));
     // A cocked or stacked die is not a result. Repeat the throw from scratch.
     if(values.includes(null)||frame.some(([x,y,z])=>Math.abs(z-.5)>.03||Math.abs(x)>w/2-.45||Math.abs(y)>h/2-.45))return null;
-    return {frames,values,fps:hz/stride};
+    return {frames,values,fps:hz/stride,impacts,drop};
    }
   }
   world.step(1/hz);
@@ -62,12 +81,12 @@ function launch(count,rand){
  }
  return null;
 }
-export function simulateThrow(count=1){
+export function simulateThrow(count=1,{drop=true}={}){
  if(!Number.isInteger(count)||count<1||count>6)throw RangeError('Bitte 1 bis 6 Würfel auswählen.');
  for(let attempt=0;attempt<6;attempt++){
-  const bytes=crypto.getRandomValues(new Uint32Array(1+count*10));
+  const bytes=crypto.getRandomValues(new Uint32Array(2+count*10));
   let i=0;
-  const shot=launch(count,()=>bytes[i++]/4294967296);
+  const shot=launch(count,()=>bytes[i++]/4294967296,drop);
   if(shot)return shot;
  }
  throw Error('Würfel liegen schräg. Bitte noch einmal würfeln.');

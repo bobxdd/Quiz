@@ -4,7 +4,7 @@ export const games={
  chess:['Schach',[2],'Schachmatt durch kluge Züge','Weiß beginnt. Wähle Figur und Ziel. Rochade über das Zielfeld des Königs, en passant und freie Umwandlung sind möglich. Ab dreifacher Stellung oder 50 Zügen je Seite ohne Bauernzug oder Schlag kannst du Remis beanspruchen. Automatisch bei fünffacher Stellung, 75 solchen Zügen, Patt oder unzureichendem Material.'],
  draughts:['Dame',[2],'Schlagen, springen, krönen','Weiß beginnt. Ziehe und schlage diagonal vorwärts. Schlagen ist Pflicht, auch bei Folgesprüngen. Am Rand endet der Zug und der Stein wird zur Dame. Damen ziehen diagonal beliebig weit, auch rückwärts. Remis bei dreifacher Stellung oder nach 40 Zügen je Seite ohne Schlag oder Bewegung eines einfachen Steins.'],
  mill:['Mühle',[2],'Drei in einer Reihe','Setzt abwechselnd je neun Steine. Verschiebt danach entlang der Linien. Mit drei Steinen darfst du springen. Eine geschlossene Mühle erlaubt eine Entnahme. Steine in Mühlen sind geschützt, solange andere verfügbar sind. Weniger als drei Steine oder kein Zug mehr bedeutet die Niederlage. Bei dreifacher Stellung gilt Remis.'],
- race:['Wie „Mensch ärgere dich nicht“',[2,3,4,5,6,7,8],'21 Spielpläne · Schutzfelder optional','Alle vier Figuren starten im Haus. Der Startwurf bestimmt nur, wer beginnt. Ist keine Figur auf der Laufbahn, hast du bis zu drei Versuche auf eine Sechs. Du kannst einen möglichen Zug im Ziel auch gleich nutzen. Mit einer Sechs setzt du eine Figur auf A. Ziehe im Uhrzeigersinn um die volle Augenzahl, wenn möglich. Landest du auf einer fremden Figur, wirfst du sie raus. Auf eigenen Figuren darfst du nicht landen. Solange Figuren im Haus warten, musst du den eigenen Start bei der ersten Gelegenheit räumen. Ist er frei oder von einem Gegner besetzt, musst du mit einer Sechs eine Figur einsetzen. Nach jeder Sechs würfelst du erneut. Nach einer vollen Runde geht es über das Feld vor deinem Start in die eigene Zielreihe. Überspringen ist erlaubt, über das Ende hinausziehen nicht. Wer alle vier im Ziel hat, gewinnt.'],
+ race:['Wie „Mensch ärgere dich nicht“',[2,3,4,5,6,7,8],'21 Spielpläne · Schutzfelder optional','Alle vier Figuren starten im Haus. Der Startwurf bestimmt nur, wer beginnt. Warten Figuren im Haus und kann keine andere Figur auch nur einen Schritt ziehen, hast du bis zu drei Versuche auf eine Sechs. Das gilt auch bei vollständig nach hinten aufgerückten Zielfiguren. Mit einer Sechs setzt du eine Figur auf A. Ziehe im Uhrzeigersinn um die volle Augenzahl, wenn möglich. Landest du auf einer fremden Figur, wirfst du sie raus. Auf eigenen Figuren darfst du nicht landen. Solange Figuren im Haus warten, musst du den eigenen Start bei der ersten Gelegenheit räumen. Ist er frei oder von einem Gegner besetzt, musst du mit einer Sechs eine Figur einsetzen. Nach jeder Sechs würfelst du erneut. Nach einer vollen Runde geht es über das Feld vor deinem Start in die eigene Zielreihe. Überspringen ist erlaubt, über das Ende hinausziehen nicht. Wer alle vier im Ziel hat, gewinnt.'],
  ships:['Schiffe versenken',[2],'Zwei Raster · vier Regelvarianten','Stellt eure Schiffe verdeckt auf dem eigenen 10 × 10-Raster auf. Nur waagerecht oder senkrecht, ohne Überlappung. Nach der Bestätigung bleibt die Flotte stehen. Spieler 1 beginnt. Wählt im Zielraster eine Koordinate, z. B. B7. Ein Schiff sinkt erst, wenn alle seine Felder getroffen sind. Wer die gegnerische Flotte zuerst versenkt, gewinnt.'],
  halma:['Sternhalma',[2,3,4,6],'Mit Sprungketten übers Sternbrett','Bringe deine zehn Steine in die gegenüberliegende Spitze. Gehe ein Feld oder springe über eigene und fremde Steine. Auch das Ende einer ganzen Sprungkette ist direkt anwählbar. Zielsteine bleiben im Ziel. Ist die Zielspitze voll, kannst du von außen mit einem fremden Stein dort den Platz tauschen. Erst zehn eigene Steine im Ziel gewinnen.'],
  who:['Wer bin ich?',[2,3,4,5,6,7,8],'Mit Ja und Nein zur eigenen Identität','Schreibt einander verdeckt eine Identität zu oder lasst das Spiel Begriffe ziehen. Alle sehen die Karten der anderen. Frag über Discord, wer du bist. Bei Ja fragst du weiter, bei Nein geht es reihum. Wer deinen Begriff vergeben hat, bestätigt deine Lösung. Gelöste Plätze werden übersprungen. Die erste richtige Lösung gewinnt, die anderen spielen bis zur letzten Auflösung weiter. Teile deinen Bildschirm nicht, solange andere noch raten.']
@@ -111,9 +111,11 @@ export function safeCell(s,i){
  const {step,total}=trackInfo(s);
  return s.safe&&i>=0&&i<total&&i%step===step/2;
 }
-export function noRunner(s){
- const {total}=trackInfo(s);
- return s.board[s.turn].every(d=>d<0||d>=total);
+// A reserve piece can enter only with a six. A gap in the goal lane
+// still permits a normal move, even when the main track is empty.
+export function needsSix(s){
+ const team=s.board[s.turn],end=trackInfo(s).total+3;
+ return team.includes(-1)&&team.every(d=>d===-1||d===end||team.includes(d+1));
 }
 function runners(s){
  const p=s.turn,team=s.board[p],{total}=trackInfo(s);
@@ -269,11 +271,11 @@ export function play(s,p,a,dice=roll){
  const next=()=>s.turn=(p+1)%s.n;
  const b=s.board;
  if(s.type==='race'&&a.kind==='roll'){
-  check(!s.die||s.attempt>0);
+  check(!s.die);
   const value=dice();
   check(Number.isInteger(value)&&value>=1&&value<=6,'Ungültiger Würfelwurf.');
   s.die=s.rolled=value;
-  const retry=noRunner(s)&&value!==6&&s.attempt<2;
+  const retry=needsSix(s)&&value!==6&&s.attempt<2;
   s.attempt=retry?s.attempt+1:0;
   if(!runners(s).length){
    const again=retry||s.die===6;

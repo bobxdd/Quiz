@@ -22,3 +22,22 @@ test('Würfel: Die Endlage auf dem Tisch liefert das Ergebnis für 1–6 Würfel
   }
  }
 });
+
+import {moveSound} from '../docs/table-sounds.mjs';
+test('Fallhöhe, Startpose und Kontaktzeit kommen aus der Simulation',()=>{
+ for(const drop of [true,false]){
+  const shot=simulateThrow(2,{drop});
+  assert.equal(shot.drop,drop);
+  assert.ok(shot.frames[0].every(p=>p[2]>(drop?5:2)));
+  assert.ok(shot.impacts.length>0);
+  assert.ok(shot.impacts.every(p=>p.time>0&&p.time<shot.frames.length/shot.fps&&p.speed>0));
+ }
+});
+test('Setzen, Schlagen und Figurenverlust ergeben je nach Platz einen anderen Ton',()=>{
+ const s={type:'race',winner:null,board:[[3],[5]]};
+ const next={...s,board:[[4],[-1]]};
+ assert.equal(moveSound(s,s,0),'piece');
+ assert.equal(moveSound(s,next,0),'capture');
+ assert.equal(moveSound(s,next,1),'lost');
+ assert.equal(moveSound(s,next,1,true),'capture');
+});

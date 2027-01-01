@@ -320,17 +320,18 @@ test('Alle im Haus: drei Versuche, Einsetzen, Nachwurf und korrekter Zugwechsel'
  }
 });
 
-test('Ohne Figur auf der Bahn zählen Zielfiguren nicht gegen die drei Versuche',()=>{
- const s=create('race'),{total}=trackInfo(s);
- s.board[0]=[total+3,-1,-1,-1];
- roll(s,1);roll(s,2);assert.equal(s.turn,0);roll(s,4);assert.equal(s.turn,1);
- s.board[1]=[total,-1,-1,-1];
- roll(s,1);assert.deepEqual(moves(s),[[0,total+1]]);
- roll(s,2);go(s,0,total+2);assert.equal(s.attempt,0);
- roll(s,2);roll(s,1);roll(s,6);assert.equal(s.die,6);assert.throws(()=>roll(s,1));
- go(s,2,0);roll(s,3);assert.throws(()=>roll(s,1));
- const t=create('race');t.board[0]=[total,-1,-1,-1];
- roll(t,1);roll(t,1);roll(t,1);assert.throws(()=>roll(t,6));go(t,0,total+1);
+test('Drei Würfe bei blockiertem Ziel, ein Wurf bei einer Lücke',()=>{
+ for(const n of [2,6,8])for(let finished=0;finished<=3;finished++){
+  const s=create('race',n),{total}=trackInfo(s);
+  for(let i=0;i<finished;i++)s.board[0][i]=total+3-i;
+  roll(s,1);roll(s,2);assert.equal(s.turn,0);assert.equal(s.attempt,2);
+  roll(s,6);assert.equal(s.die,6);assert.throws(()=>roll(s,1));
+  go(s,3,0);roll(s,3);assert.throws(()=>roll(s,1));
+  const t=create('race',n);t.board[0]=[total+2,-1,-1,-1];
+  roll(t,2);assert.equal(t.turn,1);
+  t.board[1]=[total+2,-1,-1,-1];roll(t,1);
+  assert.throws(()=>roll(t,6));go(t,0,total+3);assert.equal(t.attempt,0);
+ }
 });
 
 test('Nach dem Rauswurf der letzten aktiven Figur gibt es wieder drei Versuche',()=>{

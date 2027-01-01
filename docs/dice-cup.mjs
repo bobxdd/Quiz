@@ -1,3 +1,4 @@
+import {unlockSound,effect} from './table-sounds.mjs';
 import {simulateThrow,tray,sides} from './dice-physics.mjs';
 export {simulateThrow};
 
@@ -58,7 +59,7 @@ function cube(g,[x,y,z,a,b,c,d]){
  const axes=[[1-2*(b*b+c*c),2*(a*b+c*d),2*(a*c-b*d)],
              [2*(a*b-c*d),1-2*(a*a+c*c),2*(b*c+a*d)],
              [2*(a*c+b*d),2*(b*c-a*d),1-2*(a*a+b*b)]];
- const scale=1+(z-.5)*.064;
+ const scale=1+(z-.5)*.105;
  g.save();g.translate(x,-y);g.scale(scale,scale);
  const faces=[];
  axes.forEach(([nx,ny,nz],i)=>{
@@ -96,7 +97,7 @@ function draw(g,shot,t){
   return q.map((v,k)=>k<3?v:v/len);
  });
  g.clearRect(-7,-4.5,14,9);
- if(t<230)cup(g,t,-(frames[0][0][1]+frames[0].at(-1)[1])/2,values.length);
+ if(!shot.drop&&t<230)cup(g,t,-(frames[0][0][1]+frames[0].at(-1)[1])/2,values.length);
  if(t<0)return;
  for(const [x,y,z] of poses){
   g.save();g.translate(x+z*.13,-y+z*.19);
@@ -108,7 +109,8 @@ function draw(g,shot,t){
 }
 // Replay only. This never rolls again or changes the host’s result.
 export async function showThrow(shot,{mount=document.body,signal,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches}={}){
- if(signal?.aborted||document.hidden||reduced)return Promise.resolve();
+ if(signal?.aborted||document.hidden)return;
+ if(reduced){effect('die');return}
  const layer=document.createElement('div');
  layer.setAttribute('aria-hidden','true');
  layer.style.cssText='position:fixed;inset:0;z-index:20000;display:grid;place-items:center;background:#05080c66;pointer-events:none';
@@ -123,7 +125,10 @@ export async function showThrow(shot,{mount=document.body,signal,reduced=matchMe
   const g=el.getContext('2d');g.setTransform(108,0,0,108,756,486);return g;
  }
  trayBase(canvas());const g=canvas();
- const begin=performance.now()+430,end=(shot.frames.length-1)*1550/shot.fps;
+ const impacts=shot.impacts||[];
+ let impact=0;
+ const lead=shot.drop?90:430;
+ const begin=performance.now()+lead,end=(shot.frames.length-1)*1550/shot.fps;
  return new Promise((resolve,reject)=>{
   let id;
   function done(){
@@ -132,9 +137,15 @@ export async function showThrow(shot,{mount=document.body,signal,reduced=matchMe
   }
   function tick(now){
    const t=now-begin;
+   // Use actual contact times and speeds, on the same timeline as the picture.
+   let peak=0;
+   while(impact<impacts.length&&impacts[impact].time*1550<=t){
+    peak=Math.max(peak,impacts[impact++].speed);
+   }
+   if(peak)effect('die',Math.min(1,Math.sqrt(peak/75)));
    try{draw(g,shot,t)}catch(err){reject(err);done();return}
    if(t>=end+490){done();return}
-   layer.style.opacity=String(Math.min(1,(t+430)/130,(end+490-t)/150));
+   layer.style.opacity=String(Math.min(1,(t+lead)/lead,(end+490-t)/150));
    id=requestAnimationFrame(tick);
   }
   mount.append(layer);
@@ -144,12 +155,13 @@ export async function showThrow(shot,{mount=document.body,signal,reduced=matchMe
  });
 }
 /** Roll 1–6 dice and return their individual values after playback.
- * Example: const [a,b] = await throwDice(2);
+ * Example: const [a,b] = await throwDice(2); use {drop:false} for the cup.
  * For multiplayer, call simulateThrow once and send its result to showThrow
  * on each device. A hidden tab or reduced motion skips presentation only.
  */
 export async function throwDice(count=1,options={}){
- const shot=simulateThrow(count);
+ unlockSound();
+ const shot=simulateThrow(count,options);
  await showThrow(shot,options);
  return shot.values;
 }

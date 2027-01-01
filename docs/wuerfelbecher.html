@@ -21,11 +21,12 @@ button{border:0;padding:14px 36px;font:inherit;font-weight:750;border-radius:10p
 </style>
 </head>
 <body><main>
-<header><b>BrainQuiz Studio</b><a href="./spielesammlung.html">Zur Spielesammlung</a></header>
+<header><b>BrainQuiz Studio</b><button type="button" id="sound" style="padding:6px;width:auto;font-size:.81rem">Ton</button><a href="./spielesammlung.html">Zur Spielesammlung</a></header>
 <section>
 <h1>Würfelbecher</h1>
 <fieldset><legend>Anzahl der Würfel</legend></fieldset>
 <output>Bereit für den ersten Wurf</output>
+<div><label><input id="cup" type="checkbox"><span style="width:auto;padding:0 12px">Mit Becher</span></label></div>
 <strong aria-live="polite"></strong>
 <button type="button">Würfeln</button>
 </section>
@@ -33,7 +34,13 @@ button{border:0;padding:14px 36px;font:inherit;font-weight:750;border-radius:10p
 <script type="module">
 import {throwDice} from './dice-cup.mjs';
 const number=document.querySelector('fieldset'),result=document.querySelector('output');
-const message=document.querySelector('strong'),button=document.querySelector('button');
+const message=document.querySelector('strong'),button=document.querySelector('section button');
+import {soundOn,toggleSound,unlockSound,effect} from './table-sounds.mjs';
+const sound=document.querySelector('#sound');
+sound.textContent=soundOn()?'Ton an':'Ton aus';
+sound.onclick=()=>sound.textContent=toggleSound()?'Ton an':'Ton aus';
+document.addEventListener('pointerdown',unlockSound,{passive:true});
+document.addEventListener('change',()=>effect('tap'));
 for(let i=1;i<=6;i++){
  const label=document.createElement('label');
  label.innerHTML='<input type="radio" name="count" value="'+i+'" '+(i===1?'checked':'')+'><span>'+i+'</span>';
@@ -44,7 +51,7 @@ button.onclick=async()=>{
  if(button.disabled)return;
  button.disabled=number.disabled=true;
  try{
-  const values=await throwDice(+number.querySelector(':checked').value);
+  const values=await throwDice(+number.querySelector(':checked').value,{drop:!document.querySelector('#cup').checked});
   result.replaceChildren();
   for(const n of values){
    const el=document.createElement('span');
