@@ -4,7 +4,7 @@ export const games={
  chess:['Schach',[2],'Schachmatt durch kluge Züge','Weiß beginnt. Wähle Figur und Ziel. Rochade über das Zielfeld des Königs, en passant und freie Umwandlung sind möglich. Ab dreifacher Stellung oder 50 Zügen je Seite ohne Bauernzug oder Schlag kannst du Remis beanspruchen. Automatisch bei fünffacher Stellung, 75 solchen Zügen, Patt oder unzureichendem Material.'],
  draughts:['Dame',[2],'Schlagen, springen, krönen','Weiß beginnt. Ziehe und schlage diagonal vorwärts. Schlagen ist Pflicht, auch bei Folgesprüngen. Am Rand endet der Zug und der Stein wird zur Dame. Damen ziehen diagonal beliebig weit, auch rückwärts. Remis bei dreifacher Stellung oder nach 40 Zügen je Seite ohne Schlag oder Bewegung eines einfachen Steins.'],
  mill:['Mühle',[2],'Drei in einer Reihe','Setzt abwechselnd je neun Steine. Verschiebt danach entlang der Linien. Mit drei Steinen darfst du springen. Eine geschlossene Mühle erlaubt eine Entnahme. Steine in Mühlen sind geschützt, solange andere verfügbar sind. Weniger als drei Steine oder kein Zug mehr bedeutet die Niederlage. Bei dreifacher Stellung gilt Remis.'],
- race:['Wie „Mensch ärgere dich nicht“',[2,3,4,5,6,7,8],'21 Spielpläne · Schutzfelder optional','Alle vier Figuren starten im Haus. Der Startwurf bestimmt nur, wer beginnt. Warten Figuren im Haus und kann keine andere Figur auch nur einen Schritt ziehen, hast du bis zu drei Versuche auf eine Sechs. Das gilt auch bei vollständig nach hinten aufgerückten Zielfiguren. Mit einer Sechs setzt du eine Figur auf A. Ziehe im Uhrzeigersinn um die volle Augenzahl, wenn möglich. Landest du auf einer fremden Figur, wirfst du sie raus. Auf eigenen Figuren darfst du nicht landen. Solange Figuren im Haus warten, musst du den eigenen Start bei der ersten Gelegenheit räumen. Ist er frei oder von einem Gegner besetzt, musst du mit einer Sechs eine Figur einsetzen. Nach jeder Sechs würfelst du erneut. Nach einer vollen Runde geht es über das Feld vor deinem Start in die eigene Zielreihe. Überspringen ist erlaubt, über das Ende hinausziehen nicht. Wer alle vier im Ziel hat, gewinnt.'],
+ race:['Wie „Mensch ärgere dich nicht“',[2,3,4,5,6,7,8],'21 Spielpläne · Schutzfelder optional','Alle vier Figuren starten im Haus. Der Startwurf bestimmt nur, wer beginnt. Warten Figuren im Haus und kann keine andere Figur auch nur einen Schritt ziehen, hast du bis zu drei Versuche auf eine Sechs. Das gilt auch bei vollständig nach hinten aufgerückten Zielfiguren. Mit einer Sechs setzt du eine Figur auf A. Ziehe im Uhrzeigersinn um die volle Augenzahl, wenn möglich. Landest du auf einer fremden Figur, wirfst du sie raus. Auf eigenen Figuren darfst du nicht landen. Solange Figuren im Haus warten, musst du den eigenen Start bei der ersten Gelegenheit räumen. Ist er frei oder von einem Gegner besetzt, musst du mit einer Sechs eine Figur einsetzen. Nach jeder Sechs würfelst du erneut. Nach einer vollen Runde geht es über das Feld vor deinem Start in die eigene Zielreihe. Überspringen ist erlaubt, über das Ende hinausziehen nicht. Wer alle vier Figuren ins Ziel bringt, erhält seinen Platz und setzt aus. Die anderen spielen weiter, bis nur noch ein Platz übrig ist.'],
  ships:['Schiffe versenken',[2],'Zwei Raster · vier Regelvarianten','Stellt eure Schiffe verdeckt auf dem eigenen 10 × 10-Raster auf. Nur waagerecht oder senkrecht, ohne Überlappung. Nach der Bestätigung bleibt die Flotte stehen. Spieler 1 beginnt. Wählt im Zielraster eine Koordinate, z. B. B7. Ein Schiff sinkt erst, wenn alle seine Felder getroffen sind. Wer die gegnerische Flotte zuerst versenkt, gewinnt.'],
  halma:['Sternhalma',[2,3,4,6],'Mit Sprungketten übers Sternbrett','Bringe deine zehn Steine in die gegenüberliegende Spitze. Gehe ein Feld oder springe über eigene und fremde Steine. Auch das Ende einer ganzen Sprungkette ist direkt anwählbar. Zielsteine bleiben im Ziel. Ist die Zielspitze voll, kannst du von außen mit einem fremden Stein dort den Platz tauschen. Erst zehn eigene Steine im Ziel gewinnen.'],
  who:['Wer bin ich?',[2,3,4,5,6,7,8],'Mit Ja und Nein zur eigenen Identität','Schreibt einander verdeckt eine Identität zu oder lasst das Spiel Begriffe ziehen. Alle sehen die Karten der anderen. Frag über Discord, wer du bist. Bei Ja fragst du weiter, bei Nein geht es reihum. Wer deinen Begriff vergeben hat, bestätigt deine Lösung. Gelöste Plätze werden übersprungen. Die erste richtige Lösung gewinnt, die anderen spielen bis zur letzten Auflösung weiter. Teile deinen Bildschirm nicht, solange andere noch raten.']
@@ -117,6 +117,9 @@ export function needsSix(s){
  const team=s.board[s.turn],end=trackInfo(s).total+3;
  return team.includes(-1)&&team.every(d=>d===-1||d===end||team.includes(d+1));
 }
+function nextRunner(s){
+ do{s.turn=(s.turn+1)%s.n}while(s.order.includes(s.turn));
+}
 function runners(s){
  const p=s.turn,team=s.board[p],{total}=trackInfo(s);
  if(s.die===6&&team.includes(-1)&&!team.includes(0))return team.flatMap((d,i)=>d===-1?[[i,0]]:[]);
@@ -204,7 +207,7 @@ export function create(type,n=2,track=0,safe=false,randomNames=false,mode=0){
   s.board=fill(star.length);
   lineups[n].forEach((a,p)=>tips[a].forEach(i=>s.board[i]=p));
  }
- if(type==='race'){s.track=planFor(n,track);s.board=range(n).map(()=>fill(4));s.attempt=0;s.safe=!!safe;s.die=0;s.rolled=0}
+ if(type==='race'){s.order=[];s.track=planFor(n,track);s.board=range(n).map(()=>fill(4));s.attempt=0;s.safe=!!safe;s.die=0;s.rolled=0}
  if(type==='who'){
   s.identities=fill(n,'');s.ready=fill(n,false);s.order=[];s.questions=fill(n,0);
   if(randomNames){
@@ -280,7 +283,7 @@ export function play(s,p,a,dice=roll){
   if(!runners(s).length){
    const again=retry||s.die===6;
    record(s,p,s.die+(again?' · Noch ein Wurf':' · Kein Zug'));
-   if(!again)next();
+   if(!again)nextRunner(s);
    s.die=0;
   }
   return;
@@ -357,9 +360,16 @@ export function play(s,p,a,dice=roll){
   const {total}=trackInfo(s),dst=trackCell(s,p,j);
   let hit=false;
   b.forEach((team,k)=>{if(k!==p)team.forEach((d,t)=>{if(!safeCell(s,dst)&&trackCell(s,k,d)===dst){team[t]=-1;hit=true}})});
-  b[p][i]=j;record(s,p,s.die+' · Figur '+(i+1)+(hit?' schlägt':j>=total?' im Ziel':''));
-  if(b[p].every(d=>d>=total)){s.winner=p;s.reason='Alle vier im Ziel'}
-  if(s.die!==6)next();
+  b[p][i]=j;
+  const finished=b[p].every(d=>d>=total);
+  if(finished)s.order.push(p);
+  record(s,p,s.die+' · Figur '+(i+1)+(hit?' schlägt':j>=total?' im Ziel':'')+(finished?' · Platz '+s.order.length:''));
+  // A finishing six cannot grant another turn. Rank the sole remaining player automatically.
+  if(finished||s.die!==6)nextRunner(s);
+  if(s.order.length===s.n-1){
+   s.order.push(s.turn);
+   s.winner=s.order[0];s.reason='Alle Plätze vergeben';
+  }
   s.attempt=0;s.die=0;return;
  }
 

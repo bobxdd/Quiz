@@ -78,12 +78,15 @@ function roster(){
    if(type==='draughts')details=s.board.filter(x=>x>=0&&x%2===i).length+' Steine';
    if(type==='chess')details=i?'Schwarz':'Weiß';
    if(type==='halma')details=goal(s,i).filter(j=>s.board[j]===i).length+'/10 im Ziel';
-   if(type==='race')details=s.board[i].filter(x=>x>=trackInfo(s).total).length+'/4 im Ziel';
+   if(type==='race'){
+    const rank=s.order?.indexOf(i)??-1;
+    details=rank>=0?'Platz '+(rank+1):s.board[i].filter(x=>x>=trackInfo(s).total).length+'/4 im Ziel';
+   }
    if(type==='who')details=!s.ready.every(Boolean)?s.ready[i]?'Fertig':'Schreibt …':s.order.includes(i)?'Platz '+(1+s.order.indexOf(i)):s.questions[i]+' Fragen';
    if(type==='ships')details=!s.ready.every(Boolean)?s.ready[i]?'Bereit':'Platziert':s.sunk[i].length+' versenkt';
   }
   const active=s&&s.winner===null&&s.turn===i&&(type!=='ships'||s.ready.every(Boolean));
-  return '<div class="player '+(active?'active':'')+'" style="--team:'+paint({type},i)+'">'+mascot(i)+'<div><strong>'+esc(p.name)+(role!=='local'&&i===self?' (du)':'')+'</strong><small>'+(!p.online&&role!=='local'?'Offline':(i===0&&role!=='local'?'Host · ':'')+(details||'Bereit'))+'</small></div>'+
+  return '<div class="player '+(active?'active':'')+'" style="--team:'+paint({type},i)+'">'+mascot(i)+'<div><strong>'+esc(p.name)+(role!=='local'&&i===self?' (du)':'')+'</strong><small>'+(!p.online&&role!=='local'&&!(type==='race'&&s?.order?.includes(i))?'Offline':(i===0&&role!=='local'?'Host · ':'')+(details||'Bereit'))+'</small></div>'+
    (role==='host'&&!s&&i?'<button data-kick="'+i+'" aria-label="Entfernen">×</button>':'')+'</div>';
  }).join('')+'</div>';
 }
@@ -261,7 +264,8 @@ function render(){
  (needsSix(s)&&!s.die?'<p class="attempts" role="status">Sechs zum Einsetzen · Versuch '+(s.attempt+1)+' von 3</p>':'')+
  (s.die&&!canPlay()?'<p>Figur wird gewählt …</p>':s.die?'<div class="row">'+legal.map(([i])=>button('run'+i,'Figur '+(i+1),true)).join('')+'</div>':'')+
  (!s.die?button('roll',needsSix(s)?'Würfeln · '+(s.attempt+1)+'/3':'Würfeln',true,!canPlay()):'')+'</div>':'';
- const result=s.winner!==null?'<div class="panel"><h2>'+status()+'</h2><p>'+esc(s.reason)+'</p>'+(role==='guest'?'<p>Warte auf den Host.</p>':button('rematch','Noch einmal',true))+'</div>':'';
+ const ranking=race&&s.winner!==null&&s.order?'<ol>'+s.order.map(i=>'<li>'+esc(people[i].name)+'</li>').join('')+'</ol>':'';
+ const result=s.winner!==null?'<div class="panel"><h2>'+status()+'</h2><p>'+esc(s.reason)+'</p>'+ranking+(role==='guest'?'<p>Warte auf den Host.</p>':button('rematch','Noch einmal',true))+'</div>':'';
  const promote=promo?'<div class="promote"><b>Umwandeln</b>'+['q','r','b','n'].map((v,i)=>'<button data-promo="'+v+'" aria-label="'+['Dame','Turm','Läufer','Springer'][i]+'">'+chessman(v,self===1)+'</button>').join('')+button('cancel','Zurück')+'</div>':'';
  app.innerHTML='<div class="layout '+type+'-layout"><section class="surface"><div class="bar"><h2>'+games[type][0]+'</h2><strong style="--team:'+paint(s,s.turn)+'">'+status()+'</strong></div>'+
  (type==='who'?who():type==='ships'?ships():'<div class="play">'+board(s,{legal,source,flip:role!=='local'&&self===1})+promote+'</div>')+'</section><aside>'+result+
