@@ -1,7 +1,7 @@
 import {statePackets,stateReceiver} from './elimination-media.mjs';
 import {loadPeerJS,peerOptions,peerError} from './peer-client.mjs';
-const network=(function network(){
- const prefix="brainquiz-elimination-v1-",code=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n%32]).join("");
+export function createNetwork(prefix,allowed){
+ const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n%32]).join("");
  const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
  const normalize=v=>String(v||"").trim().toUpperCase();
  const valid=v=>/^[A-HJ-NP-Z2-9]{8}$/.test(v);
@@ -27,7 +27,7 @@ const network=(function network(){
       clearTimeout(deadline);conn.send({t:"joined",id});onPresence();return;
      }
      if(clients.get(id)!==conn)return;
-     if(!["ready","estimate-answer","final-order"].includes(msg.t))throw Error("Unzulässige Aktion");
+     if(!allowed.includes(msg.t))throw Error("Unzulässige Aktion");
      onMessage(id,msg);
     }catch(e){if(conn.open)conn.send({t:"error",message:String(e.message).slice(0,200)});if(!id)setTimeout(()=>conn.close(),150)}
    });
@@ -57,5 +57,6 @@ const network=(function network(){
   return {send:msg=>{if(!connected||!conn?.open)throw Error("Noch nicht verbunden");conn.send(msg)},close:()=>{closed=true;clear();peer.destroy()}};
  }
  return {host,join,normalize,valid,identity};
-})();
+}
+const network=createNetwork("brainquiz-elimination-v1-",["ready","estimate-answer","final-order"]);
 export const {host,join,normalize,valid,identity}=network;

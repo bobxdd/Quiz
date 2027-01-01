@@ -231,6 +231,8 @@ async def main():
    await expect(page.locator('.question-row')).to_have_count(1)
    assert not errors,errors
    print('PASS elimination editor validation, image storage, responsive lobby, private answers, timed reveal and replay',flush=True)
+   from table_browser import check_tables
+   await check_tables(browser, url)
    await browser.close()
  finally:
   server.shutdown();server.server_close()

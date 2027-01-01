@@ -1,0 +1,261 @@
+import {createNetwork} from './elimination-net.mjs';
+import {games,tracks,create,play,view,moves,trackInfo,goal,shipCells,shipSizes,fits,randomFleet} from './table-rules.mjs';
+import {paint,mascot,board,preview,ocean,chessman} from './table-art.mjs';
+const N=createNetwork('brainquiz-tables-v1-',['move','fleet','roll']);
+const $=q=>document.querySelector(q),app=$('#app'),top=$('#top'),notice=$('#notice'),rules=$('#rules');
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const button=(id,label,primary=false,off=false)=>'<button data-act="'+id+'" class="'+(primary?'primary':'')+'" '+(off?'disabled':'')+'>'+label+'</button>';
+const tell=err=>notice.textContent=String(err?.message||err||'');
+const invited=N.normalize(new URL(location.href).searchParams.get('room'));
+let role='home',net=null,room='',people=[],self=0,localCount=2,game=null,s=null;
+let type='chess',track=1,safe=false,epoch=0,seq=0,session=0,linkName='',busy=false;
+let source=null,legal=[],fleet=[],vertical=false,covered=false,promo=null;
+const seats=()=>people.map((p,i)=>({name:p.name,online:role==='local'||!i||!!net?.connected(p.id)}));
+const canPlay=()=>s&&s.winner===null&&s.turn===self;
+const cleanName=v=>String(v||'').trim().replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,22);
+const url=()=>new URL('./spielesammlung.html?room='+room,location.href).href;
+function drawRules(){
+ rules.innerHTML='<h2>'+games[type][0]+'</h2><p>'+games[type][3]+'</p>'+
+ (type==='race'?'<p>▲ Start · ★ Schutzfeld. Mit Schutz können verschiedene Farben auf demselben Stern stehen. Ohne Schutz ist jedes Streckenfeld angreifbar. In der eigenen Zielreihe bist du immer sicher.</p>':'')+button('close','Verstanden',true);
+ rules.showModal();
+}
+function home(){
+ top.innerHTML='';$('nav').hidden=false;
+ const cards=Object.entries(games).map(([id,[title,counts,sub]])=>
+  '<button class="card" data-game="'+id+'"><span class="art" aria-hidden="true">'+preview(id,1,4)+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
+ const join='<form id="join" class="panel row"><strong>Tisch beitreten</strong><input aria-label="Dein Name" id="guest" placeholder="Dein Name" maxlength="22" required value="'+esc(linkName)+'"><input aria-label="Raumcode" id="code" placeholder="Raumcode" maxlength="8" value="'+esc(N.valid(invited)?invited:'')+'" required><button class="primary">Beitreten</button></form>';
+ app.innerHTML='<div class="title"><div><small>BRETTSPIELE</small><h1>Spielesammlung</h1></div>'+mascot(2)+'</div>'+join+'<div class="cards">'+cards+'</div>';
+ if(N.valid(invited))$('#guest').focus();
+}
+function countsLabel(counts){return counts.length===1?'2':counts.length===5?'2 – 6':counts.join(' / ')}
+function plans(n,change){
+ return '<h3>Strecke</h3><div class="tracks">'+tracks.map((label,i)=>{
+  const t=create('race',n,i,safe);
+  return '<button data-track="'+i+'" aria-pressed="'+(track===i)+'" '+(!change?'disabled':'')+'><span class="mini">'+preview('race',i,n,safe)+'</span>'+label+'<small>'+trackInfo(t).total+' Felder</small></button>';
+ }).join('')+'</div><label class="safety"><input type="checkbox" id="safe" '+(safe?'checked ':'')+(!change?'disabled':'')+'> ★ Sichere Felder</label><p>'+(safe?'Auf Sternen dürfen mehrere Farben stehen. Dort wird niemand geschlagen.':'Auf der gesamten Laufbahn könnt ihr euch rauswerfen.')+'</p>';
+}
+function config(){
+ $('nav').hidden=true;top.innerHTML=button('home','Zurück');
+ const counts=games[type][1];
+ app.innerHTML='<section class="setup"><div class="panel"><div class="row"><small>'+countsLabel(counts)+' SPIELER</small>'+button('rules','Regeln')+'</div><h1>'+games[type][0]+'</h1>'+
+ (type==='race'?plans(localCount,true):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Online spielen</h2><p>Du spielst mit und lädst die anderen per Link oder Raumcode ein. Lass den Host-Tab offen.</p><form id="host"><input id="hostName" placeholder="Dein Name" maxlength="22" aria-label="Dein Name" value="'+esc(linkName)+'" required><button class="primary">Tisch erstellen</button></form><hr><h2>Am selben Gerät</h2><p>Ihr zieht abwechselnd auf diesem Bildschirm.</p><div class="row">'+counts.map(n=>'<button data-count="'+n+'" aria-pressed="'+(localCount===n)+'">'+n+'</button>').join('')+'</div>'+button('local','Lokal starten',true)+'</div></section>';
+}
+function header(){
+ $('nav').hidden=true;
+ top.innerHTML=(role==='local'?'<small>LOKAL</small>':'<b class="room">'+esc(room)+'</b>'+button('copy','Link kopieren'))+button('rules','Regeln')+button('leave',role==='host'?'Tisch schließen':'Verlassen');
+}
+function roster(){
+ return '<div class="players">'+people.map((p,i)=>{
+  let details='';
+  if(s){
+   if(type==='mill')details=s.left[i]+' im Vorrat';
+   if(type==='draughts')details=s.board.filter(x=>x>=0&&x%2===i).length+' Steine';
+   if(type==='chess')details=i?'Schwarz':'Weiß';
+   if(type==='halma')details=goal(s,i).filter(j=>s.board[j]===i).length+'/10 im Ziel';
+   if(type==='race')details=s.board[i].filter(x=>x>=trackInfo(s).total).length+'/4 im Ziel';
+   if(type==='ships')details=!s.ready.every(Boolean)?s.ready[i]?'Bereit':'Platziert':s.sunk[i].length+' versenkt';
+  }
+  const active=s&&s.winner===null&&s.turn===i&&(type!=='ships'||s.ready.every(Boolean));
+  return '<div class="player '+(active?'active':'')+'" style="--team:'+paint({type},i)+'">'+mascot(i)+'<div><strong>'+esc(p.name)+(role!=='local'&&i===self?' (du)':'')+'</strong><small>'+(!p.online&&role!=='local'?'Offline':(i===0&&role!=='local'?'Host · ':'')+(details||'Bereit'))+'</small></div>'+
+   (role==='host'&&!s&&i?'<button data-kick="'+i+'" aria-label="Entfernen">×</button>':'')+'</div>';
+ }).join('')+'</div>';
+}
+function lobby(){
+ const host=role==='host',valid=games[type][1].includes(people.length),all=people.every(x=>x.online);
+ app.innerHTML='<section class="setup"><div class="panel"><small>RAUM '+esc(room)+'</small><h1>'+games[type][0]+'</h1>'+
+ (host?'<select id="choice" aria-label="Spiel wechseln">'+Object.entries(games).map(([id,[name,counts]])=>'<option value="'+id+'" '+(id===type?'selected':'')+' '+(people.length>counts.at(-1)?'disabled':'')+'>'+name+'</option>').join('')+'</select>':'')+
+ (type==='race'?plans(Math.max(2,people.length),host):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Am Tisch</h2>'+roster()+
+ '<p>'+(!all?'Ein Spieler ist offline.':!valid?'Benötigt werden '+countsLabel(games[type][1])+' Spieler.':host?'Alle verbunden.':'Warte auf den Start durch den Host.')+'</p>'+
+ (host?button('begin','Partie starten',true,!valid||!all):'')+'<input readonly aria-label="Einladungslink" value="'+esc(url())+'"></div></section>';
+}
+function resetChoice(){source=null;promo=null}
+function receive(snapshot){
+ const changed=seq!==snapshot.seq||epoch!==snapshot.epoch;
+ ({type,track,safe,self,people,seq,epoch,s}=snapshot);
+ if(changed)resetChoice();
+ if(s&&snapshot.seq===0&&s.type==='ships'&&changed)fleet=randomFleet();
+ if(!s){fleet=[];vertical=false}
+
+ tell('');render();
+}
+function sync(){
+ if(role==='local'){
+  const prior=self;
+  self=game.type==='ships'&&!game.ready.every(Boolean)?(game.ready[0]?1:0):game.turn;
+  covered=game.type==='ships'&&game.winner===null&&self!==prior;
+  s=view(game,self);resetChoice();render();return;
+ }
+ const list=seats();
+ const snap=i=>({type,track,safe,self:i,people:list,epoch,seq,s:game?view(game,i):null});
+ for(let i=1;i<people.length;i++)if(list[i].online)net.send(people[i].id,snap(i));
+ s=game?view(game,0):null;render();
+}
+function renameSeats(){if(role==='host')people.forEach((p,i)=>p.online=!i||net.connected(p.id))}
+function start(){
+ if(role==='host'&&!seats().every(p=>p.online))throw Error('Noch nicht alle verbunden.');
+ resetChoice();game=create(type,people.length,track,safe);seq=0;epoch++;self=0;covered=false;
+ fleet=type==='ships'?randomFleet():[];vertical=false;sync();
+}
+function commit(i,a){
+ if(!game||a.epoch!==epoch||a.kind!=='fleet'&&a.seq!==seq)throw Error('Spielstand hat sich geändert.');
+ play(game,i,a);seq++;resetChoice();sync();
+}
+function action(data){
+ const a={...data,t:data.kind,epoch,seq};
+ if(role==='guest'){net.send(a);return}
+ commit(self,a);
+}
+async function connect(host){
+ if(busy)return;
+ const name=cleanName($(host?'#hostName':'#guest').value);
+ const code=host?'':N.normalize($('#code').value);
+ if(!name||!host&&!N.valid(code))throw Error('Bitte Namen und gültigen Raumcode angeben.');
+ linkName=name;busy=true;app.inert=true;tell('Verbindung wird aufgebaut …');
+ const id=++session,guard=fn=>(...args)=>{if(session===id)return fn(...args)};
+ try{
+  if(host){
+   people=[{name,id:'host',online:true}];self=0;
+   const channel=await N.host(guard((uid,n)=>{
+    const label=cleanName(n);
+    if(game||people.length>=games[type][1].at(-1))throw Error('Tisch voll oder Partie läuft.');
+    if(!label||people.some(p=>p.name.toLowerCase()===label.toLowerCase()))throw Error('Bitte einen anderen Namen wählen.');
+    people.push({id:uid,name:label});
+   }),guard((uid,msg)=>{
+    if(msg.kind!==msg.t)throw Error('Ungültiger Zug.');
+    commit(people.findIndex(x=>x.id===uid),msg);
+   }),guard(()=>{if(net){renameSeats();sync()}}),guard(tell));
+   if(session!==id){channel.close();return}
+   net=channel;room=net.room;role='host';tell('');sync();
+  }else{
+   const key='bq-table-seat-'+code;
+   let creds=N.identity();
+   try{
+    const old=JSON.parse(sessionStorage.getItem(key));
+    if(old&&/^[a-f0-9]{32}$/.test(old.id)&&/^[a-f0-9]{32}$/.test(old.secret))creds={id:old.id,secret:old.secret};
+    sessionStorage.setItem(key,JSON.stringify(creds));
+   }catch{}
+   const channel=await N.join(code,name,creds,guard(receive),guard(tell),guard(tell));
+   if(session!==id){channel.close();return}
+   role='guest';room=code;net=channel;people=[];render();
+  }
+ }finally{busy=false;app.inert=false}
+}
+function leave(){
+ if(role!=='config'&&!confirm(role==='host'?'Diesen Tisch für alle schließen?':'Tisch verlassen?'))return;
+ session++;net?.close();net=null;role='home';game=s=null;self=seq=epoch=0;people=[];covered=false;fleet=[];resetChoice();tell('');home();
+}
+function status(){
+ if(s.winner!==null)return s.winner<0?'Remis':esc(people[s.winner].name)+' gewinnt!';
+ if(type==='ships'&&!s.ready.every(Boolean))return s.ready[self]?'Warte auf die andere Flotte':'Flotte aufstellen';
+ const who=canPlay()&&role!=='local'?'Du':esc(people[s.turn].name);
+ const task=type==='race'?(s.die?'Figur wählen':'Würfeln'):type==='mill'?(s.take?'Stein entfernen':s.left[s.turn]?'Stein setzen':s.board.filter(x=>x===s.turn).length===3?'Springen':'Ziehen'):type==='ships'?'Ziel wählen':s.chain!=null?'Weiterschlagen':s.check?'Schach!':type==='draughts'&&moves(s)[0]?.[3]!=null?'Schlagen':'Am Zug';
+ return who+' · '+task;
+}
+function ships(){
+ const p=self,other=1-p;
+ if(!s.ready.every(Boolean)){
+  if(s.ready[p])return '<div class="fleet">'+ocean(s.own)+'</div>';
+  return '<div class="fleet">'+ocean(fleet,[],[],[],'place')+'<div class="row">'+button('random','Zufällig')+button('clear','Leeren')+button('undo','Zurück',false,!fleet.length)+button('rotate',vertical?'Senkrecht ↓':'Waagerecht →',false,fleet.length===shipSizes.length)+'</div><p>'+(fleet.length===shipSizes.length?'Alle Schiffe platziert.':'Startfeld für Schiff mit '+shipSizes[fleet.length]+' Feldern wählen.')+'</p>'+button('ready','Flotte bestätigen',true,fleet.length!==shipSizes.length)+'</div>';
+ }
+ return '<div class="waters"><div><h3>Gegnerisches Meer</h3>'+ocean([],s.shots[p],s.hits[p],s.sunk[p],canPlay()?'fire':'')+'</div><div><h3>Deine Flotte</h3>'+ocean(s.own,s.shots[other],s.hits[other],s.sunk[other])+'</div></div><p>× Treffer · Punkt = Wasser · Rot = versenkt</p>';
+}
+function render(){
+ if(role==='home')return home();
+ if(role==='config')return config();
+ header();renameSeats();
+ if(!people.length){app.innerHTML='<h2>Verbindung zum Tisch …</h2>';return}
+ if(!s)return lobby();
+ if(covered){app.innerHTML='<div class="panel pass">'+mascot(self)+'<h2>Weitergeben an '+esc(people[self].name)+'</h2>'+button('uncover','Bereit',true)+'</div>';return}
+ legal=canPlay()?moves(s):[];
+ if(s.chain!=null)source=s.chain;
+ else if(legal[0]?.[0]===-1)source=-1;
+ const race=type==='race';
+ const controls=race?'<div class="panel"><strong>'+tracks[track]+' · '+trackInfo(s).total+' Felder</strong><p>'+(safe?'★ Sichere Felder':'Ohne Schutzfelder')+'</p>'+
+ (s.die?'<div class="row">'+legal.map(([i])=>button('run'+i,'Figur '+(i+1),true)).join('')+'</div>':button('roll','Würfeln',true,!canPlay()))+'</div>':'';
+ const result=s.winner!==null?'<div class="panel"><h2>'+status()+'</h2><p>'+esc(s.reason)+'</p>'+(role==='guest'?'<p>Warte auf den Host.</p>':button('rematch','Noch einmal',true))+'</div>':'';
+ const promote=promo?'<div class="promote"><b>Umwandeln</b>'+['q','r','b','n'].map((v,i)=>'<button data-promo="'+v+'" aria-label="'+['Dame','Turm','Läufer','Springer'][i]+'">'+chessman(v,self===1)+'</button>').join('')+button('cancel','Zurück')+'</div>':'';
+ app.innerHTML='<div class="layout '+type+'-layout"><section class="surface"><div class="bar"><h2>'+games[type][0]+'</h2><strong style="--team:'+paint(s,s.turn)+'">'+status()+'</strong></div>'+
+ (type==='ships'?ships():'<div class="play">'+board(s,{legal,source,flip:role!=='local'&&self===1})+promote+'</div>')+'</section><aside>'+result+
+ (s.winner===null?controls:'')+roster()+
+ (s.log.length?'<div class="panel log"><small>LETZTE ZÜGE</small>'+s.log.slice(0,4).map(([p,label])=>'<div><b>'+esc(people[p].name)+'</b><span>'+esc(label)+'</span></div>').join('')+'</div>':'')+
+ (role==='host'?button('lobby','Zurück zur Lobby'):role==='local'?button('lobby','Spielauswahl'):'')+'</aside></div>';
+}
+function move(i,j,promotion=''){action({kind:'move',from:i,to:j,promotion})}
+function run(idx){const m=legal.find(([i])=>i===idx);if(m)move(...m)}
+function choose(i){
+ if(!canPlay()||type==='race'||promo)return;
+ const options=legal.filter(m=>m[0]===source&&m[1]===i);
+ if(options.length>1){promo=[source,i];render();return}
+ if(options.length){move(source,i);return}
+ source=legal.some(m=>m[0]===i)&&source!==i?i:null;render();
+}
+async function handle(b){
+ const d=b.dataset,a=d.act;
+ if(a==='close'){rules.close();return}
+ if(a==='rules'){drawRules();return}
+ if(a==='leave'||a==='home'){leave();return}
+ if(a==='copy'){
+  try{await navigator.clipboard.writeText(url());tell('Einladungslink kopiert.')}catch{prompt('Einladungslink kopieren',url())}
+  return;
+ }
+ if(d.game){role='config';type=d.game;localCount=2;render();return}
+ if(d.count||d.track!=null){
+  if(role==='config')linkName=$('#hostName').value;
+  if(d.count)localCount=+d.count;else track=+d.track;
+  if(role==='host')sync();else render();return;
+ }
+ if(a==='local'&&role==='config'){
+  role='local';people=Array.from({length:localCount},(_,i)=>({name:'Spieler '+(i+1),online:true}));start();return;
+ }
+ if((a==='begin'||a==='rematch')&&role!=='guest'){start();return}
+ if(a==='lobby'&&role!=='guest'){
+  if(s.winner===null&&!confirm('Partie beenden?'))return;
+  game=s=null;resetChoice();fleet=[];covered=false;seq=0;epoch++;
+  if(role==='local'){role='home';self=0;home()}else sync();
+  return;
+ }
+ if(d.kick&&role==='host'&&!s){
+  const [p]=people.splice(+d.kick,1);
+  net.remove(p.id);sync();return;
+ }
+ if(d.cell!=null){choose(+d.cell);return}
+ if(d.promo&&promo){move(...promo,d.promo);return}
+ if(a==='cancel'){promo=null;render();return}
+ if(d.run!=null){run(+d.run);return}
+ if(a?.startsWith('run')){run(+a.slice(3));return}
+ if(a==='roll'){action({kind:'roll'});return}
+ if(a==='uncover'){covered=false;render();return}
+ if(a==='random')fleet=randomFleet();
+ if(a==='undo')fleet.pop();
+ if(a==='clear')fleet=[];
+ if(a==='rotate')vertical=!vertical;
+ if(d.place!=null){
+  if(fleet.length===shipSizes.length)return tell('Mit „Leeren“ neu beginnen oder das letzte Schiff zurücknehmen.');
+  const ship=shipCells(+d.place,shipSizes[fleet.length],vertical);
+  if(!fits(fleet,ship))throw Error('Kein Platz. Halte auch diagonal ein Feld Abstand.');
+  fleet.push(ship);
+ }
+ if(a==='ready'){
+  action({kind:'fleet',fleet});
+  if(role==='local')fleet=covered&&!game.ready.every(Boolean)?randomFleet():[];
+  return;
+ }
+ if(d.fire!=null){move(-1,+d.fire);return}
+ if(role!=='home')render();
+}
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('button');
+ if(!b||b.disabled||b.type==='submit'&&b.form||busy)return;
+ tell('');handle(b).catch(tell);
+});
+app.addEventListener('change',ev=>{
+ if(ev.target.id==='safe'){
+  if(role==='config')linkName=$('#hostName').value;
+  safe=ev.target.checked;
+ }else if(ev.target.id==='choice'&&role==='host')type=ev.target.value;
+ else return;
+ if(role==='host')sync();else render();
+});
+app.addEventListener('submit',ev=>{ev.preventDefault();connect(ev.target.id==='host').catch(tell)});
+window.addEventListener('beforeunload',ev=>{if(role==='host'){ev.preventDefault();ev.returnValue=''}});
+home();
