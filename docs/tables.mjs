@@ -1,5 +1,6 @@
+import {simulateThrow,showThrow} from './dice-cup.mjs';
 import {createNetwork} from './elimination-net.mjs';
-import {games,maps,navies,shotCount,planFor,firstRoll,create,play,view,moves,trackInfo,goal,shipCells,fits,randomFleet} from './table-rules.mjs';
+import {games,maps,navies,shotCount,planFor,noRunner,firstRoll,create,play,view,moves,trackInfo,goal,shipCells,fits,randomFleet} from './table-rules.mjs';
 import {paint,mascot,board,preview,ocean,chessman} from './table-art.mjs';
 const N=createNetwork('brainquiz-tables-v1-',['move','fleet','salvo','roll','claim','assign','reply']);
 const $=q=>document.querySelector(q),app=$('#app'),top=$('#top'),notice=$('#notice'),rules=$('#rules');
@@ -93,6 +94,21 @@ function lobby(){
  (host?button('begin','Partie starten',true,!valid||!all):'')+'<input readonly aria-label="Einladungslink" value="'+esc(url())+'"></div></section>';
 }
 function resetChoice(){source=null;promo=null;marked=[]}
+let playback=null;
+function stopPlayback(){
+ playback?.abort();playback=null;app.inert=false;
+}
+function present(shot,changed=true){
+ if(!changed&&playback)return;
+ stopPlayback();
+ if(!shot||s?.type!=='race'){render();return}
+ const controller=playback=new AbortController();
+ app.inert=true;
+ showThrow(shot,{signal:controller.signal}).catch(tell).finally(()=>{
+  if(playback!==controller)return;
+  playback=null;app.inert=false;render();
+ });
+}
 function receive(snapshot){
  const changed=seq!==snapshot.seq||epoch!==snapshot.epoch;
  const newGame=epoch!==snapshot.epoch||!s;
@@ -102,19 +118,19 @@ function receive(snapshot){
  if(s&&newGame&&s.type==='ships'){vertical=false;fleet=s.ready[self]?[]:randomFleet(mode)}
  if(!s){fleet=[];vertical=false}
 
- tell('');render();
+ tell('');present(snapshot.shot,changed);
 }
-function sync(){
+function sync(shot=null){
  if(role==='local'){
   const prior=self;
   self=game.type==='ships'&&!game.ready.every(Boolean)?(game.ready[0]?1:0):game.turn;
   covered=['ships','who'].includes(game.type)&&game.winner===null&&self!==prior;
-  s=view(game,self);resetChoice();render();return;
+  s=view(game,self);resetChoice();present(shot);return;
  }
  const list=seats();
- const snap=i=>({type,track,safe,randomNames,mode,self:i,people:list,epoch,seq,s:game?view(game,i):null});
+ const snap=i=>({shot,type,track,safe,randomNames,mode,self:i,people:list,epoch,seq,s:game?view(game,i):null});
  for(let i=1;i<people.length;i++)if(list[i].online)net.send(people[i].id,snap(i));
- s=game?view(game,0):null;render();
+ s=game?view(game,0):null;present(shot);
 }
 function renameSeats(){if(role==='host')people.forEach((p,i)=>p.online=!i||net.connected(p.id))}
 function start(){
@@ -127,7 +143,11 @@ function start(){
 }
 function commit(i,a){
  if(!game||a.epoch!==epoch||!['fleet','assign'].includes(a.kind)&&a.seq!==seq)throw Error('Spielstand hat sich geändert.');
- play(game,i,a);seq++;resetChoice();sync();
+ // Only the authority simulates a throw. Guests send a request, never a face.
+ // The rules call this callback only after validating the player and turn.
+ let shot=null;
+ const dice=()=>{shot=simulateThrow();return shot.values[0]};
+ play(game,i,a,dice);seq++;resetChoice();sync(shot);
 }
 function action(data){
  const a={...data,t:data.kind,epoch,seq};
@@ -171,7 +191,7 @@ async function connect(host){
 }
 function leave(){
  if(role!=='config'&&!confirm(role==='host'?'Diesen Tisch für alle schließen?':'Tisch verlassen?'))return;
- session++;net?.close();net=null;role='home';game=s=null;self=seq=epoch=0;people=[];covered=false;fleet=[];resetChoice();tell('');home();
+ stopPlayback();session++;net?.close();net=null;role='home';game=s=null;self=seq=epoch=0;people=[];covered=false;fleet=[];resetChoice();tell('');home();
 }
 function status(){
  if(s.winner!==null)return s.winner<0?'Remis':esc(people[s.winner].name)+' gewinnt!';
@@ -179,7 +199,7 @@ function status(){
  if(type==='who')return canPlay()&&role!=='local'?'Du fragst':esc(people[s.turn].name)+' fragt';
  if(type==='ships'&&!s.ready.every(Boolean))return s.ready[self]?'Warte auf die andere Flotte':'Flotte aufstellen';
  const who=canPlay()&&role!=='local'?'Du':esc(people[s.turn].name);
- const task=type==='race'?(s.die?'Figur wählen':'Würfeln'):type==='mill'?(s.take?'Stein entfernen':s.left[s.turn]?'Stein setzen':s.board.filter(x=>x===s.turn).length===3?'Springen':'Ziehen'):type==='ships'?'Ziel wählen':s.chain!=null?'Weiterschlagen':s.check?'Schach!':type==='draughts'&&moves(s)[0]?.[3]!=null?'Schlagen':'Am Zug';
+ const task=type==='race'?(s.die?(s.attempt?'Ziehen oder würfeln':'Figur wählen'):'Würfeln'):type==='mill'?(s.take?'Stein entfernen':s.left[s.turn]?'Stein setzen':s.board.filter(x=>x===s.turn).length===3?'Springen':'Ziehen'):type==='ships'?'Ziel wählen':s.chain!=null?'Weiterschlagen':s.check?'Schach!':type==='draughts'&&moves(s)[0]?.[3]!=null?'Schlagen':'Am Zug';
  return who+' · '+task;
 }
 function who(){
@@ -230,7 +250,9 @@ function render(){
  else if(legal[0]?.[0]===-1)source=-1;
  const race=type==='race';
  const controls=race?'<div class="panel"><strong>'+maps[s.track].name+' · '+trackInfo(s).total+' Felder</strong><p>'+(safe?'★ Sichere Felder':'Ohne Schutzfelder')+'</p>'+
- (s.die&&!canPlay()?'<p>Figur wird gewählt …</p>':s.die?'<div class="row">'+legal.map(([i])=>button('run'+i,'Figur '+(i+1),true)).join('')+'</div>':button('roll','Würfeln',true,!canPlay()))+'</div>':'';
+ (noRunner(s)&&(!s.die||s.attempt)?'<p>Sechs zum Einsetzen · Versuch '+(s.attempt+1)+' von 3</p>':'')+
+ (s.die&&!canPlay()?'<p>Figur wird gewählt …</p>':s.die?'<div class="row">'+legal.map(([i])=>button('run'+i,'Figur '+(i+1),true)).join('')+'</div>':'')+
+ (!s.die||s.attempt?button('roll',s.die?'Erneut würfeln':'Würfeln',true,!canPlay()):'')+'</div>':'';
  const result=s.winner!==null?'<div class="panel"><h2>'+status()+'</h2><p>'+esc(s.reason)+'</p>'+(role==='guest'?'<p>Warte auf den Host.</p>':button('rematch','Noch einmal',true))+'</div>':'';
  const promote=promo?'<div class="promote"><b>Umwandeln</b>'+['q','r','b','n'].map((v,i)=>'<button data-promo="'+v+'" aria-label="'+['Dame','Turm','Läufer','Springer'][i]+'">'+chessman(v,self===1)+'</button>').join('')+button('cancel','Zurück')+'</div>':'';
  app.innerHTML='<div class="layout '+type+'-layout"><section class="surface"><div class="bar"><h2>'+games[type][0]+'</h2><strong style="--team:'+paint(s,s.turn)+'">'+status()+'</strong></div>'+

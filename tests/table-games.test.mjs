@@ -319,3 +319,25 @@ test('Alle im Haus: drei Versuche, Einsetzen, Nachwurf und korrekter Zugwechsel'
   assert.equal(s.attempt,0);
  }
 });
+
+test('Ohne Figur auf der Bahn zählen Zielfiguren nicht gegen die drei Versuche',()=>{
+ const s=create('race'),{total}=trackInfo(s);
+ s.board[0]=[total+3,-1,-1,-1];
+ roll(s,1);roll(s,2);assert.equal(s.turn,0);roll(s,4);assert.equal(s.turn,1);
+ s.board[1]=[total,-1,-1,-1];
+ roll(s,1);assert.deepEqual(moves(s),[[0,total+1]]);
+ roll(s,2);go(s,0,total+2);assert.equal(s.attempt,0);
+ roll(s,2);roll(s,1);roll(s,6);assert.equal(s.die,6);assert.throws(()=>roll(s,1));
+ go(s,2,0);roll(s,3);assert.throws(()=>roll(s,1));
+ const t=create('race');t.board[0]=[total,-1,-1,-1];
+ roll(t,1);roll(t,1);roll(t,1);assert.throws(()=>roll(t,6));go(t,0,total+1);
+});
+
+test('Nach dem Rauswurf der letzten aktiven Figur gibt es wieder drei Versuche',()=>{
+ const s=create('race',2),{starts,total}=trackInfo(s);
+ s.board[0][0]=starts[1]-1;
+ s.board[1]=[0,-1,total+2,total+3];
+ roll(s,1);go(s,0,starts[1]);assert.equal(s.board[1][0],-1);
+ roll(s,5);roll(s,2);assert.equal(s.turn,1);assert.equal(s.attempt,2);
+ roll(s,6);go(s,0,0);assert.equal(s.board[0][0],-1);assert.equal(s.attempt,0);
+});

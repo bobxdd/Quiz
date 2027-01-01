@@ -1,0 +1,74 @@
+import C from './cannon-0.6.2.mjs';
+
+// Simulation units: one edge = 25 mm. +Z points away from the table.
+export const tray={width:14,height:9};
+const hz=240, stride=4;
+export const sides=[2,3,1,5,4,6];
+export function topFace([x,y,z,w]){
+ const up=[2*(x*z-w*y),2*(y*z+w*x),1-2*(x*x+y*y)];
+ const i=up.map(Math.abs).indexOf(Math.max(...up.map(Math.abs)));
+ return Math.abs(up[i])>.995?sides[i+(up[i]<0?3:0)]:null;
+}
+function orientation(q,rand){
+ // Uniform rotations on SO(3), with no preferred initial face.
+ const u=rand(),a=rand()*2*Math.PI,b=rand()*2*Math.PI;
+ q.set(Math.sqrt(1-u)*Math.sin(a),Math.sqrt(1-u)*Math.cos(a),
+       Math.sqrt(u)*Math.sin(b),Math.sqrt(u)*Math.cos(b));
+}
+function launch(count,rand){
+ const world=new C.World();
+ world.gravity.set(0,0,-9.81/.025);
+ world.solver.iterations=18;
+ world.defaultContactMaterial.friction=.31;
+ world.defaultContactMaterial.restitution=.38;
+ const {width:w,height:h}=tray;
+ function wall(x,y,dx,dy,dz,z=0){
+  const body=new C.Body({mass:0,shape:new C.Box(new C.Vec3(dx,dy,dz))});
+  body.position.set(x,y,z);
+  world.addBody(body);
+ }
+ wall(0,0,w,h,1,-1);
+ for(const sign of [-1,1]){
+  wall(sign*(w/2+1),0,1,h,16);
+  wall(0,sign*(h/2+1),w,1,16);
+ }
+ const offset=(rand()-.5)*1.25;
+ const bodies=Array.from({length:count},(_,i)=>{
+  const body=new C.Body({mass:1,shape:new C.Box(new C.Vec3(.5,.5,.5))});
+  const row=Math.floor(i/3),cols=Math.min(3,count-row*3);
+  body.position.set(-4.3-row*1.78,offset+(i%3-(cols-1)/2)*1.78,2.4+rand()*1.25);
+  body.velocity.set(17+rand()*14,(rand()-.5)*16,rand()*13-1);
+  orientation(body.quaternion,rand);
+  for(const k of ['x','y','z'])body.angularVelocity[k]=(rand()-.5)*75;
+  body.angularDamping=.25;body.linearDamping=.12;
+  world.addBody(body);
+  return body;
+ });
+ const frames=[];
+ let quiet=0;
+ for(let tick=0;tick<=hz*3;tick++){
+  if(tick%stride===0){
+   const frame=bodies.map(({position:p,quaternion:q})=>[p.x,p.y,p.z,q.x,q.y,q.z,q.w].map(x=>+x.toFixed(5)));
+   frames.push(frame);
+   if(quiet>=hz*.1){
+    const values=frame.map(p=>topFace(p.slice(3)));
+    // A cocked or stacked die is not a result. Repeat the throw from scratch.
+    if(values.includes(null)||frame.some(([x,y,z])=>Math.abs(z-.5)>.03||Math.abs(x)>w/2-.45||Math.abs(y)>h/2-.45))return null;
+    return {frames,values,fps:hz/stride};
+   }
+  }
+  world.step(1/hz);
+  quiet=bodies.every(b=>b.velocity.lengthSquared()<.04&&b.angularVelocity.lengthSquared()<.09)?quiet+1:0;
+ }
+ return null;
+}
+export function simulateThrow(count=1){
+ if(!Number.isInteger(count)||count<1||count>6)throw RangeError('Bitte 1 bis 6 Würfel auswählen.');
+ for(let attempt=0;attempt<6;attempt++){
+  const bytes=crypto.getRandomValues(new Uint32Array(1+count*10));
+  let i=0;
+  const shot=launch(count,()=>bytes[i++]/4294967296);
+  if(shot)return shot;
+ }
+ throw Error('Würfel liegen schräg. Bitte noch einmal würfeln.');
+}
