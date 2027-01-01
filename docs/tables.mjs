@@ -25,7 +25,7 @@ function drawRules(){
 function home(){
  top.innerHTML='';$('nav').hidden=false;
  const cards=Object.entries(games).map(([id,[title,counts,sub]])=>
-  '<button class="card '+(id==='who'?'wide':'')+'" data-game="'+id+'"><span class="art" aria-hidden="true">'+preview(id,id==='race'?4:0,4)+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
+  '<button class="card '+(id==='who'?'wide':'')+'" data-game="'+id+'"><span class="art" aria-hidden="true">'+preview(id,id==='race'?9:0,4)+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
  const join='<form id="join" class="panel row"><strong>Tisch beitreten</strong><input aria-label="Dein Name" id="guest" placeholder="Dein Name" maxlength="22" required value="'+esc(linkName)+'"><input aria-label="Raumcode" id="code" placeholder="Raumcode" maxlength="8" value="'+esc(N.valid(invited)?invited:'')+'" required><button class="primary">Beitreten</button></form>';
  app.innerHTML='<div class="title"><div><small>BRETTSPIELE</small><h1>Spielesammlung</h1></div>'+mascot(2)+'</div>'+join+'<div class="cards">'+cards+'</div>';
  if(N.valid(invited))$('#guest').focus();
@@ -34,7 +34,7 @@ function countsLabel(counts){return counts.length===1?'2':counts.length===7?'2 �
 function plans(n,change){
  const current=planFor(n,track),seats=maps[current].seats;
  const tabs=[4,6,8].map(k=>'<button data-size="'+k+'" aria-pressed="'+(k===seats)+'" '+(!change||k<n?'disabled':'')+'>Bis '+k+'</button>').join('');
- return '<div class="row map-tabs"><strong>Spielplan</strong>'+tabs+'</div><div class="tracks">'+['classic','bay','fort'].map(theme=>{
+ return '<div class="row map-tabs"><strong>Spielplan</strong>'+tabs+'</div><div class="tracks">'+['vale','grove','frost','classic','bay','fort'].map(theme=>{
   const i=maps.findIndex(m=>m.seats===seats&&m.theme===theme);
   return '<button data-track="'+i+'" aria-pressed="'+(current===i)+'" '+(!change?'disabled':'')+'><span class="mini">'+preview('race',i,seats,safe)+'</span>'+maps[i].name+'<small>'+maps[i].step*seats+' Felder</small></button>';
  }).join('')+'</div><label class="safety"><input type="checkbox" id="safe" '+(safe?'checked ':'')+(!change?'disabled':'')+'> ★ Sichere Felder</label><p>'+(safe?'Auf Sternen dürfen mehrere Farben stehen. Dort wird niemand geschlagen.':'Auf der gesamten Laufbahn könnt ihr euch rauswerfen.')+'</p>';
@@ -263,7 +263,7 @@ async function handle(b){
   randomNames=d.who==='1';if(role==='host')sync();else render();return;
  }
  if(['yes','no','solved','pass'].includes(a)){action({kind:'reply',reply:a});return}
- if(d.game){role='config';type=d.game;localCount=2;track=0;mode=0;render();return}
+ if(d.game){role='config';type=d.game;localCount=2;track=type==='race'?9:0;mode=0;render();return}
  if(d.count||d.track!=null||d.size||d.mode!=null){
   if((role!=='config'&&role!=='host')||s)return;
   if(role==='config')linkName=$('#hostName').value;

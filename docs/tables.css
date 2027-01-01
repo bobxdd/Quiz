@@ -214,3 +214,29 @@ button.sea:not(.marked):hover:enabled{background:#90c7aa}
 .race-layout aside .row button{min-width:76px}
 .fleet-list span.spent{position:relative}
 .fleet-list span.spent:after{content:"";position:absolute;inset:40% 0;background:#171c1b}
+
+/* Relief, etched stepping stones and team miniatures on the three realm boards. */
+.board.realm{--slab:#e9d8a2;--rimstone:#786143;border-color:#a78d66;background:#1a2221}
+.realm.grove{--slab:#ccb7d6;--rimstone:#695274}
+.realm.frost{--slab:#dcebf1;--rimstone:#56748b}
+.realm .under,.sentinel,.emblem{pointer-events:none}
+.realm .track{font-size:calc(var(--size)*.38);border:0;box-shadow:0 .2cqw .15cqw #111b,0 0 0 .18cqw #171719}
+.realm .track:not(.tint,.safe,.yard,.lane){color:#413937;background:linear-gradient(145deg,#fff9e0,var(--slab) 46%,var(--rimstone));box-shadow:inset 0 0 0 .21cqw var(--rimstone),inset .24cqw .23cqw .11cqw #fff9,0 .21cqw .22cqw #111b}
+.vale .track:not(.tint){border-radius:39% 51% 42% 50%}
+.frost .track:not(.tint){border-radius:27%}
+.realm .track.yard,.realm .track.launch{background:#1b222a;box-shadow:inset 0 0 1.6cqw #0009}
+.realm .track.safe{background:#59331d;color:#ffdb78;outline:.28cqw solid #ffdc8c}
+.realm .track.pick,.realm .track.target{outline:.38cqw solid #fff9bb;box-shadow:0 0 1.6cqw #fff395,0 0 0 .62cqw #19231b}
+.realm .sentinel{position:absolute;width:111%;height:130%;bottom:0;filter:drop-shadow(0 .19cqw .1cqw #0008)}
+.realm .emblem{width:80%;color:var(--rimstone)}
+.realm .spot.target:has(.sentinel):after{width:93%;height:93%;background:none;box-shadow:0 0 0 .45cqw #ff7862}
+.realm .heart{color:#f5d6a1;font-size:5.7cqw}
+.realm .direction{filter:drop-shadow(0 0 .2cqw #111)}
+.tracks .mini{max-width:139px}
+.tracks [data-track]{font-size:clamp(.72rem,1vw,.88rem)}
+@media(max-width:480px){.tracks [data-track]{font-size:clamp(.65rem,2.95vw,.86rem)}}
+
+.realm .track.lane.tint{background:linear-gradient(145deg,color-mix(in srgb,var(--goal),white 33%),var(--goal) 55%,color-mix(in srgb,var(--goal),black 26%));outline:0;box-shadow:inset 0 0 0 .17cqw #fff6,0 0 0 .19cqw #181718,0 .3cqw .2cqw #0008}
+.realm .track.lane.tint.target{outline:.36cqw solid #fff9bb}
+.realm .track.lane.target:not(:has(.sentinel)){color:transparent}
+.realm .track.yard.tint{outline-width:.19cqw}

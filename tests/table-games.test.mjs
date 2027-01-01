@@ -129,7 +129,7 @@ test('Bretter: Abstände, Reihenfolge, Einmündung und alle vier Zielfelder',()=
  for(let n=2;n<=8;n++)for(const t of maps.keys()){
   const s=create('race',n,t),{step,total,starts,stations}=trackInfo(s);
   const {loop,arms,unit}=layout(s);
-  assert.equal(total,[40,48,64,80,40,48,48,48,60][s.track]);assert.ok(stations>=n);
+  assert.equal(total,[40,48,64,80,40,48,48,48,60,40,48,64,40,48,64,40,48,64][s.track]);assert.ok(stations>=n);
   assert.equal(loop.length,total);
   const cells=loop.concat(arms.flatMap(x=>[...x.lane,...x.yard]));
   const distance=([x,y],[a,b])=>Math.hypot(x-a,y-b)/unit;
@@ -183,10 +183,10 @@ test('Feldzahlen und Material aller Duellbretter',()=>{
  assert.equal(randomFleet().flat().length,30);
 });
 
-test('Drei verschiedene Pläne je Größe, alle bis ins Ziel spielbar',()=>{
+test('Sechs verschiedene Pläne je Größe, alle bis ins Ziel spielbar',()=>{
  for(const seats of [4,6,8]){
   const plans=maps.filter(m=>m.seats===seats);
-  assert.equal(plans.length,3);assert.equal(new Set(plans.map(m=>m.theme)).size,3);
+  assert.equal(plans.length,6);assert.equal(new Set(plans.map(m=>m.theme)).size,6);
  }
  let seed=565;
  const dice=()=>1+((seed=(seed*16807)%2147483647)%6);
@@ -268,5 +268,17 @@ test('Mühle, Dame und Sternhalma: die gegnerische Seite darf keinen Zug ausfüh
   const s=create(type),[from,to]=moves(s)[0],before=structuredClone(s);
   assert.throws(()=>play(s,1,{kind:'move',from,to}));assert.deepEqual(s,before);
   go(s,from,to);assert.equal(s.turn,1);
+ }
+});
+
+test('Flusstal, Dornwald und Frostbrücke behalten beim Vergrößern Motiv und Figurenzahl',()=>{
+ for(const t of [9,12,15])for(const n of [4,6,8]){
+  const s=create('race',n,t,true),{stations,theme}=trackInfo(s);
+  assert.equal(stations,n);assert.equal(theme,maps[t].theme);
+  const html=board(s);
+  assert.equal(html.match(/class="sentinel"/g).length,4*n);
+  assert.equal(html.match(/class="emblem"/g).length,n);
+  assert.equal(html.match(/class="spot track [^"]*safe/g).length,n);
+  assert.ok(html.includes('id="'+theme+'-ground"'));
  }
 });

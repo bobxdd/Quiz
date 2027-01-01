@@ -1,3 +1,4 @@
+import {realms,realmLayout,realmArt,sentinel,emblem} from './table-realms.mjs';
 import {Chess,SQUARES} from './chess-engine.mjs';
 import {star,goal,millLines,trackInfo,trackCell,safeCell,coord,create} from './table-rules.mjs';
 export const colors=['#eee3c7','#e48172','#82cbb5','#efbd56','#bd99eb','#80bfdb','#ff98be','#a6da64'];
@@ -70,6 +71,7 @@ function themedLayout({stations:n,step,starts,theme}){
  return {unit,loop,arms};
 }
 export function layout(s){
+ if(realms.includes(trackInfo(s).theme))return realmLayout(trackInfo(s));
  if(trackInfo(s).theme!=='classic')return themedLayout(trackInfo(s));
  const {step,stations,starts}=trackInfo(s);
  const angle=2*Math.PI/stations,depth=step/2-1;
@@ -142,23 +144,23 @@ export function board(s,{legal=[],source=null,flip=false,preview=false}={}){
   html=starLinks+starXY.map(([x,y],i)=>spot(i,b[i]>=0?token(colors[b[i]]):'',pos(x,y,5.35)+(end.includes(i)?';--goal:'+colors[s.turn]:''),'Feld '+(i+1)+(b[i]>=0?' · Farbe '+(b[i]+1):''),'hole'+(end.includes(i)?' goal':''))).join('');
  }else if(s.type==='race'){
   const {step,stations,total,starts,theme}=trackInfo(s),{unit,loop,arms}=layout(s);
-  const at=new Map();
+  const realm=realms.includes(theme),at=new Map();
   b.forEach((team,p)=>team.forEach((d,i)=>{if(d>=0){const id=trackCell(s,p,d);at.set(id,[...(at.get(id)||[]),[p,i]])}}));
   const draw=(id,point,pieces,home=-1,base='',cls='')=>{
    const stack=pieces||[],[p,i]=stack.find(x=>x[0]===s.turn)||stack[0]||[];
    const m=legal.find(([idx])=>idx===i&&p===s.turn);
    const dst=legal.find(([,d])=>trackCell(s,s.turn,d)===id);
-   const pick=m||dst,content=stack.length>1?'<span class="stack">'+stack.map(([owner,num])=>token(lacquer[owner],num+1)).join('')+'</span>':pieces?token(lacquer[p],String(i+1),'runner'):base;
+   const pick=m||dst,content=stack.length>1?'<span class="stack">'+stack.map(([owner,num])=>token(lacquer[owner],num+1)).join('')+'</span>':pieces?(realm?sentinel(theme,lacquer[p],i+1):token(lacquer[p],String(i+1),'runner')):base;
    const safe=safeCell(s,id),label=stack.map(([a,j])=>'Spieler '+(a+1)+' · Figur '+(j+1)).join(', ');
-   const style=pos(...point,unit*.85)+';--size:'+unit+'cqw;--goal:'+(lacquer[home]||'#88948e');
-   return '<'+tag+' class="spot track '+cls+(home>=0?' tint':'')+(safe?' safe':'')+(m?' pick':dst?' target':'')+'" style="'+style+'" '+(pick?'data-run="'+pick[0]+'"':'')+' aria-label="'+(label||base||'Feld '+(id+1))+(safe?' Schutzfeld':'')+'">'+content+'</'+tag+'>';
+   const style=pos(...point,unit*(realm?.79:.85))+';--size:'+unit+'cqw;--goal:'+(lacquer[home]||'#88948e');
+   return '<'+tag+' class="spot track '+cls+(home>=0?' tint':'')+(safe?' safe':'')+(m?' pick':dst?' target':'')+'" style="'+style+'" '+(pick?'data-run="'+pick[0]+'"':'')+' aria-label="'+(label||base||'Feld '+(id+1))+(safe?' Schutzfeld':'')+'">'+(realm&&!content&&!cls&&id%step===(s.safe?2:step/2)?emblem(theme):content)+'</'+tag+'>';
   };
-  html=svg((theme==='classic'?'<polygon points="'+path(loop)+'" style="stroke-width:'+unit*.37+'"/>':scenery(theme,loop,arms,unit))+arms.map(({p,lane,yard,gate})=>{
+  html=svg((realm?realmArt(theme,loop,arms,unit,lacquer):theme==='classic'?'<polygon points="'+path(loop)+'" style="stroke-width:'+unit*.37+'"/>':scenery(theme,loop,arms,unit))+arms.map(({p,lane,yard,gate})=>{
    const c=lacquer[p]||'#657069';
    return '<g style="stroke:'+c+'"><polyline points="'+path([gate,...lane])+'" stroke-width="'+unit*.24+'"/>'+
     (theme==='classic'?'<polygon points="'+path([yard[0],yard[1],yard[3],yard[2]])+'" style="stroke-width:'+unit*1.12+';fill:'+c+';opacity:.34"/>':'')+'</g>';
   }).join(''));
-  html+='<div class="heart" style="width:'+(theme==='classic'?Math.min(16,unit*1.3):stations===4&&theme==='bay'?9:13)+'%">'+(s.rolled?die(s.rolled):'<b>↻</b>')+'</div>';
+  html+='<div class="heart" style="width:'+(realm?11:theme==='classic'?Math.min(16,unit*1.3):stations===4&&theme==='bay'?9:13)+'%">'+(s.rolled?die(s.rolled):'<b>↻</b>')+'</div>';
   html+=loop.map((pt,i)=>{
    const p=starts.indexOf(i);
    return draw(i,pt,at.get(i),p,safeCell(s,i)?'★':p>=0?'A':'',p>=0?'launch':'');
@@ -175,7 +177,7 @@ export function board(s,{legal=[],source=null,flip=false,preview=false}={}){
   }).join('');
 
  }
- return '<div class="board '+s.type+(s.type==='race'?' '+trackInfo(s).theme+(trackInfo(s).stations>4?' large':''):'')+'">'+html+'</div>';
+ return '<div class="board '+s.type+(s.type==='race'?(realms.includes(trackInfo(s).theme)?' realm ':' ')+trackInfo(s).theme+(trackInfo(s).stations>4?' large':''):'')+'">'+html+'</div>';
 }
 export function ocean(fleet,shots=[],hits=[],sunk=[],action='',marked=[]){
  return '<div class="ocean">'+series(121,k=>{
