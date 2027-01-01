@@ -1,7 +1,8 @@
 import {Chess,SQUARES} from './chess-engine.mjs';
 import {star,goal,millLines,trackInfo,trackCell,safeCell,coord,create} from './table-rules.mjs';
 export const colors=['#eee3c7','#e48172','#82cbb5','#efbd56','#bd99eb','#80bfdb','#ff98be','#a6da64'];
-export const paint=(s,p)=>s.type==='chess'&&p===1?'#abb5ba':colors[p];
+const lacquer=['#ff7063','#ffd156','#5cd6a0','#72b2ff','#ba94ff','#f78eb8','#ff9d42','#77e6ef'];
+export const paint=(s,p)=>s.type==='race'?lacquer[p]:s.type==='chess'&&p===1?'#abb5ba':colors[p];
 const series=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
 export const mascot=p=>'<img alt="" class="mascot" src="./characters/'+['rogue','blades','mage','druid'][p%4]+'.webp">';
 const names={k:'König',q:'Dame',r:'Turm',b:'Läufer',n:'Springer',p:'Bauer'};
@@ -32,6 +33,35 @@ const ring=Array.from({length:24},(_,i)=>{
  return [50+x*d,50+y*d];
 });
 const millSvg=svg(millLines.map(l=>'<polyline points="'+l.map(i=>ring[i].join(',')).join(' ')+'"/>').join(''));
+// Each arm ends at the gate before its own start. Running distances and
+// rendering share the same clockwise indices, including unused seats.
+export function layout(s){
+ const {step,stations,starts}=trackInfo(s);
+ const angle=2*Math.PI/stations,depth=step/2-1;
+ const inner=stations===8?2.82:5-depth,outer=inner+depth;
+ const park=stations===8?Math.max(outer,6.65):outer;
+ const unit=44/Math.max(outer,stations===6?park+1.1:(park+1.1)*Math.cos(angle/2)+.55*Math.sin(angle/2));
+ const point=(k,r,t)=>[50+unit*(r*Math.sin(k*angle)+t*Math.cos(k*angle)),50+unit*(-r*Math.cos(k*angle)+t*Math.sin(k*angle))];
+ const loop=[],arms=[];
+ for(let k=0;k<stations;k++){
+  for(let i=0;i<depth;i++)loop.push(point(k,outer-i,1));
+  loop.push(point(k+.5,inner/Math.cos(angle/2),0));
+  for(let i=1;i<=depth;i++)loop.push(point(k+1,inner+i,-1));
+  loop.push(point(k+1,outer,0));
+  const lane=[],yard=[];
+  for(let j=0;j<4;j++){
+   lane.push(point(k,outer-1-j,0));
+   yard.push(stations===4?point(k,4.27-(j>>1)*1.25,3+(j%2)*1.25):point(k+.5,park+(j>>1)*1.1,(j%2-.5)*1.06));
+  }
+  arms.push({lane,yard,p:starts.indexOf(k*step)});
+ }
+ arms.forEach((arm,k)=>arm.gate=loop.at(k*step-1));
+ return {unit,loop,arms};
+}
+const path=points=>points.map(pair=>pair.map(v=>+v.toFixed(3)).join(',')).join(' ');
+const starXY=star.map(([q,r])=>[50+(q+r/2)*6.66,50+r*6.66*Math.sqrt(3)/2]);
+const starLinks=svg(starXY.map((a,i)=>starXY.slice(i+1).map(b=>
+ Math.hypot(a[0]-b[0],a[1]-b[1])<6.7?'<polyline points="'+path([a,b])+'"/>':'').join('')).join(''));
 export function board(s,{legal=[],source=null,flip=false,preview=false}={}){
  const b=s.board,tag=preview?'span':'button',targets=legal.filter(m=>m[0]===source).map(m=>m[1]);
  function spot(i,content,style,label,cls='',active=false){
@@ -51,35 +81,41 @@ export function board(s,{legal=[],source=null,flip=false,preview=false}={}){
   html=millSvg+ring.map(([x,y],i)=>spot(i,b[i]>=0?token(colors[b[i]]):'',pos(x,y,9),'Punkt '+(i+1)+(b[i]>=0?' · Seite '+(b[i]+1):''),'hole')).join('');
  }else if(s.type==='halma'){
   const end=goal(s,s.turn);
-  html=star.map(([q,r],i)=>spot(i,b[i]>=0?token(colors[b[i]]):'',pos(50+(q+r/2)*7.65,50+r*5.77,5.75)+(end.includes(i)?';--goal:'+colors[s.turn]:''),'Feld '+(i+1)+(b[i]>=0?' · Farbe '+(b[i]+1):''),'hole'+(end.includes(i)?' goal':''))).join('');
+  html=starLinks+starXY.map(([x,y],i)=>spot(i,b[i]>=0?token(colors[b[i]]):'',pos(x,y,5.35)+(end.includes(i)?';--goal:'+colors[s.turn]:''),'Feld '+(i+1)+(b[i]>=0?' · Farbe '+(b[i]+1):''),'hole'+(end.includes(i)?' goal':''))).join('');
  }else if(s.type==='race'){
-  const {step,stations,total,starts}=trackInfo(s),rad=a=>2*Math.PI*a/total-Math.PI/2;
-  const xy=(a,r)=>[50+r*Math.cos(rad(a)),50+r*Math.sin(rad(a))];
-  const w=Math.min(8,(s.track===2?242:260)/total);
-  const position=a=>{
-   const theta=rad(a),c=Math.cos(theta),d=Math.sin(theta);
-   const edge=Math.PI/4;
-   if(s.track===3)return xy(a,43/Math.cos(((theta+Math.PI*2)%edge)-edge/2));
-   const r=s.track===1?44/Math.pow(Math.pow(c,6)+Math.pow(d,6),1/6):s.track===2?43-3*Math.cos(stations*(theta+Math.PI/2)):45;
-   return xy(a,r);
-  };
+  const {step,stations,total,starts}=trackInfo(s),{unit,loop,arms}=layout(s);
   const at=new Map();
   b.forEach((team,p)=>team.forEach((d,i)=>{if(d>=0){const id=trackCell(s,p,d);at.set(id,[...(at.get(id)||[]),[p,i]])}}));
-  const draw=(id,point,width,piece,home=-1,base='')=>{
-   const stack=piece||[],[p,i]=stack.find(x=>x[0]===s.turn)||stack[0]||[],m=legal.find(([idx])=>idx===i&&p===s.turn);
+  const draw=(id,point,pieces,home=-1,base='',cls='')=>{
+   const stack=pieces||[],[p,i]=stack.find(x=>x[0]===s.turn)||stack[0]||[];
+   const m=legal.find(([idx])=>idx===i&&p===s.turn);
    const dst=legal.find(([,d])=>trackCell(s,s.turn,d)===id);
-   const pick=m||dst,content=stack.length>1?'<span class="stack">'+stack.map(([owner,num])=>token(colors[owner],num+1)).join('')+'</span>':piece?token(colors[p],String(i+1),'runner'):base;
-   return '<'+tag+' class="spot track '+(home>=0?'tint ':'')+(safeCell(s,id)?'safe ':'')+(m?'pick ':dst?'target ':'')+'" style="'+pos(...point,width)+';--goal:'+colors[home]+'" '+(pick?'data-run="'+pick[0]+'"':'')+' aria-label="'+(piece?'Spieler '+(p+1)+' · Figur '+(i+1):'Feld '+(id+1))+'">'+content+'</'+tag+'>';
+   const pick=m||dst,content=stack.length>1?'<span class="stack">'+stack.map(([owner,num])=>token(lacquer[owner],num+1)).join('')+'</span>':pieces?token(lacquer[p],String(i+1),'runner'):base;
+   const safe=safeCell(s,id),label=stack.map(([a,j])=>'Spieler '+(a+1)+' · Figur '+(j+1)).join(', ');
+   const style=pos(...point,unit*.85)+';--goal:'+(lacquer[home]||'#88948e');
+   return '<'+tag+' class="spot track '+cls+(home>=0?' tint':'')+(safe?' safe':'')+(m?' pick':dst?' target':'')+'" style="'+style+'" '+(pick?'data-run="'+pick[0]+'"':'')+' aria-label="'+(label||base||'Feld '+(id+1))+(safe?' Schutzfeld':'')+'">'+content+'</'+tag+'>';
   };
-  html='<div class="heart">'+(s.rolled?die(s.rolled):'<b>↻</b>')+'</div>';
-  html+=series(total,i=>draw(i,position(i),w,at.get(i),starts.indexOf(i),safeCell(s,i)?'★':starts.includes(i)?'▲':''));
-  html+=series(s.n,p=>series(4,i=>{
-   const k=total+p*4+i,[x,y]=xy(starts[p]+step/2,stations>=7?29:27),size=stations>=7?5.55:stations===4?7.6:6.4;
-   return draw(k,xy(starts[p],(s.track===2?33:34.5)-i*6.95),6.5,at.get(k),p,'·')+
-    draw(-100-p*4-i,[x+(i%2-.5)*size,y+((i>>1)-.5)*size],size-.45,b[p][i]===-1?[[p,i]]:null,p);
-  }));
+  html=svg('<polygon points="'+path(loop)+'" style="stroke-width:'+unit*.37+'"/>'+arms.map(({p,lane,yard,gate})=>{
+   const c=lacquer[p]||'#657069';
+   return '<g style="stroke:'+c+'"><polyline points="'+path([gate,...lane])+'" stroke-width="'+unit*.24+'"/>'+
+    '<polygon points="'+path([yard[0],yard[1],yard[3],yard[2]])+'" style="stroke-width:'+unit*1.12+';fill:'+c+';opacity:.34"/></g>';
+  }).join(''));
+  html+='<div class="heart" style="width:'+Math.min(16,unit*1.3)+'%">'+(s.rolled?die(s.rolled):'<b>↻</b>')+'</div>';
+  html+=loop.map((pt,i)=>{
+   const p=starts.indexOf(i);
+   return draw(i,pt,at.get(i),p,safeCell(s,i)?'★':p>=0?'A':'',p>=0?'launch':'');
+  }).join('');
+  html+=arms.map(({lane,yard,p},k)=>{
+   const arrow=p<0?'':'<span class="direction" style="'+pos(...loop[k*step],unit*.72)+';color:'+lacquer[p]+';transform:translate(-50%,-50%) rotate('+k*360/stations+'deg) '+(stations===4?'translateX(114%)':'translateY(-'+unit*.91+'cqw)')+'">↓</span>';
+   return arrow+series(4,i=>{
+    const id=p<0?-1:total+p*4+i;
+    return draw(id,lane[i],at.get(id),p,p<0?'':'abcd'[i],'lane')+
+     draw(-1,yard[i],b[p]?.[i]===-1?[[p,i]]:null,p,'','yard');
+   });
+  }).join('');
+
  }
- return '<div class="board '+s.type+(s.type==='race'&&s.n>=7?' large':'')+'">'+html+'</div>';
+ return '<div class="board '+s.type+(s.type==='race'&&s.track>0?' large':'')+'">'+html+'</div>';
 }
 export function ocean(fleet,shots=[],hits=[],sunk=[],action=''){
  return '<div class="ocean">'+series(121,k=>{
@@ -90,11 +126,11 @@ export function ocean(fleet,shots=[],hits=[],sunk=[],action=''){
   return '<'+tag+' class="sea'+style+'" '+(action?'data-'+action+'="'+i+'"':'')+(shot?' disabled':'')+' aria-label="'+coord(i)+(hit?' Treffer':shot?' Wasser':ship?' Schiff':'')+'">'+(hit?'×':shot?'•':'')+'</'+tag+'>';
  })+'</div>';
 }
-export function preview(type,track=1,n=2,safe=false){
+export function preview(type,track=0,n=2,safe=false){
  if(type==='who')return '<span class="who-art">'+['?','Pirat','Eule'].map((word,i)=>'<span><b>'+word+'</b>'+mascot(i+1)+'</span>').join('')+'</span>';
  if(type==='ships')return ocean([[20,21,22,23],[6,16,26],[63,64,65,66,67],[80,81]],[9,16,41,64,65],[16,64,65]);
  const s=create(type,type==='halma'?6:type==='race'?n:2,track,safe);
  if(type==='mill'){[0,2,9,13,16,22].forEach(i=>s.board[i]=0);[1,3,7,10,14,18,21].forEach(i=>s.board[i]=1)}
- if(type==='race'){s.rolled=5;s.board[0][0]=4;s.board[1][0]=7}
+ if(type==='race'){s.rolled=5}
  return board(s,{preview:true});
 }

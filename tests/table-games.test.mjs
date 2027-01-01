@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {create,play,view,moves,trackInfo,trackCell,safeCell,randomFleet,goal,star,tips} from '../docs/table-rules.mjs';
+import {layout,board} from '../docs/table-art.mjs';
+import {firstRoll,create,play,view,moves,trackInfo,trackCell,safeCell,randomFleet,goal,star,tips} from '../docs/table-rules.mjs';
 import {SQUARES} from '../docs/chess-engine.mjs';
 const go=(s,from,to,promotion)=>play(s,s.turn,{kind:'move',from,to,promotion});
 const roll=(s,n)=>play(s,s.turn,{kind:'roll'},()=>n);
@@ -25,7 +26,11 @@ test('tisch: Rochade, Umwandlung, en passant und Wiederholung',()=>{
  assert.match(ep.fen,/p2P4\/8/);
  const rpt=create('chess');
  for(let i=0;i<2;i++)for(const m of ['g1f3','g8f6','f3g1','f6g8'])chess(rpt,m.slice(0,2),m.slice(2));
- assert.equal(rpt.winner,-1);
+ assert.equal(rpt.winner,null);assert.ok(rpt.claim);
+ const claim=structuredClone(rpt);
+ play(claim,0,{kind:'claim'});assert.equal(claim.winner,-1);
+ for(let i=0;i<2;i++)for(const m of ['g1f3','g8f6','f3g1','f6g8'])chess(rpt,m.slice(0,2),m.slice(2));
+ assert.equal(rpt.reason,'Fünffache Stellung');
 });
 test('tisch: Schlagzwang, Folgezug, Krönung, weite Dame',()=>{
  const s=create('draughts');
@@ -60,7 +65,9 @@ test('tisch: sichere Felder schützen genau auf Sternen, alle Pläne und Besetzu
 });
 test('tisch: Würfel, Freimachen, Ziel und Rundenende',()=>{
  const s=create('race'),{total}=trackInfo(s);
- roll(s,2);roll(s,2);roll(s,3);assert.equal(s.turn,1);
+ assert.deepEqual(s.board[0],[0,-1,-1,-1]);
+ roll(s,2);go(s,0,2);assert.equal(s.turn,1);
+ s.board[1].fill(-1);
  roll(s,6);assert.throws(()=>roll(s,6));go(s,0,0);assert.equal(s.turn,1);
  roll(s,1);go(s,0,1);assert.equal(s.turn,0);
  s.board[0]=[total-1,total+1,total+2,total+3];
@@ -113,7 +120,65 @@ test('Zufallskarten ohne Wiederholung und große Spielpläne',()=>{
  for(const n of [6,7,8]){
   const who=create('who',n,1,false,true);
   assert.equal(new Set(who.identities).size,n);assert.ok(who.ready.every(Boolean));
-  const s=create('race',n,3,true);assert.equal(trackInfo(s).total,n*14);
+  const s=create('race',n,3,true);assert.equal(trackInfo(s).total,80);
   assert.equal(s.board.flat().length,4*n);
  }
+});
+
+test('Bretter: Abstände, Reihenfolge, Einmündung und alle vier Zielfelder',()=>{
+ for(let n=2;n<=8;n++)for(const t of [0,1,2,3]){
+  const s=create('race',n,t),{step,total,starts,stations}=trackInfo(s);
+  const {loop,arms,unit}=layout(s);
+  assert.equal(total,[40,48,64,80][s.track]);assert.ok(stations>=n);
+  assert.equal(loop.length,total);
+  const cells=loop.concat(arms.flatMap(x=>[...x.lane,...x.yard]));
+  const distance=([x,y],[a,b])=>Math.hypot(x-a,y-b)/unit;
+  for(const [i,pt] of cells.entries()){
+   assert.ok(pt.every(x=>x>=unit*.45&&100-x>=unit*.45));
+   for(const other of cells.slice(i+1))assert.ok(distance(pt,other)>.94);
+  }
+  for(const [i,pt] of loop.entries())assert.ok(distance(pt,loop[(i+1)%total])<1.3);
+  for(const [k,{p,gate,lane}] of arms.entries()){
+   if(p<0)continue;
+   assert.equal(starts[p],k*step);
+   assert.deepEqual(loop[trackCell(s,p,total-1)],gate);
+   assert.ok(distance(gate,lane[0])<1.001);
+   for(let j=0;j<4;j++)assert.equal(trackCell(s,p,total+j),total+p*4+j);
+  }
+ }
+});
+test('Startwurf mit Gleichstand, Räumpflicht, Sechs und genaues Ziel',()=>{
+ const s=create('race',3),{total}=trackInfo(s),dice=[2,5,5,3,6];
+ firstRoll(s,()=>dice.shift());assert.equal(s.turn,2);
+ roll(s,6);assert.deepEqual(moves(s),[[0,6]]);go(s,0,6);
+ roll(s,6);assert.deepEqual(moves(s),[[1,0],[2,0],[3,0]]);go(s,1,0);roll(s,1);assert.deepEqual(moves(s),[[1,1]]);go(s,1,1);
+ s.board[0]=[total-1,total,total+2,total+3];roll(s,2);go(s,0,total+1);assert.equal(s.winner,0);
+ const t=create('race');t.board[0]=[total-1,total,total+1,total+2];roll(t,5);assert.equal(t.turn,1);
+ t.board[1].fill(-1);roll(t,1);assert.equal(t.turn,0);
+});
+test('Schach: 50 und 75 Züge, Matt geht vor',()=>{
+ const s=create('chess');assert.throws(()=>play(s,0,{kind:'claim'}));
+ for(const half of [99,149]){
+  s.fen='4k3/8/8/8/8/8/8/4K2R w - - '+half+' 1';s.turn=0;
+  chess(s,'h1','h2');assert.equal(s.winner,half===99?null:-1);
+  assert.equal(s.claim,'50-Züge-Regel');
+ }
+ const m=create('chess');m.fen='7k/8/5KQ1/8/8/8/8/8 w - - 149 1';chess(m,'g6','g7');assert.equal(m.winner,0);
+});
+test('Sternhalma: Gegner zählt nicht zum Sieg, Tausch bei voller Spitze',()=>{
+ const s=create('halma'),end=goal(s,0);s.board.fill(-1);
+ const [a,t]=end.filter(i=>star[i][1]===5);
+ const before=i=>star.findIndex(([q,r])=>q===star[i][0]&&r===4);
+ end.forEach(i=>s.board[i]=0);s.board[t]=1;s.board[a]=-1;s.board[before(a)]=s.board[before(t)]=0;
+ go(s,before(a),a);assert.equal(s.winner,null);
+ s.turn=0;go(s,before(t),t);assert.equal(s.winner,0);assert.equal(s.board[before(t)],1);
+});
+test('Feldzahlen und Material aller Duellbretter',()=>{
+ for(const [name,n] of [['chess',64],['draughts',64],['mill',24],['halma',121]]){
+  const s=create(name);assert.equal(board(s).match(/data-cell=/g).length,n);
+  if(name==='draughts')for(const p of [0,1])assert.equal(s.board.filter(v=>v===p).length,12);
+  if(name==='mill')assert.deepEqual(s.left,[9,9]);
+  if(name==='chess')assert.equal(s.fen.split(' ')[0].match(/[a-z]/gi).length,32);
+ }
+ assert.equal(randomFleet().flat().length,30);
 });

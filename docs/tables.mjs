@@ -1,14 +1,14 @@
 import {createNetwork} from './elimination-net.mjs';
-import {games,tracks,create,play,view,moves,trackInfo,goal,shipCells,shipSizes,fits,randomFleet} from './table-rules.mjs';
+import {games,tracks,capacities,planFor,firstRoll,create,play,view,moves,trackInfo,goal,shipCells,shipSizes,fits,randomFleet} from './table-rules.mjs';
 import {paint,mascot,board,preview,ocean,chessman} from './table-art.mjs';
-const N=createNetwork('brainquiz-tables-v1-',['move','fleet','roll','assign','reply']);
+const N=createNetwork('brainquiz-tables-v1-',['move','fleet','roll','claim','assign','reply']);
 const $=q=>document.querySelector(q),app=$('#app'),top=$('#top'),notice=$('#notice'),rules=$('#rules');
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(id,label,primary=false,off=false)=>'<button data-act="'+id+'" class="'+(primary?'primary':'')+'" '+(off?'disabled':'')+'>'+label+'</button>';
 const tell=err=>notice.textContent=String(err?.message||err||'');
 const invited=N.normalize(new URL(location.href).searchParams.get('room'));
 let role='home',net=null,room='',people=[],self=0,localCount=2,game=null,s=null;
-let type='chess',track=1,safe=false,epoch=0,seq=0,session=0,linkName='',busy=false;
+let type='chess',track=0,safe=false,epoch=0,seq=0,session=0,linkName='',busy=false;
 let randomNames=false,draft="";
 let source=null,legal=[],fleet=[],vertical=false,covered=false,promo=null;
 const seats=()=>people.map((p,i)=>({name:p.name,online:role==='local'||!i||!!net?.connected(p.id)}));
@@ -17,13 +17,13 @@ const cleanName=v=>String(v||'').trim().replace(/[\x00-\x1f\u202a-\u202e\u2066-\
 const url=()=>new URL('./spielesammlung.html?room='+room,location.href).href;
 function drawRules(){
  rules.innerHTML='<h2>'+games[type][0]+'</h2><p>'+games[type][3]+'</p>'+
- (type==='race'?'<p>▲ Start · ★ Schutzfeld. Mit Schutz können verschiedene Farben auf demselben Stern stehen. Ohne Schutz ist jedes Streckenfeld angreifbar. In der eigenen Zielreihe bist du immer sicher.</p>':'')+button('close','Verstanden',true);
+ (type==='race'?'<p>Pfeil am Start · ★ Schutzfeld. Mit Schutz können verschiedene Farben auf demselben Stern stehen. Ohne Schutz ist jedes Streckenfeld angreifbar. In der eigenen Zielreihe bist du immer sicher.</p>':'')+button('close','Verstanden',true);
  rules.showModal();
 }
 function home(){
  top.innerHTML='';$('nav').hidden=false;
  const cards=Object.entries(games).map(([id,[title,counts,sub]])=>
-  '<button class="card '+(id==='who'?'wide':'')+'" data-game="'+id+'"><span class="art" aria-hidden="true">'+preview(id,1,4)+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
+  '<button class="card '+(id==='who'?'wide':'')+'" data-game="'+id+'"><span class="art" aria-hidden="true">'+preview(id,0,4)+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
  const join='<form id="join" class="panel row"><strong>Tisch beitreten</strong><input aria-label="Dein Name" id="guest" placeholder="Dein Name" maxlength="22" required value="'+esc(linkName)+'"><input aria-label="Raumcode" id="code" placeholder="Raumcode" maxlength="8" value="'+esc(N.valid(invited)?invited:'')+'" required><button class="primary">Beitreten</button></form>';
  app.innerHTML='<div class="title"><div><small>BRETTSPIELE</small><h1>Spielesammlung</h1></div>'+mascot(2)+'</div>'+join+'<div class="cards">'+cards+'</div>';
  if(N.valid(invited))$('#guest').focus();
@@ -31,8 +31,8 @@ function home(){
 function countsLabel(counts){return counts.length===1?'2':counts.length===7?'2 – 8':counts.join(' / ')}
 function plans(n,change){
  return '<h3>Strecke</h3><div class="tracks">'+tracks.map((label,i)=>{
-  const t=create('race',n,i,safe);
-  return '<button data-track="'+i+'" aria-pressed="'+(track===i)+'" '+(!change?'disabled':'')+'><span class="mini">'+preview('race',i,n,safe)+'</span>'+label+'<small>'+trackInfo(t).total+' Felder</small></button>';
+  const seats=capacities[i],t=create('race',seats,i,safe);
+  return '<button data-track="'+i+'" aria-pressed="'+(planFor(n,track)===i)+'" '+(!change||seats<n?'disabled':'')+'><span class="mini">'+preview('race',i,seats,safe)+'</span>'+label+'<small>'+trackInfo(t).total+' Felder · bis '+seats+'</small></button>';
  }).join('')+'</div><label class="safety"><input type="checkbox" id="safe" '+(safe?'checked ':'')+(!change?'disabled':'')+'> ★ Sichere Felder</label><p>'+(safe?'Auf Sternen dürfen mehrere Farben stehen. Dort wird niemand geschlagen.':'Auf der gesamten Laufbahn könnt ihr euch rauswerfen.')+'</p>';
 }
 function whoSetup(change){
@@ -102,6 +102,7 @@ function renameSeats(){if(role==='host')people.forEach((p,i)=>p.online=!i||net.c
 function start(){
  if(role==='host'&&!seats().every(p=>p.online))throw Error('Noch nicht alle verbunden.');
  resetChoice();draft='';game=create(type,people.length,track,safe,randomNames);
+ if(type==='race')firstRoll(game);
  if(type==='who')game.shared=role==='local';seq=0;epoch++;self=0;covered=false;
  fleet=type==='ships'?randomFleet():[];vertical=false;sync();
  if(type==='who'&&role==='local'){covered=true;render()}
@@ -199,13 +200,13 @@ function render(){
  if(s.chain!=null)source=s.chain;
  else if(legal[0]?.[0]===-1)source=-1;
  const race=type==='race';
- const controls=race?'<div class="panel"><strong>'+tracks[track]+' · '+trackInfo(s).total+' Felder</strong><p>'+(safe?'★ Sichere Felder':'Ohne Schutzfelder')+'</p>'+
+ const controls=race?'<div class="panel"><strong>'+tracks[s.track]+' · '+trackInfo(s).total+' Felder</strong><p>'+(safe?'★ Sichere Felder':'Ohne Schutzfelder')+'</p>'+
  (s.die?'<div class="row">'+legal.map(([i])=>button('run'+i,'Figur '+(i+1),true)).join('')+'</div>':button('roll','Würfeln',true,!canPlay()))+'</div>':'';
  const result=s.winner!==null?'<div class="panel"><h2>'+status()+'</h2><p>'+esc(s.reason)+'</p>'+(role==='guest'?'<p>Warte auf den Host.</p>':button('rematch','Noch einmal',true))+'</div>':'';
  const promote=promo?'<div class="promote"><b>Umwandeln</b>'+['q','r','b','n'].map((v,i)=>'<button data-promo="'+v+'" aria-label="'+['Dame','Turm','Läufer','Springer'][i]+'">'+chessman(v,self===1)+'</button>').join('')+button('cancel','Zurück')+'</div>':'';
  app.innerHTML='<div class="layout '+type+'-layout"><section class="surface"><div class="bar"><h2>'+games[type][0]+'</h2><strong style="--team:'+paint(s,s.turn)+'">'+status()+'</strong></div>'+
  (type==='who'?who():type==='ships'?ships():'<div class="play">'+board(s,{legal,source,flip:role!=='local'&&self===1})+promote+'</div>')+'</section><aside>'+result+
- (s.winner===null?controls:'')+roster()+
+ (s.winner===null?controls:'')+(type==='chess'&&canPlay()&&s.claim?button('claim','Remis beanspruchen · '+s.claim):'')+roster()+
  (s.log.length?'<div class="panel log"><small>LETZTE ZÜGE</small>'+s.log.slice(0,4).map(([p,label])=>'<div><b>'+esc(people[p].name)+'</b><span>'+esc(label)+'</span></div>').join('')+'</div>':'')+
  (role==='host'?button('lobby','Zurück zur Lobby'):role==='local'?button('lobby','Spielauswahl'):'')+'</aside></div>';
  if(writing&&$('#word'))$('#word').focus();
@@ -233,7 +234,7 @@ async function handle(b){
   randomNames=d.who==='1';if(role==='host')sync();else render();return;
  }
  if(['yes','no','solved','pass'].includes(a)){action({kind:'reply',reply:a});return}
- if(d.game){role='config';type=d.game;localCount=2;render();return}
+ if(d.game){role='config';type=d.game;localCount=2;track=0;render();return}
  if(d.count||d.track!=null){
   if(role==='config')linkName=$('#hostName').value;
   if(d.count)localCount=+d.count;else track=+d.track;
@@ -258,7 +259,7 @@ async function handle(b){
  if(a==='cancel'){promo=null;render();return}
  if(d.run!=null){run(+d.run);return}
  if(a?.startsWith('run')){run(+a.slice(3));return}
- if(a==='roll'){action({kind:'roll'});return}
+ if(a==='roll'||a==='claim'){action({kind:a});return}
  if(a==='uncover'){covered=false;render();return}
  if(a==='random')fleet=randomFleet();
  if(a==='undo')fleet.pop();

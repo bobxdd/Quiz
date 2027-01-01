@@ -1,15 +1,17 @@
 import {Chess,SQUARES} from './chess-engine.mjs';
 
 export const games={
- chess:['Schach',[2],'Schachmatt durch kluge Züge','Weiß beginnt. Wähle Figur und Ziel. Rochade über das Zielfeld des Königs, en passant und freie Umwandlung sind möglich. Automatisches Remis bei Patt, unzureichendem Material, dreifacher Stellung oder nach 50 Zügen je Seite ohne Bauernzug oder Schlag.'],
+ chess:['Schach',[2],'Schachmatt durch kluge Züge','Weiß beginnt. Wähle Figur und Ziel. Rochade über das Zielfeld des Königs, en passant und freie Umwandlung sind möglich. Ab dreifacher Stellung oder 50 Zügen je Seite ohne Bauernzug oder Schlag kannst du Remis beanspruchen. Automatisch bei fünffacher Stellung, 75 solchen Zügen, Patt oder unzureichendem Material.'],
  draughts:['Dame',[2],'Schlagen, springen, krönen','Weiß beginnt. Ziehe und schlage diagonal vorwärts. Schlagen ist Pflicht, auch bei Folgesprüngen. Am Rand endet der Zug und der Stein wird zur Dame. Damen ziehen diagonal beliebig weit, auch rückwärts. Remis bei dreifacher Stellung oder nach 40 Zügen je Seite ohne Schlag oder Bewegung eines einfachen Steins.'],
  mill:['Mühle',[2],'Drei in einer Reihe','Setzt abwechselnd je neun Steine. Verschiebt danach entlang der Linien. Mit drei Steinen darfst du springen. Eine geschlossene Mühle erlaubt eine Entnahme. Steine in Mühlen sind geschützt, solange andere verfügbar sind. Weniger als drei Steine oder kein Zug mehr bedeutet die Niederlage. Bei dreifacher Stellung gilt Remis.'],
- race:['Wie „Mensch ärgere dich nicht“',[2,3,4,5,6,7,8],'4 eigene Pläne · Schutzfelder optional','Vier Figuren pro Farbe. Eine Sechs bringt eine Figur ins Spiel und gibt einen Extrawurf. Ist der Start frei, musst du einsetzen. Solange zu Hause Figuren warten, räume dein Startfeld bei der nächsten Gelegenheit. Sind alle Figuren zu Hause oder im Ziel, hast du bis zu drei Würfe, um eine Figur einzusetzen. Ziehe im Uhrzeigersinn, wirf Gegner raus und erreiche die vier Zielfelder mit genauer Augenzahl. Eigene Figuren im Ziel darfst du nicht überspringen.'],
+ race:['Wie „Mensch ärgere dich nicht“',[2,3,4,5,6,7,8],'Kreuz und Sterne · 2 bis 8 Plätze','Eine Figur steht auf dem farbigen Startfeld A, drei warten im Haus. Das Spiel würfelt aus, wer beginnt. Ziehe im Uhrzeigersinn um die volle Augenzahl, wenn möglich. Landest du auf einer fremden Figur, wirfst du sie raus. Auf eigenen Figuren darfst du nicht landen. Solange Figuren im Haus warten, musst du den eigenen Start bei der ersten Gelegenheit räumen. Ist er frei oder von einem Gegner besetzt, musst du mit einer Sechs eine Figur einsetzen. Nach jeder Sechs würfelst du erneut. Nach einer vollen Runde geht es über das Feld vor deinem Start in die eigene Zielreihe. Überspringen ist erlaubt, über das Ende hinausziehen nicht. Wer alle vier im Ziel hat, gewinnt.'],
  ships:['Schiffe versenken',[2],'Verdecktes Duell auf See','Platziere zehn Schiffe (1 × 5, 2 × 4, 3 × 3, 4 × 2) waagerecht oder senkrecht. Sie dürfen sich auch diagonal nicht berühren. Bei einem Treffer schießt du erneut. Alle gegnerischen Schiffe versenkt? Sieg!'],
- halma:['Halma',[2,3,4,6],'Mit Sprungketten übers Sternbrett','Bringe deine zehn Steine in die gegenüberliegende Spitze. Gehe ein Feld oder springe über eigene und fremde Steine. Auch das Ende einer ganzen Sprungkette ist direkt anwählbar. Zielsteine bleiben im Ziel. Fremde Blockierer in der Zielspitze zählen mit, sobald dort alle zehn Felder belegt sind und mindestens ein eigener Stein steht.'],
+ halma:['Sternhalma',[2,3,4,6],'Mit Sprungketten übers Sternbrett','Bringe deine zehn Steine in die gegenüberliegende Spitze. Gehe ein Feld oder springe über eigene und fremde Steine. Auch das Ende einer ganzen Sprungkette ist direkt anwählbar. Zielsteine bleiben im Ziel. Ist die Zielspitze voll, kannst du von außen mit einem fremden Stein dort den Platz tauschen. Erst zehn eigene Steine im Ziel gewinnen.'],
  who:['Wer bin ich?',[2,3,4,5,6,7,8],'Mit Ja und Nein zur eigenen Identität','Schreibt einander verdeckt eine Identität zu oder lasst das Spiel Begriffe ziehen. Alle sehen die Karten der anderen. Frag über Discord, wer du bist. Bei Ja fragst du weiter, bei Nein geht es reihum. Wer deinen Begriff vergeben hat, bestätigt deine Lösung. Gelöste Plätze werden übersprungen. Die erste richtige Lösung gewinnt, die anderen spielen bis zur letzten Auflösung weiter. Teile deinen Bildschirm nicht, solange andere noch raten.']
 };
-export const tracks=['Kreis','Viereck','Wellenbahn','Achteck XL'];
+export const tracks=['Kreuz','6er-Stern','8er-Stern','8er-Stern XL'];
+export const capacities=[4,6,8,8];
+export const planFor=(n,i)=>Math.max(i,capacities.findIndex(k=>k>=n));
 const range=n=>Array.from({length:n},(_,i)=>i);
 const fill=(n,v=-1)=>Array(n).fill(v);
 const check=(ok,message='Dieser Zug ist nicht möglich.')=>{if(!ok)throw Error(message)};
@@ -62,24 +64,26 @@ const neighbors=star.map(([q,r])=>[[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]].map(
 export const goal=(s,p)=>tips[(lineups[s.n][p]+3)%6];
 function jumps(s,i){
  const end=goal(s,s.turn),seen=new Set([i]),queue=[i],out=[];
+ const full=end.every(x=>s.board[x]>=0);
+ const swap=x=>full&&!end.includes(i)&&end.includes(x)&&s.board[x]!==s.turn;
  for(const a of queue){
   for(const [b,c] of neighbors[a]){
-   if(a===i&&s.board[b]===-1&&(!end.includes(a)||end.includes(b)))out.push(b);
-   if(b>=0&&b!==i&&s.board[b]>=0&&s.board[c]===-1&&!seen.has(c)&&(!end.includes(a)||end.includes(c))){
-    seen.add(c);queue.push(c);out.push(c);
+   if(a===i&&(s.board[b]===-1||swap(b))&&(!end.includes(a)||end.includes(b)))out.push(b);
+   if(b>=0&&b!==i&&s.board[b]>=0&&(s.board[c]===-1||swap(c))&&!seen.has(c)&&(!end.includes(a)||end.includes(c))){
+    seen.add(c);if(!swap(c))queue.push(c);out.push(c);
    }
   }
  }
  return [...new Set(out)];
 }
 export function trackInfo(s){
- const stations=s.n===2?4:s.n,step=[8,10,12,14][s.track];
+ const stations=capacities[s.track],step=[10,8,8,10][s.track];
  const starts=range(s.n).map(i=>Math.floor(i*stations/s.n)*step);
  return {step,stations,total:stations*step,starts};
 }
 export function trackCell(s,p,d){
  const {total,starts}=trackInfo(s);
- return d<0?-1:d>=total?total+p*4+d-total:(starts[p]+d)%total;
+ return d<0?-1:d>=total?d+p*4:(starts[p]+d)%total;
 }
 export function safeCell(s,i){
  const {step,total}=trackInfo(s);
@@ -87,10 +91,10 @@ export function safeCell(s,i){
 }
 function runners(s){
  const p=s.turn,team=s.board[p],{total}=trackInfo(s);
- if(s.die===6&&team.includes(-1)&&!team.includes(0))return [[team.indexOf(-1),0]];
+ if(s.die===6&&team.includes(-1)&&!team.includes(0))return team.flatMap((d,i)=>d===-1?[[i,0]]:[]);
  const options=team.flatMap((d,i)=>{
   const dest=d+s.die;
-  if(d<0||dest>=total+4||team.includes(dest)||team.some(x=>x>=total&&x>d&&x<dest))return [];
+  if(d<0||dest>=total+4||team.includes(dest))return [];
   return [[i,dest]];
  });
  const start=options.filter(([i])=>team[i]===0);
@@ -152,9 +156,17 @@ function key(s){
 function repetition(s){
  const k=key(s);
  s.seen[k]=(s.seen[k]||0)+1;
+ if(s.type==='chess'){
+  const half=Number(s.fen.split(' ')[4]);
+  s.claim=s.seen[k]>=3?'Dreifache Stellung':half>=100?'50-Züge-Regel':'';
+  if(s.winner===null&&(s.seen[k]>=5||half>=150)){
+   s.winner=-1;s.reason=s.seen[k]>=5?'Fünffache Stellung':'75-Züge-Regel';
+  }
+  return;
+ }
  if(s.seen[k]>=3&&s.winner===null){s.winner=-1;s.reason='Dreifache Stellung'}
 }
-export function create(type,n=2,track=1,safe=false,randomNames=false){
+export function create(type,n=2,track=0,safe=false,randomNames=false){
  check(Object.hasOwn(games,type)&&games[type][1].includes(n)&&[0,1,2,3].includes(track),'Spielerzahl oder Spielplan passt nicht.');
  const s={type,n,turn:0,winner:null,track,board:[],log:[],last:[],seen:{},reason:''};
  if(type==='chess'){s.fen=new Chess().fen();s.check=false}
@@ -164,7 +176,7 @@ export function create(type,n=2,track=1,safe=false,randomNames=false){
   s.board=fill(star.length);
   lineups[n].forEach((a,p)=>tips[a].forEach(i=>s.board[i]=p));
  }
- if(type==='race'){s.board=range(n).map(()=>fill(4));s.safe=!!safe;s.die=0;s.tries=0;s.rolled=0}
+ if(type==='race'){s.track=planFor(n,track);s.board=range(n).map(()=>[0,-1,-1,-1]);s.safe=!!safe;s.die=0;s.rolled=0}
  if(type==='who'){
   s.identities=fill(n,'');s.ready=fill(n,false);s.order=[];s.questions=fill(n,0);
   if(randomNames){
@@ -183,6 +195,15 @@ function roll(){
  const u=new Uint8Array(1);
  do{crypto.getRandomValues(u)}while(u[0]>=252);
  return 1+u[0]%6;
+}
+export function firstRoll(s,dice=roll){
+ let tied=range(s.n);
+ while(tied.length>1){
+  const values=tied.map(()=>dice()),best=Math.max(...values);
+  tied=tied.filter((p,i)=>values[i]===best);
+  if(tied.length===1)record(s,tied[0],'Startwurf · '+best);
+ }
+ s.turn=tied[0];
 }
 const sq=i=>SQUARES[i];
 export function play(s,p,a,dice=roll){
@@ -215,14 +236,17 @@ export function play(s,p,a,dice=roll){
   return;
  }
  check(p===s.turn,'Du bist gerade nicht am Zug.');
+ if(s.type==='chess'&&a.kind==='claim'){
+  check(s.claim);s.winner=-1;s.reason=s.claim;return;
+ }
  const next=()=>s.turn=(p+1)%s.n;
  const b=s.board;
  if(s.type==='race'&&a.kind==='roll'){
-  check(!s.die);s.die=s.rolled=dice();s.tries++;
+  check(!s.die);s.die=s.rolled=dice();
   if(!runners(s).length){
-   const again=s.die===6||(s.tries<3&&b[p].every(d=>d<0||d>=trackInfo(s).total)&&b[p].includes(-1));
+   const again=s.die===6;
    record(s,p,s.die+(again?' · Noch ein Wurf':' · Kein Zug'));
-   if(!again){next();s.tries=0}
+   if(!again)next();
    s.die=0;
   }
   return;
@@ -235,7 +259,7 @@ export function play(s,p,a,dice=roll){
   const c=new Chess(s.fen),m=c.move({from:sq(i),to:sq(j),promotion:promo||undefined});
   s.fen=c.fen();s.check=c.in_check();record(s,p,m.san);next();
   if(c.in_checkmate()){s.winner=p;s.reason='Schachmatt'}
-  else if(c.in_draw()){s.winner=-1;s.reason=c.in_stalemate()?'Patt':c.insufficient_material()?'Material reicht nicht zum Matt':'50-Züge-Regel'}
+  else if(c.in_stalemate()||c.insufficient_material()){s.winner=-1;s.reason=c.in_stalemate()?'Patt':'Material reicht nicht zum Matt'}
   repetition(s);return;
  }
  if(s.type==='draughts'){
@@ -266,10 +290,10 @@ export function play(s,p,a,dice=roll){
   repetition(s);return;
  }
  if(s.type==='halma'){
-  b[i]=-1;b[j]=p;
+  b[i]=b[j];b[j]=p;
   const end=goal(s,p);
   record(s,p,'Ziel '+end.filter(x=>b[x]===p).length+'/10');
-  if(end.every(x=>b[x]>=0)&&end.some(x=>b[x]===p)){s.winner=p;s.reason='Zielspitze besetzt';return}
+  if(end.every(x=>b[x]===p)){s.winner=p;s.reason='Zielspitze besetzt';return}
   do{next()}while(!moves(s).length&&s.turn!==p);
   if(!moves(s).length)s.winner=-1;
   return;
@@ -281,7 +305,7 @@ export function play(s,p,a,dice=roll){
   b[p][i]=j;record(s,p,s.die+' · Figur '+(i+1)+(hit?' schlägt':j>=total?' im Ziel':''));
   if(b[p].every(d=>d>=total)){s.winner=p;s.reason='Alle vier im Ziel'}
   if(s.die!==6)next();
-  s.die=s.tries=0;return;
+  s.die=0;return;
  }
  if(s.type==='ships'){
   s.shots[p].push(j);
