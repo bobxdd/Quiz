@@ -1,6 +1,6 @@
 import {Chess,SQUARES} from './chess-engine.mjs';
 import {star,goal,millLines,trackInfo,trackCell,safeCell,coord,create} from './table-rules.mjs';
-export const colors=['#eee3c7','#e48172','#82cbb5','#efbd56','#bd99eb','#80bfdb'];
+export const colors=['#eee3c7','#e48172','#82cbb5','#efbd56','#bd99eb','#80bfdb','#ff98be','#a6da64'];
 export const paint=(s,p)=>s.type==='chess'&&p===1?'#abb5ba':colors[p];
 const series=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
 export const mascot=p=>'<img alt="" class="mascot" src="./characters/'+['rogue','blades','mage','druid'][p%4]+'.webp">';
@@ -55,9 +55,11 @@ export function board(s,{legal=[],source=null,flip=false,preview=false}={}){
  }else if(s.type==='race'){
   const {step,stations,total,starts}=trackInfo(s),rad=a=>2*Math.PI*a/total-Math.PI/2;
   const xy=(a,r)=>[50+r*Math.cos(rad(a)),50+r*Math.sin(rad(a))];
-  const w=Math.min(8,259/total);
+  const w=Math.min(8,(s.track===2?242:260)/total);
   const position=a=>{
    const theta=rad(a),c=Math.cos(theta),d=Math.sin(theta);
+   const edge=Math.PI/4;
+   if(s.track===3)return xy(a,43/Math.cos(((theta+Math.PI*2)%edge)-edge/2));
    const r=s.track===1?44/Math.pow(Math.pow(c,6)+Math.pow(d,6),1/6):s.track===2?43-3*Math.cos(stations*(theta+Math.PI/2)):45;
    return xy(a,r);
   };
@@ -72,12 +74,12 @@ export function board(s,{legal=[],source=null,flip=false,preview=false}={}){
   html='<div class="heart">'+(s.rolled?die(s.rolled):'<b>↻</b>')+'</div>';
   html+=series(total,i=>draw(i,position(i),w,at.get(i),starts.indexOf(i),safeCell(s,i)?'★':starts.includes(i)?'▲':''));
   html+=series(s.n,p=>series(4,i=>{
-   const k=total+p*4+i,[x,y]=xy(starts[p]+step/2,27),size=stations===4?7.6:6.4;
+   const k=total+p*4+i,[x,y]=xy(starts[p]+step/2,stations>=7?29:27),size=stations>=7?5.55:stations===4?7.6:6.4;
    return draw(k,xy(starts[p],(s.track===2?33:34.5)-i*6.95),6.5,at.get(k),p,'·')+
     draw(-100-p*4-i,[x+(i%2-.5)*size,y+((i>>1)-.5)*size],size-.45,b[p][i]===-1?[[p,i]]:null,p);
   }));
  }
- return '<div class="board '+s.type+'">'+html+'</div>';
+ return '<div class="board '+s.type+(s.type==='race'&&s.n>=7?' large':'')+'">'+html+'</div>';
 }
 export function ocean(fleet,shots=[],hits=[],sunk=[],action=''){
  return '<div class="ocean">'+series(121,k=>{
@@ -89,6 +91,7 @@ export function ocean(fleet,shots=[],hits=[],sunk=[],action=''){
  })+'</div>';
 }
 export function preview(type,track=1,n=2,safe=false){
+ if(type==='who')return '<span class="who-art">'+['?','Pirat','Eule'].map((word,i)=>'<span><b>'+word+'</b>'+mascot(i+1)+'</span>').join('')+'</span>';
  if(type==='ships')return ocean([[20,21,22,23],[6,16,26],[63,64,65,66,67],[80,81]],[9,16,41,64,65],[16,64,65]);
  const s=create(type,type==='halma'?6:type==='race'?n:2,track,safe);
  if(type==='mill'){[0,2,9,13,16,22].forEach(i=>s.board[i]=0);[1,3,7,10,14,18,21].forEach(i=>s.board[i]=1)}

@@ -134,3 +134,40 @@ button.sea:hover:enabled{background:#90c7aa}
  .play{width:min(100%,calc(100dvh - 172px))}.race-layout .players{gap:6px}
 }
 @media(max-width:390px){.tracks button{font-size:.77rem}.tracks small{font-size:.68rem}.setup>.panel{gap:12px;padding:12px}.fleet button{font-size:13px}}
+
+.tracks{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mini{max-width:122px}
+.large .runner{font-size:1.75cqw}
+.large .stack{inset:-18%}
+.large .track{font-size:2cqw}
+.large .track.safe{outline-width:.22cqw}
+.card.wide{grid-column:1/-1;grid-template-columns:33% 1fr;align-items:center}
+.card.wide .art{height:118px}
+.who-art,.identities,.person{display:flex;align-items:center;justify-content:center;gap:12px}
+.who-art{width:100%;transform:none}
+.who-art>span{display:grid;justify-items:center;gap:5px}
+.who-art b,.person strong{background:#e8dfc7;color:#332f29;padding:3px 9px;border-radius:6px;min-width:40px;text-align:center;box-shadow:0 3px #8f8875;overflow-wrap:anywhere;max-width:100%}
+.who-preview{margin:18px 0}.who-preview .mascot{width:78px;height:78px}
+.identities{flex-wrap:wrap;padding:16px 0}
+.person{flex-flow:column;justify-content:space-between;align-self:stretch;width:clamp(128px,23%,215px);background:#12151666;border:1px solid #ffffff22;border-radius:12px;padding:15px 8px;overflow-wrap:anywhere;text-align:center;min-height:180px}
+.person strong{width:95%;padding:7px;line-height:1.22}.person b{color:var(--team);max-width:100%}
+.person.asks{border-color:var(--team);background:color-mix(in srgb,var(--team),#202222 87%)}
+.person .mascot{width:85px;height:85px}.person small{min-height:1.5em}
+#assign{display:grid;gap:18px;max-width:400px;margin:auto}#assign .mascot{margin:auto}
+@media(min-width:981px){.tracks{grid-template-columns:repeat(4,1fr)}.tracks button{font-size:.77rem}.tracks small{font-size:.71rem}}
+@media(max-width:740px){
+ .person{width:46%;min-height:140px;padding:10px 4px;gap:5px}.person .mascot{width:56px;height:56px}
+ .card.wide{grid-template-columns:49% 1fr}.card.wide .art{height:100px}
+ .who-art{gap:4px}.who-art .mascot{width:38px;height:38px}.who-art b{font-size:.72rem;min-width:28px;padding:3px}
+ .who-preview .mascot{width:56px;height:56px}.pass{padding:5vh 8px}
+ .large .track{border:0}.large .track.safe{outline-width:.3cqw}
+}
+
+.card[data-game=race] strong{font-size:clamp(.94rem,1.35vw,1.19rem);padding-right:20px;line-height:1.35}
+@media(max-width:740px){.card[data-game=race] strong{padding-right:0}.setup .row{gap:6px}.setup .row [data-count]{padding-inline:10px}}
+
+.large .runner{font-size:clamp(1.45cqw,1.65cqw,1.7cqw)}
+.large .track:not(.tint) .runner{box-shadow:inset 0 -.16cqw .15cqw #0004,0 .12cqw .18cqw #0009}
+.large .track.safe .stack{inset:-12%}
+.large .track.safe .stack:has(.stone:nth-child(3)){display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:33%;inset:-15%;background:#272722;border-radius:20%}
+.large .track.safe .stack:has(.stone:nth-child(3)) .stone{font-size:0;width:100%;height:100%;box-shadow:none}

@@ -1,7 +1,7 @@
 import {createNetwork} from './elimination-net.mjs';
 import {games,tracks,create,play,view,moves,trackInfo,goal,shipCells,shipSizes,fits,randomFleet} from './table-rules.mjs';
 import {paint,mascot,board,preview,ocean,chessman} from './table-art.mjs';
-const N=createNetwork('brainquiz-tables-v1-',['move','fleet','roll']);
+const N=createNetwork('brainquiz-tables-v1-',['move','fleet','roll','assign','reply']);
 const $=q=>document.querySelector(q),app=$('#app'),top=$('#top'),notice=$('#notice'),rules=$('#rules');
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(id,label,primary=false,off=false)=>'<button data-act="'+id+'" class="'+(primary?'primary':'')+'" '+(off?'disabled':'')+'>'+label+'</button>';
@@ -9,6 +9,7 @@ const tell=err=>notice.textContent=String(err?.message||err||'');
 const invited=N.normalize(new URL(location.href).searchParams.get('room'));
 let role='home',net=null,room='',people=[],self=0,localCount=2,game=null,s=null;
 let type='chess',track=1,safe=false,epoch=0,seq=0,session=0,linkName='',busy=false;
+let randomNames=false,draft="";
 let source=null,legal=[],fleet=[],vertical=false,covered=false,promo=null;
 const seats=()=>people.map((p,i)=>({name:p.name,online:role==='local'||!i||!!net?.connected(p.id)}));
 const canPlay=()=>s&&s.winner===null&&s.turn===self;
@@ -22,23 +23,28 @@ function drawRules(){
 function home(){
  top.innerHTML='';$('nav').hidden=false;
  const cards=Object.entries(games).map(([id,[title,counts,sub]])=>
-  '<button class="card" data-game="'+id+'"><span class="art" aria-hidden="true">'+preview(id,1,4)+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
+  '<button class="card '+(id==='who'?'wide':'')+'" data-game="'+id+'"><span class="art" aria-hidden="true">'+preview(id,1,4)+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
  const join='<form id="join" class="panel row"><strong>Tisch beitreten</strong><input aria-label="Dein Name" id="guest" placeholder="Dein Name" maxlength="22" required value="'+esc(linkName)+'"><input aria-label="Raumcode" id="code" placeholder="Raumcode" maxlength="8" value="'+esc(N.valid(invited)?invited:'')+'" required><button class="primary">Beitreten</button></form>';
  app.innerHTML='<div class="title"><div><small>BRETTSPIELE</small><h1>Spielesammlung</h1></div>'+mascot(2)+'</div>'+join+'<div class="cards">'+cards+'</div>';
  if(N.valid(invited))$('#guest').focus();
 }
-function countsLabel(counts){return counts.length===1?'2':counts.length===5?'2 – 6':counts.join(' / ')}
+function countsLabel(counts){return counts.length===1?'2':counts.length===7?'2 – 8':counts.join(' / ')}
 function plans(n,change){
  return '<h3>Strecke</h3><div class="tracks">'+tracks.map((label,i)=>{
   const t=create('race',n,i,safe);
   return '<button data-track="'+i+'" aria-pressed="'+(track===i)+'" '+(!change?'disabled':'')+'><span class="mini">'+preview('race',i,n,safe)+'</span>'+label+'<small>'+trackInfo(t).total+' Felder</small></button>';
  }).join('')+'</div><label class="safety"><input type="checkbox" id="safe" '+(safe?'checked ':'')+(!change?'disabled':'')+'> ★ Sichere Felder</label><p>'+(safe?'Auf Sternen dürfen mehrere Farben stehen. Dort wird niemand geschlagen.':'Auf der gesamten Laufbahn könnt ihr euch rauswerfen.')+'</p>';
 }
+function whoSetup(change){
+ return '<div class="who-preview">'+preview('who')+'</div><h3>Identitäten</h3><div class="row">'+
+ ['Selbst vergeben','Zufällig ziehen'].map((name,i)=>'<button data-who="'+i+'" aria-pressed="'+(randomNames===!!i)+'" '+(change?'':'disabled')+'>'+name+'</button>').join('')+'</div><p>'+
+ (randomNames?'Aus einem Vorrat von Berufen, Tieren, Dingen und Fantasiewesen.':'Jeder schreibt dem nächsten Spieler einen Namen oder Begriff auf die Karte.')+'</p>';
+}
 function config(){
  $('nav').hidden=true;top.innerHTML=button('home','Zurück');
  const counts=games[type][1];
  app.innerHTML='<section class="setup"><div class="panel"><div class="row"><small>'+countsLabel(counts)+' SPIELER</small>'+button('rules','Regeln')+'</div><h1>'+games[type][0]+'</h1>'+
- (type==='race'?plans(localCount,true):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Online spielen</h2><p>Du spielst mit und lädst die anderen per Link oder Raumcode ein. Lass den Host-Tab offen.</p><form id="host"><input id="hostName" placeholder="Dein Name" maxlength="22" aria-label="Dein Name" value="'+esc(linkName)+'" required><button class="primary">Tisch erstellen</button></form><hr><h2>Am selben Gerät</h2><p>Ihr zieht abwechselnd auf diesem Bildschirm.</p><div class="row">'+counts.map(n=>'<button data-count="'+n+'" aria-pressed="'+(localCount===n)+'">'+n+'</button>').join('')+'</div>'+button('local','Lokal starten',true)+'</div></section>';
+ (type==='race'?plans(localCount,true):type==='who'?whoSetup(true):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Online spielen</h2><p>Du spielst mit und lädst die anderen per Link oder Raumcode ein. Lass den Host-Tab offen.</p><form id="host"><input id="hostName" placeholder="Dein Name" maxlength="22" aria-label="Dein Name" value="'+esc(linkName)+'" required><button class="primary">Tisch erstellen</button></form><hr><h2>Am selben Gerät</h2><p>Ihr zieht abwechselnd auf diesem Bildschirm.</p><div class="row">'+counts.map(n=>'<button data-count="'+n+'" aria-pressed="'+(localCount===n)+'">'+n+'</button>').join('')+'</div>'+button('local','Lokal starten',true)+'</div></section>';
 }
 function header(){
  $('nav').hidden=true;
@@ -53,6 +59,7 @@ function roster(){
    if(type==='chess')details=i?'Schwarz':'Weiß';
    if(type==='halma')details=goal(s,i).filter(j=>s.board[j]===i).length+'/10 im Ziel';
    if(type==='race')details=s.board[i].filter(x=>x>=trackInfo(s).total).length+'/4 im Ziel';
+   if(type==='who')details=!s.ready.every(Boolean)?s.ready[i]?'Fertig':'Schreibt …':s.order.includes(i)?'Platz '+(1+s.order.indexOf(i)):s.questions[i]+' Fragen';
    if(type==='ships')details=!s.ready.every(Boolean)?s.ready[i]?'Bereit':'Platziert':s.sunk[i].length+' versenkt';
   }
   const active=s&&s.winner===null&&s.turn===i&&(type!=='ships'||s.ready.every(Boolean));
@@ -64,14 +71,15 @@ function lobby(){
  const host=role==='host',valid=games[type][1].includes(people.length),all=people.every(x=>x.online);
  app.innerHTML='<section class="setup"><div class="panel"><small>RAUM '+esc(room)+'</small><h1>'+games[type][0]+'</h1>'+
  (host?'<select id="choice" aria-label="Spiel wechseln">'+Object.entries(games).map(([id,[name,counts]])=>'<option value="'+id+'" '+(id===type?'selected':'')+' '+(people.length>counts.at(-1)?'disabled':'')+'>'+name+'</option>').join('')+'</select>':'')+
- (type==='race'?plans(Math.max(2,people.length),host):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Am Tisch</h2>'+roster()+
+ (type==='race'?plans(Math.max(2,people.length),host):type==='who'?whoSetup(host):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Am Tisch</h2>'+roster()+
  '<p>'+(!all?'Ein Spieler ist offline.':!valid?'Benötigt werden '+countsLabel(games[type][1])+' Spieler.':host?'Alle verbunden.':'Warte auf den Start durch den Host.')+'</p>'+
  (host?button('begin','Partie starten',true,!valid||!all):'')+'<input readonly aria-label="Einladungslink" value="'+esc(url())+'"></div></section>';
 }
 function resetChoice(){source=null;promo=null}
 function receive(snapshot){
  const changed=seq!==snapshot.seq||epoch!==snapshot.epoch;
- ({type,track,safe,self,people,seq,epoch,s}=snapshot);
+ if(epoch!==snapshot.epoch)draft='';
+ ({type,track,safe,randomNames,self,people,seq,epoch,s}=snapshot);
  if(changed)resetChoice();
  if(s&&snapshot.seq===0&&s.type==='ships'&&changed)fleet=randomFleet();
  if(!s){fleet=[];vertical=false}
@@ -82,22 +90,24 @@ function sync(){
  if(role==='local'){
   const prior=self;
   self=game.type==='ships'&&!game.ready.every(Boolean)?(game.ready[0]?1:0):game.turn;
-  covered=game.type==='ships'&&game.winner===null&&self!==prior;
+  covered=['ships','who'].includes(game.type)&&game.winner===null&&self!==prior;
   s=view(game,self);resetChoice();render();return;
  }
  const list=seats();
- const snap=i=>({type,track,safe,self:i,people:list,epoch,seq,s:game?view(game,i):null});
+ const snap=i=>({type,track,safe,randomNames,self:i,people:list,epoch,seq,s:game?view(game,i):null});
  for(let i=1;i<people.length;i++)if(list[i].online)net.send(people[i].id,snap(i));
  s=game?view(game,0):null;render();
 }
 function renameSeats(){if(role==='host')people.forEach((p,i)=>p.online=!i||net.connected(p.id))}
 function start(){
  if(role==='host'&&!seats().every(p=>p.online))throw Error('Noch nicht alle verbunden.');
- resetChoice();game=create(type,people.length,track,safe);seq=0;epoch++;self=0;covered=false;
+ resetChoice();draft='';game=create(type,people.length,track,safe,randomNames);
+ if(type==='who')game.shared=role==='local';seq=0;epoch++;self=0;covered=false;
  fleet=type==='ships'?randomFleet():[];vertical=false;sync();
+ if(type==='who'&&role==='local'){covered=true;render()}
 }
 function commit(i,a){
- if(!game||a.epoch!==epoch||a.kind!=='fleet'&&a.seq!==seq)throw Error('Spielstand hat sich geändert.');
+ if(!game||a.epoch!==epoch||!['fleet','assign'].includes(a.kind)&&a.seq!==seq)throw Error('Spielstand hat sich geändert.');
  play(game,i,a);seq++;resetChoice();sync();
 }
 function action(data){
@@ -146,10 +156,28 @@ function leave(){
 }
 function status(){
  if(s.winner!==null)return s.winner<0?'Remis':esc(people[s.winner].name)+' gewinnt!';
+ if(type==='who'&&!s.ready.every(Boolean))return 'Karten vergeben · '+s.ready.filter(Boolean).length+' / '+s.n;
+ if(type==='who')return canPlay()&&role!=='local'?'Du fragst':esc(people[s.turn].name)+' fragt';
  if(type==='ships'&&!s.ready.every(Boolean))return s.ready[self]?'Warte auf die andere Flotte':'Flotte aufstellen';
  const who=canPlay()&&role!=='local'?'Du':esc(people[s.turn].name);
  const task=type==='race'?(s.die?'Figur wählen':'Würfeln'):type==='mill'?(s.take?'Stein entfernen':s.left[s.turn]?'Stein setzen':s.board.filter(x=>x===s.turn).length===3?'Springen':'Ziehen'):type==='ships'?'Ziel wählen':s.chain!=null?'Weiterschlagen':s.check?'Schach!':type==='draughts'&&moves(s)[0]?.[3]!=null?'Schlagen':'Am Zug';
  return who+' · '+task;
+}
+function who(){
+ if(!s.ready.every(Boolean)){
+  if(s.ready[self])return '<div class="pass"><h2>Karte vergeben</h2><p>Warte auf die anderen Spieler.</p></div>';
+  const i=(self+1)%s.n;
+  return '<form id="assign" class="pass">'+mascot(i)+'<h2>Karte für '+esc(people[i].name)+'</h2><input id="word" aria-label="Geheime Identität" placeholder="Name oder Begriff" maxlength="52" required autocomplete="off" value="'+esc(draft)+'"><button class="primary">Verdeckt abgeben</button></form>';
+ }
+ const judge=(s.turn+s.n-1)%s.n;
+ const canJudge=role==='local'||self===judge||self===0&&s.turn!==0;
+ const cards=s.cards.map((name,i)=>{
+  const done=s.order.indexOf(i);
+  return '<div class="person '+(i===s.turn&&s.winner===null?'asks':'')+'" style="--team:'+paint(s,i)+'"><strong>'+esc(name||'❓')+'</strong>'+mascot(i)+'<b>'+esc(people[i].name)+(self===i&&role!=='local'?' (du)':'')+'</b><small>'+(done>=0?'✓ Platz '+(done+1):s.turn===i?'Fragt gerade':'')+'</small></div>';
+ }).join('');
+ const text=role==='local'?'Stell eine Ja-Nein-Frage und trage die Antwort der Gruppe ein.':canPlay()?'Frag über Discord. '+esc(people[judge].name)+' bestätigt die Antwort.':canJudge?'Beantworte die Frage über Discord und bestätige das Ergebnis.':'Die Gruppe antwortet über Discord.';
+ return '<div class="identities">'+cards+'</div>'+(s.winner!==null?'':'<p>'+text+'</p><div class="row">'+
+ (canJudge?button('yes','Ja · weiterfragen')+button('no','Nein · wechseln')+button('solved','Erraten',true):canPlay()?button('pass','Zug abgeben'):'')+'</div>');
 }
 function ships(){
  const p=self,other=1-p;
@@ -162,6 +190,7 @@ function ships(){
 function render(){
  if(role==='home')return home();
  if(role==='config')return config();
+ const writing=document.activeElement?.id==="word";
  header();renameSeats();
  if(!people.length){app.innerHTML='<h2>Verbindung zum Tisch …</h2>';return}
  if(!s)return lobby();
@@ -175,10 +204,11 @@ function render(){
  const result=s.winner!==null?'<div class="panel"><h2>'+status()+'</h2><p>'+esc(s.reason)+'</p>'+(role==='guest'?'<p>Warte auf den Host.</p>':button('rematch','Noch einmal',true))+'</div>':'';
  const promote=promo?'<div class="promote"><b>Umwandeln</b>'+['q','r','b','n'].map((v,i)=>'<button data-promo="'+v+'" aria-label="'+['Dame','Turm','Läufer','Springer'][i]+'">'+chessman(v,self===1)+'</button>').join('')+button('cancel','Zurück')+'</div>':'';
  app.innerHTML='<div class="layout '+type+'-layout"><section class="surface"><div class="bar"><h2>'+games[type][0]+'</h2><strong style="--team:'+paint(s,s.turn)+'">'+status()+'</strong></div>'+
- (type==='ships'?ships():'<div class="play">'+board(s,{legal,source,flip:role!=='local'&&self===1})+promote+'</div>')+'</section><aside>'+result+
+ (type==='who'?who():type==='ships'?ships():'<div class="play">'+board(s,{legal,source,flip:role!=='local'&&self===1})+promote+'</div>')+'</section><aside>'+result+
  (s.winner===null?controls:'')+roster()+
  (s.log.length?'<div class="panel log"><small>LETZTE ZÜGE</small>'+s.log.slice(0,4).map(([p,label])=>'<div><b>'+esc(people[p].name)+'</b><span>'+esc(label)+'</span></div>').join('')+'</div>':'')+
  (role==='host'?button('lobby','Zurück zur Lobby'):role==='local'?button('lobby','Spielauswahl'):'')+'</aside></div>';
+ if(writing&&$('#word'))$('#word').focus();
 }
 function move(i,j,promotion=''){action({kind:'move',from:i,to:j,promotion})}
 function run(idx){const m=legal.find(([i])=>i===idx);if(m)move(...m)}
@@ -198,6 +228,11 @@ async function handle(b){
   try{await navigator.clipboard.writeText(url());tell('Einladungslink kopiert.')}catch{prompt('Einladungslink kopieren',url())}
   return;
  }
+ if(d.who!=null){
+  if(role==='config')linkName=$('#hostName').value;
+  randomNames=d.who==='1';if(role==='host')sync();else render();return;
+ }
+ if(['yes','no','solved','pass'].includes(a)){action({kind:'reply',reply:a});return}
  if(d.game){role='config';type=d.game;localCount=2;render();return}
  if(d.count||d.track!=null){
   if(role==='config')linkName=$('#hostName').value;
@@ -256,6 +291,14 @@ app.addEventListener('change',ev=>{
  else return;
  if(role==='host')sync();else render();
 });
-app.addEventListener('submit',ev=>{ev.preventDefault();connect(ev.target.id==='host').catch(tell)});
+app.addEventListener('input',ev=>{if(ev.target.id==='word')draft=ev.target.value});
+app.addEventListener('submit',ev=>{
+ ev.preventDefault();
+ if(ev.target.id==='assign'){
+  try{tell('');action({kind:'assign',text:$('#word').value});draft=''}catch(e){tell(e)}
+  return;
+ }
+ connect(ev.target.id==='host').catch(tell);
+});
 window.addEventListener('beforeunload',ev=>{if(role==='host'){ev.preventDefault();ev.returnValue=''}});
 home();

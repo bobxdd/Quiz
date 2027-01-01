@@ -46,7 +46,7 @@ test('tisch: Mühlenbildung, Schutz, Fliegen, Partieende',()=>{
  s.take=true;go(s,-1,1);assert.equal(s.winner,1);
 });
 test('tisch: sichere Felder schützen genau auf Sternen, alle Pläne und Besetzungen',()=>{
- for(const safe of [true,false])for(const n of [2,3,4,5,6])for(const track of [0,1,2]){
+ for(const safe of [true,false])for(const n of [2,3,4,5,6,7,8])for(const track of [0,1,2,3]){
   const s=create('race',n,track,safe),{total,starts,step}=trackInfo(s);
   assert.equal(new Set(starts).size,n);
   const target=step/2;
@@ -90,4 +90,30 @@ test('tisch: private Flotten, verbotene Doppelzüge und versenkte Schiffe',()=>{
  go(s,-1,g[0][0]);assert.throws(()=>go(s,-1,g[0][0]));
  for(const i of g.flat().slice(1))go(s,-1,i);
  assert.equal(s.winner,0);assert.equal(view(s,0).sunk[0].length,10);
+});
+
+test('acht verdeckte Karten, nur die eigene bleibt geheim, Reihenfolge und Ende',()=>{
+ const s=create('who',8);
+ for(let i=7;i>=0;i--){
+  play(s,i,{kind:'assign',text:'Person '+(1+i)%8});
+  assert.throws(()=>play(s,i,{kind:'assign',text:'nochmal'}));
+ }
+ for(let i=0;i<8;i++){
+  const v=view(s,i);assert.equal(v.cards[i],'');
+  assert.equal(v.identities,undefined);assert.ok(!JSON.stringify(v).includes('Person '+i));
+  assert.equal(v.cards.filter(Boolean).length,7);
+ }
+ assert.throws(()=>play(s,0,{kind:'reply',reply:'solved'}));
+ play(s,7,{kind:'reply',reply:'yes'});assert.equal(s.turn,0);
+ play(s,7,{kind:'reply',reply:'no'});assert.equal(s.turn,1);
+ for(let i=0;i<8;i++)play(s,i,{kind:'reply',reply:'solved'});
+ assert.equal(s.winner,1);assert.equal(view(s,7).cards[7],'Person 7');
+});
+test('Zufallskarten ohne Wiederholung und große Spielpläne',()=>{
+ for(const n of [6,7,8]){
+  const who=create('who',n,1,false,true);
+  assert.equal(new Set(who.identities).size,n);assert.ok(who.ready.every(Boolean));
+  const s=create('race',n,3,true);assert.equal(trackInfo(s).total,n*14);
+  assert.equal(s.board.flat().length,4*n);
+ }
 });

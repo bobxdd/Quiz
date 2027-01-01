@@ -4,11 +4,12 @@ export const games={
  chess:['Schach',[2],'Schachmatt durch kluge Züge','Weiß beginnt. Wähle Figur und Ziel. Rochade über das Zielfeld des Königs, en passant und freie Umwandlung sind möglich. Automatisches Remis bei Patt, unzureichendem Material, dreifacher Stellung oder nach 50 Zügen je Seite ohne Bauernzug oder Schlag.'],
  draughts:['Dame',[2],'Schlagen, springen, krönen','Weiß beginnt. Ziehe und schlage diagonal vorwärts. Schlagen ist Pflicht, auch bei Folgesprüngen. Am Rand endet der Zug und der Stein wird zur Dame. Damen ziehen diagonal beliebig weit, auch rückwärts. Remis bei dreifacher Stellung oder nach 40 Zügen je Seite ohne Schlag oder Bewegung eines einfachen Steins.'],
  mill:['Mühle',[2],'Drei in einer Reihe','Setzt abwechselnd je neun Steine. Verschiebt danach entlang der Linien. Mit drei Steinen darfst du springen. Eine geschlossene Mühle erlaubt eine Entnahme. Steine in Mühlen sind geschützt, solange andere verfügbar sind. Weniger als drei Steine oder kein Zug mehr bedeutet die Niederlage. Bei dreifacher Stellung gilt Remis.'],
- race:['Würfelrennen',[2,3,4,5,6],'Ludo mit oder ohne Schutzfelder','Vier Figuren pro Farbe. Eine Sechs bringt eine Figur ins Spiel und gibt einen Extrawurf. Ist der Start frei, musst du einsetzen. Solange zu Hause Figuren warten, räume dein Startfeld bei der nächsten Gelegenheit. Sind alle Figuren zu Hause oder im Ziel, hast du bis zu drei Würfe, um eine Figur einzusetzen. Ziehe im Uhrzeigersinn, wirf Gegner raus und erreiche die vier Zielfelder mit genauer Augenzahl. Eigene Figuren im Ziel darfst du nicht überspringen.'],
+ race:['Wie „Mensch ärgere dich nicht“',[2,3,4,5,6,7,8],'4 eigene Pläne · Schutzfelder optional','Vier Figuren pro Farbe. Eine Sechs bringt eine Figur ins Spiel und gibt einen Extrawurf. Ist der Start frei, musst du einsetzen. Solange zu Hause Figuren warten, räume dein Startfeld bei der nächsten Gelegenheit. Sind alle Figuren zu Hause oder im Ziel, hast du bis zu drei Würfe, um eine Figur einzusetzen. Ziehe im Uhrzeigersinn, wirf Gegner raus und erreiche die vier Zielfelder mit genauer Augenzahl. Eigene Figuren im Ziel darfst du nicht überspringen.'],
  ships:['Schiffe versenken',[2],'Verdecktes Duell auf See','Platziere zehn Schiffe (1 × 5, 2 × 4, 3 × 3, 4 × 2) waagerecht oder senkrecht. Sie dürfen sich auch diagonal nicht berühren. Bei einem Treffer schießt du erneut. Alle gegnerischen Schiffe versenkt? Sieg!'],
- halma:['Halma',[2,3,4,6],'Mit Sprungketten übers Sternbrett','Bringe deine zehn Steine in die gegenüberliegende Spitze. Gehe ein Feld oder springe über eigene und fremde Steine. Auch das Ende einer ganzen Sprungkette ist direkt anwählbar. Zielsteine bleiben im Ziel. Fremde Blockierer in der Zielspitze zählen mit, sobald dort alle zehn Felder belegt sind und mindestens ein eigener Stein steht.']
+ halma:['Halma',[2,3,4,6],'Mit Sprungketten übers Sternbrett','Bringe deine zehn Steine in die gegenüberliegende Spitze. Gehe ein Feld oder springe über eigene und fremde Steine. Auch das Ende einer ganzen Sprungkette ist direkt anwählbar. Zielsteine bleiben im Ziel. Fremde Blockierer in der Zielspitze zählen mit, sobald dort alle zehn Felder belegt sind und mindestens ein eigener Stein steht.'],
+ who:['Wer bin ich?',[2,3,4,5,6,7,8],'Mit Ja und Nein zur eigenen Identität','Schreibt einander verdeckt eine Identität zu oder lasst das Spiel Begriffe ziehen. Alle sehen die Karten der anderen. Frag über Discord, wer du bist. Bei Ja fragst du weiter, bei Nein geht es reihum. Wer deinen Begriff vergeben hat, bestätigt deine Lösung. Gelöste Plätze werden übersprungen. Die erste richtige Lösung gewinnt, die anderen spielen bis zur letzten Auflösung weiter. Teile deinen Bildschirm nicht, solange andere noch raten.']
 };
-export const tracks=['Kreis','Viereck','Wellenbahn'];
+export const tracks=['Kreis','Viereck','Wellenbahn','Achteck XL'];
 const range=n=>Array.from({length:n},(_,i)=>i);
 const fill=(n,v=-1)=>Array(n).fill(v);
 const check=(ok,message='Dieser Zug ist nicht möglich.')=>{if(!ok)throw Error(message)};
@@ -72,7 +73,7 @@ function jumps(s,i){
  return [...new Set(out)];
 }
 export function trackInfo(s){
- const stations=s.n===2?4:s.n,step=[8,10,12][s.track];
+ const stations=s.n===2?4:s.n,step=[8,10,12,14][s.track];
  const starts=range(s.n).map(i=>Math.floor(i*stations/s.n)*step);
  return {step,stations,total:stations*step,starts};
 }
@@ -123,6 +124,7 @@ export function moves(s){
  if(s.winner!==null)return [];
  const b=s.board,p=s.turn;
  switch(s.type){
+ case 'who':return [];
  case 'chess':return new Chess(s.fen).moves({verbose:true}).map(m=>[SQUARES.indexOf(m.from),SQUARES.indexOf(m.to),m.promotion||'']);
  case 'draughts':return checks(s);
  case 'mill':{
@@ -152,8 +154,8 @@ function repetition(s){
  s.seen[k]=(s.seen[k]||0)+1;
  if(s.seen[k]>=3&&s.winner===null){s.winner=-1;s.reason='Dreifache Stellung'}
 }
-export function create(type,n=2,track=1,safe=false){
- check(Object.hasOwn(games,type)&&games[type][1].includes(n)&&[0,1,2].includes(track),'Spielerzahl oder Spielplan passt nicht.');
+export function create(type,n=2,track=1,safe=false,randomNames=false){
+ check(Object.hasOwn(games,type)&&games[type][1].includes(n)&&[0,1,2,3].includes(track),'Spielerzahl oder Spielplan passt nicht.');
  const s={type,n,turn:0,winner:null,track,board:[],log:[],last:[],seen:{},reason:''};
  if(type==='chess'){s.fen=new Chess().fen();s.check=false}
  if(type==='mill'){s.board=fill(24);s.left=[9,9];s.take=false}
@@ -163,6 +165,15 @@ export function create(type,n=2,track=1,safe=false){
   lineups[n].forEach((a,p)=>tips[a].forEach(i=>s.board[i]=p));
  }
  if(type==='race'){s.board=range(n).map(()=>fill(4));s.safe=!!safe;s.die=0;s.tries=0;s.rolled=0}
+ if(type==='who'){
+  s.identities=fill(n,'');s.ready=fill(n,false);s.order=[];s.questions=fill(n,0);
+  if(randomNames){
+   const pool=['Pirat','Zauberer','Detektiv','Koch','Astronaut','Feuerwehrmann','Bäcker','Ritter','Gärtner','Pilot','Lehrerin','Fußballprofi','Clown','Pinguin','Eisbär','Waschbär','Schildkröte','Fledermaus','Delfin','Krokodil','Eichhörnchen','Biene','Eule','Känguru','Drache','Vampir','Werwolf','Einhorn','Roboter','Meerjungfrau','Geist','Schneemann','Kaktus','Vulkan','Leuchtturm','Wecker','Kühlschrank','Tastatur','Controller','Kopfhörer','Schatztruhe','Fallschirm','Regenschirm','Rucksack','Spiegel','Gitarre'];
+   for(let i=0;i<n;i++){
+    s.identities[i]=pool.splice(Math.floor(Math.random()*pool.length),1)[0];s.ready[i]=true;
+   }
+  }
+ }
  if(type==='ships'){s.fleets=[[],[]];s.shots=[[],[]];s.ready=[false,false]}
  if(['chess','mill','draughts'].includes(type))repetition(s);
  return s;
@@ -176,6 +187,28 @@ function roll(){
 const sq=i=>SQUARES[i];
 export function play(s,p,a,dice=roll){
  check(s.winner===null&&Number.isInteger(p)&&p>=0&&p<s.n&&a&&typeof a==='object');
+ if(s.type==='who'){
+  if(a.kind==='assign'){
+   check(!s.ready[p]&&typeof a.text==='string');
+   const name=a.text.trim().replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').trim();
+   check(name.length>0&&name.length<=52,'Gib eine Identität mit bis zu 52 Zeichen ein.');
+   s.identities[(p+1)%s.n]=name;s.ready[p]=true;
+   s.turn=Math.max(0,s.ready.indexOf(false));return;
+  }
+  check(s.ready.every(Boolean)&&a.kind==='reply');
+  const current=s.turn,author=mod(current-1,s.n);
+  check(['yes','no','solved','pass'].includes(a.reply));
+  check(a.reply==='pass'?p===current:p===author||p===0&&p!==current||p===current&&s.shared===true);
+  if(a.reply!=='pass')s.questions[current]++;
+  record(s,current,{yes:'Ja',no:'Nein',solved:'Gelöst',pass:'Weiter'}[a.reply]);
+  if(a.reply==='yes')return;
+  if(a.reply==='solved'){
+   s.order.push(current);
+   if(s.order.length===s.n){s.winner=s.order[0];s.reason='Alle Identitäten erraten';return}
+  }
+  do{s.turn=(s.turn+1)%s.n}while(s.order.includes(s.turn));
+  return;
+ }
  if(s.type==='ships'&&a.kind==='fleet'){
   check(!s.ready[p]&&validFleet(a.fleet),'Flotte unvollständig oder zu dicht.');
   s.fleets[p]=a.fleet.map(x=>[...x]);s.ready[p]=true;
@@ -260,7 +293,8 @@ export function play(s,p,a,dice=roll){
  }
 }
 export function view(s,p){
- const {seen,fleets,...pub}=s;
+ const {seen,fleets,identities,...pub}=s;
+ if(identities)pub.cards=identities.map((text,i)=>s.ready.every(Boolean)&&(i!==p||s.order.includes(i))?text:'');
  if(fleets){
   pub.own=fleets[p];
   pub.hits=s.shots.map((list,n)=>list.filter(i=>fleets[1-n].some(ship=>ship.includes(i))));
