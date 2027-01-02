@@ -1,0 +1,28 @@
+# Spielesammlung – Arbeitsliste
+
+- [x] Funkenflug
+- [ ] Mau-Mau
+- [ ] Präsident
+- [ ] Schwimmen
+- [ ] Etappenspiel
+- [ ] Rommé
+- [ ] Durak
+- [ ] Schwarzer Peter
+- [ ] Bohnenhandel
+- [ ] Reaktionsspiel
+- [ ] Kniffel
+- [ ] 10.000
+- [ ] Poker
+- [ ] Blackjack
+- [ ] Farbreihen
+- [ ] Tempelsuche
+- [ ] Schiebelabyrinth
+- [ ] Werwolf
+- [ ] Ratsintrige
+- [ ] Die Mehrheit gewinnt
+- [ ] Stadt Land Fluss
+- [ ] Wortagenten
+- [ ] Galgenmännchen
+- [ ] Zahlenraster
+- [ ] Stichprognose
+- [ ] Backgammon

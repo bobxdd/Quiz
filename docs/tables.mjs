@@ -1,11 +1,20 @@
+import * as parlor from './parlor.mjs';
 import {camp} from './table-camp.mjs';
 import {playMotion} from './table-motion.mjs';
 import {effect,moveSound,unlockSound,toggleSound,soundOn} from './table-sounds.mjs';
 import {simulateThrow,showThrow} from './dice-cup.mjs';
 import {createNetwork} from './elimination-net.mjs';
-import {games,maps,navies,shotCount,planFor,needsSix,firstRoll,create,play,view,moves,trackInfo,goal,shipCells,fits,randomFleet} from './table-rules.mjs';
+import {games as original,maps,navies,shotCount,planFor,needsSix,firstRoll,create,play,view,moves,trackInfo,goal,shipCells,fits,randomFleet} from './table-rules.mjs';
 import {paint,mascot,board,preview,ocean,chessman} from './table-art.mjs';
-const N=createNetwork('brainquiz-tables-v1-',['move','fleet','salvo','roll','claim','assign','reply']);
+const games={...original,...parlor.games};
+const extra=()=>Object.hasOwn(parlor.variants,type);
+let options={};
+const stateFor=(g,p)=>extra()?parlor.project(g,p):view(g,p);
+function preset(name){
+ const v=parlor.variants[type],packs=v?.presets;
+ options=Object.fromEntries((packs?.[name??Object.keys(packs)[0]]||[]).map(k=>[k,true]));
+}
+const N=createNetwork('brainquiz-tables-v1-',['move','fleet','salvo','roll','claim','assign','reply','table']);
 const $=q=>document.querySelector(q),app=$('#app'),top=$('#top'),notice=$('#notice'),rules=$('#rules');
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const button=(id,label,primary=false,off=false)=>'<button data-act="'+id+'" class="'+(primary?'primary':'')+'" '+(off?'disabled':'')+'>'+label+'</button>';
@@ -30,12 +39,12 @@ const audioButton=()=>button('sound',soundOn()?'Ton an':'Ton aus');
 function home(){
  top.innerHTML=audioButton();$('nav').hidden=false;
  const cards=Object.entries(games).map(([id,[title,counts,sub]])=>
-  '<button class="card '+(id==='who'?'wide':'')+'" data-game="'+id+'"><span class="art" aria-hidden="true">'+preview(id,id==='race'?9:0,4)+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
+  '<button class="card '+(id==='who'?'wide':'')+'" data-game="'+id+'"><span class="art" aria-hidden="true">'+(parlor.games[id]?parlor.fan(id):preview(id,id==='race'?9:0,4))+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
  const join='<form id="join" class="panel row"><strong>Tisch beitreten</strong><input aria-label="Dein Name" id="guest" placeholder="Dein Name" maxlength="22" required value="'+esc(linkName)+'"><input aria-label="Raumcode" id="code" placeholder="Raumcode" maxlength="8" value="'+esc(N.valid(invited)?invited:'')+'" required><button class="primary">Beitreten</button></form>';
- app.innerHTML='<div class="title"><div><small>BRETTSPIELE</small><h1>Spielesammlung</h1></div>'+mascot(2)+'</div>'+join+'<div class="cards">'+cards+'</div>';
+ app.innerHTML='<div class="title"><div><small>SPIELEABEND</small><h1>Spielesammlung</h1></div>'+mascot(2)+'</div>'+join+'<div class="cards">'+cards+'</div>';
  if(N.valid(invited))$('#guest').focus();
 }
-function countsLabel(counts){return counts.length===1?'2':counts.length===7?'2 – 8':counts.join(' / ')}
+function countsLabel(counts){return counts.length===1?String(counts[0]):counts.length===7?'2 – 8':counts.join(' / ')}
 function plans(n,change){
  const current=planFor(n,track),seats=maps[current].seats;
  const tabs=[4,6,8].map(k=>'<button data-size="'+k+'" aria-pressed="'+(k===seats)+'" '+(!change||k<n?'disabled':'')+'>Bis '+k+'</button>').join('');
@@ -72,7 +81,7 @@ function config(){
  $('nav').hidden=true;top.innerHTML=audioButton()+button('home','Zurück');
  const counts=games[type][1];
  app.innerHTML='<section class="setup'+(type==='who'?' camp-setup':'')+'"><div class="panel"><div class="row"><small>'+countsLabel(counts)+' SPIELER</small>'+button('rules','Regeln')+'</div><h1>'+games[type][0]+'</h1>'+
- (type==='race'?plans(localCount,true):type==='ships'?shipSetup(true):type==='who'?whoSetup(true,lobbyFire(Array.from({length:localCount},(_,i)=>({name:'Spieler '+(i+1),online:true})))):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Online spielen</h2><p>Du spielst mit und lädst die anderen per Link oder Raumcode ein. Lass den Host-Tab offen.</p><form id="host"><input id="hostName" placeholder="Dein Name" maxlength="22" aria-label="Dein Name" value="'+esc(linkName)+'" required><button class="primary">Tisch erstellen</button></form><hr><h2>Am selben Gerät</h2><p>Ihr zieht abwechselnd auf diesem Bildschirm.</p><div class="row">'+counts.map(n=>'<button data-count="'+n+'" aria-pressed="'+(localCount===n)+'">'+n+'</button>').join('')+'</div>'+button('local','Lokal starten',true)+'</div></section>';
+ (extra()?parlor.setup(type,options,true):type==='race'?plans(localCount,true):type==='ships'?shipSetup(true):type==='who'?whoSetup(true,lobbyFire(Array.from({length:localCount},(_,i)=>({name:'Spieler '+(i+1),online:true})))):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Online spielen</h2><p>Du spielst mit und lädst die anderen per Link oder Raumcode ein. Lass den Host-Tab offen.</p><form id="host"><input id="hostName" placeholder="Dein Name" maxlength="22" aria-label="Dein Name" value="'+esc(linkName)+'" required><button class="primary">Tisch erstellen</button></form><hr><h2>Am selben Gerät</h2><p>Ihr zieht abwechselnd auf diesem Bildschirm.</p><div class="row">'+counts.map(n=>'<button data-count="'+n+'" aria-pressed="'+(localCount===n)+'">'+n+'</button>').join('')+'</div>'+button('local','Lokal starten',true)+'</div></section>';
 }
 function header(){
  $('nav').hidden=true;
@@ -82,6 +91,7 @@ function roster(){
  return '<div class="players">'+people.map((p,i)=>{
   let details='';
   if(s){
+   if(extra())details=(s.counts?s.counts[i]+' Karten · ':'')+s.points[i]+' Pkt.';
    if(type==='mill')details=s.left[i]+' im Vorrat';
    if(type==='draughts')details=s.board.filter(x=>x>=0&&x%2===i).length+' Steine';
    if(type==='chess')details=i?'Schwarz':'Weiß';
@@ -103,7 +113,7 @@ function lobby(){
  const host=role==='host',valid=games[type][1].includes(people.length),all=people.every(x=>x.online);
  app.innerHTML='<section class="setup'+(type==='who'?' camp-setup':'')+'"><div class="panel"><small>RAUM '+esc(room)+'</small><h1>'+games[type][0]+'</h1>'+
  (host?'<select id="choice" aria-label="Spiel wechseln">'+Object.entries(games).map(([id,[name,counts]])=>'<option value="'+id+'" '+(id===type?'selected':'')+' '+(people.length>counts.at(-1)?'disabled':'')+'>'+name+'</option>').join('')+'</select>':'')+
- (type==='race'?plans(Math.max(2,people.length),host):type==='ships'?shipSetup(host):type==='who'?whoSetup(host,lobbyFire(people)):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Am Tisch</h2>'+roster()+
+ (extra()?parlor.setup(type,options,host):type==='race'?plans(Math.max(2,people.length),host):type==='ships'?shipSetup(host):type==='who'?whoSetup(host,lobbyFire(people)):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Am Tisch</h2>'+roster()+
  '<p>'+(!all?'Ein Spieler ist offline.':!valid?'Benötigt werden '+countsLabel(games[type][1])+' Spieler.':host?'Alle verbunden.':'Warte auf den Start durch den Host.')+'</p>'+
  (host?button('begin','Partie starten',true,!valid||!all):'')+'<input readonly aria-label="Einladungslink" value="'+esc(url())+'"></div></section>';
 }
@@ -138,8 +148,9 @@ function receive(snapshot){
  const prior=s,changed=seq!==snapshot.seq||epoch!==snapshot.epoch;
  const newGame=epoch!==snapshot.epoch||!s;
  const consecutive=!newGame&&snapshot.seq===seq+1;
+ if(changed&&rules.open)rules.close();
  if(newGame)draft='';
- ({type,track,safe,randomNames,mode,self,people,seq,epoch,s}=snapshot);
+ ({type,options={},track,safe,randomNames,mode,self,people,seq,epoch,s}=snapshot);
  if(changed)resetChoice();
  if(s&&newGame&&s.type==='ships'){vertical=false;fleet=s.ready[self]?[]:randomFleet(mode)}
  if(!s){fleet=[];vertical=false}
@@ -151,24 +162,24 @@ function sync(shot=null,acted=false){
  if(role==='local'){
   const prior=self;
   self=game.type==='ships'&&!game.ready.every(Boolean)?(game.ready[0]?1:0):game.turn;
-  covered=['ships','who'].includes(game.type)&&game.winner===null&&self!==prior;
-  s=view(game,self);resetChoice();
+  covered=(extra()||['ships','who'].includes(game.type))&&game.winner===null&&self!==prior;
+  s=stateFor(game,self);resetChoice();
   present(shot,acted?old:null);return;
  }
  const list=seats();
- const snap=i=>({shot,type,track,safe,randomNames,mode,self:i,people:list,epoch,seq,s:game?view(game,i):null});
+ const snap=i=>({shot,type,options,track,safe,randomNames,mode,self:i,people:list,epoch,seq,s:game?stateFor(game,i):null});
  for(let i=1;i<people.length;i++)if(list[i].online)net.send(people[i].id,snap(i));
- s=game?view(game,0):null;
+ s=game?stateFor(game,0):null;
  present(shot,acted?old:null);
 }
 function renameSeats(){if(role==='host')people.forEach((p,i)=>p.online=!i||net.connected(p.id))}
 function start(){
  if(role==='host'&&!seats().every(p=>p.online))throw Error('Noch nicht alle verbunden.');
- resetChoice();draft='';game=create(type,people.length,track,safe,randomNames,mode);
+ resetChoice();draft='';game=extra()?parlor.init(type,people.map(p=>p.name),options,role==='local'):create(type,people.length,track,safe,randomNames,mode);
  if(type==='race')firstRoll(game,()=>simulateThrow().values[0]);
  if(type==='who')game.shared=role==='local';seq=0;epoch++;self=0;covered=false;
  fleet=type==='ships'?randomFleet(mode):[];vertical=false;sync();
- if(type==='who'&&role==='local'){covered=true;render()}
+ if((extra()||type==='who')&&role==='local'){covered=true;render()}
 }
 function commit(i,a){
  if(!game||a.epoch!==epoch||!['fleet','assign'].includes(a.kind)&&a.seq!==seq)throw Error('Spielstand hat sich geändert.');
@@ -176,7 +187,7 @@ function commit(i,a){
  // The rules call this callback only after validating the player and turn.
  let shot=null;
  const dice=()=>{shot=simulateThrow();shot.roller=i;return shot.values[0]};
- play(game,i,a,dice);seq++;resetChoice();sync(shot,true);
+ if(extra())parlor.apply(game,i,a);else play(game,i,a,dice);seq++;resetChoice();sync(shot,true);
 }
 function action(data){
  const a={...data,t:data.kind,epoch,seq};
@@ -224,6 +235,7 @@ function leave(){
 }
 function status(){
  if(s.winner!==null)return s.winner<0?'Remis':esc(people[s.winner].name)+' gewinnt!';
+ if(extra())return esc(people[s.turn].name)+' · Am Zug';
  if(type==='who'&&!s.ready.every(Boolean))return 'Karten vergeben · '+s.ready.filter(Boolean).length+' / '+s.n;
  if(type==='who')return canPlay()&&role!=='local'?'Du fragst':esc(people[s.turn].name)+' fragt';
  if(type==='ships'&&!s.ready.every(Boolean))return s.ready[self]?'Warte auf die andere Flotte':'Flotte aufstellen';
@@ -271,7 +283,7 @@ function render(){
  if(!people.length){app.innerHTML='<h2>Verbindung zum Tisch …</h2>';return}
  if(!s)return lobby();
  if(covered){app.innerHTML='<div class="panel pass">'+mascot(self,type==='who')+'<h2>Weitergeben an '+esc(people[self].name)+'</h2>'+button('uncover','Bereit',true)+'</div>';return}
- legal=canPlay()?moves(s):[];
+ legal=!extra()&&canPlay()?moves(s):[];
  if(s.chain!=null)source=s.chain;
  else if(legal[0]?.[0]===-1)source=-1;
  const race=type==='race';
@@ -284,7 +296,7 @@ function render(){
  const result=s.winner!==null?'<div class="panel"><h2>'+status()+'</h2><p>'+esc(s.reason)+'</p>'+ranking+(role==='guest'?'<p>Warte auf den Host.</p>':button('rematch','Noch einmal',true))+'</div>':'';
  const promote=promo?'<div class="promote"><b>Umwandeln</b>'+['q','r','b','n'].map((v,i)=>'<button data-promo="'+v+'" aria-label="'+['Dame','Turm','Läufer','Springer'][i]+'">'+chessman(v,self===1)+'</button>').join('')+button('cancel','Zurück')+'</div>':'';
  app.innerHTML='<div class="layout '+type+'-layout"><section class="surface"><div class="bar"><h2>'+games[type][0]+'</h2><strong style="--team:'+paint(s,s.turn)+'">'+status()+'</strong></div>'+
- (type==='who'?who():type==='ships'?ships():'<div class="play">'+board(s,{legal,source,flip:role!=='local'&&self===1})+promote+'</div>')+'</section><aside>'+result+
+ (extra()?parlor.table(s,self,people):type==='who'?who():type==='ships'?ships():'<div class="play">'+board(s,{legal,source,flip:role!=='local'&&self===1})+promote+'</div>')+'</section><aside>'+result+
  (s.winner===null?controls:'')+(type==='chess'&&canPlay()&&s.claim?button('claim','Remis beanspruchen · '+s.claim):'')+roster()+
  (s.log.length?'<div class="panel log"><small>LETZTE ZÜGE</small>'+s.log.slice(0,type==='ships'&&navies[mode].salvo?5:4).map(([p,label])=>'<div><b>'+esc(people[p].name)+'</b><span>'+esc(label)+'</span></div>').join('')+'</div>':'')+
  (role==='host'?button('lobby','Zurück zur Lobby'):role==='local'?button('lobby','Spielauswahl'):'')+'</aside></div>';
@@ -320,12 +332,24 @@ async function handle(b){
   try{await navigator.clipboard.writeText(url());tell('Einladungslink kopiert.')}catch{prompt('Einladungslink kopieren',url())}
   return;
  }
+ if(d.pack&&extra()&&!s&&role!=='guest'){
+  if(role==='config')linkName=$('#hostName').value;
+  preset(d.pack);if(role==='host')sync();else render();return;
+ }
+ if(d.table!=null&&extra()&&s&&!covered){
+  if(s.choices[d.table]&&d.pick==null){
+   rules.innerHTML='<h2>Wähle aus</h2><div class="row">'+parlor.choose(s,d.table)+button('close','Abbrechen')+'</div>';
+   rules.showModal();return;
+  }
+  if(rules.open)rules.close();
+  action({kind:'table',key:d.table,choice:d.pick==null?null:+d.pick,call:!!$('#announce')?.checked,text:$('#answer')?.value});return;
+ }
  if(d.who!=null){
   if(role==='config')linkName=$('#hostName').value;
   randomNames=d.who==='1';if(role==='host')sync();else render();return;
  }
  if(['yes','no','solved','pass'].includes(a)){action({kind:'reply',reply:a});return}
- if(d.game){role='config';type=d.game;localCount=2;track=type==='race'?9:0;mode=0;render();return}
+ if(d.game){role='config';type=d.game;preset();localCount=games[type][1][0];track=type==='race'?9:0;mode=0;render();return}
  if(d.count||d.track!=null||d.size||d.mode!=null){
   if((role!=='config'&&role!=='host')||s)return;
   if(role==='config')linkName=$('#hostName').value;
@@ -428,10 +452,16 @@ for(const event of ['pointerout','focusout'])app.addEventListener(event,ev=>{
 });
 app.addEventListener('change',ev=>{
  effect('tap');
- if(ev.target.id==='safe'){
+ if(ev.target.dataset.option&&extra()&&!s&&role!=='guest'){
+  if(role==='config')linkName=$('#hostName').value;
+  const k=ev.target.dataset.option;
+  options[k]=ev.target.checked;
+  if(k==='mixed'&&options.mixed)options.stack=true;
+  if(k==='stack'&&!options.stack)options.mixed=false;
+ }else if(ev.target.id==='safe'){
   if(role==='config')linkName=$('#hostName').value;
   safe=ev.target.checked;
- }else if(ev.target.id==='choice'&&role==='host')type=ev.target.value;
+ }else if(ev.target.id==='choice'&&role==='host'){type=ev.target.value;preset()}
  else return;
  if(role==='host')sync();else render();
 });

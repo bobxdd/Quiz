@@ -1,0 +1,52 @@
+import {sparks} from './sparks.mjs';
+import {range} from './game-kit.mjs';
+import {mascot} from './table-mascots.mjs';
+export const variants={sparks};
+export const games=Object.fromEntries(Object.entries(variants).map(([k,v])=>[k,v.info]));
+export function init(type,names,rules,local=false){
+ const n=names.length,g=variants[type];
+ if(!g.info[1].includes(n))throw Error('Spielerzahl passt nicht');
+ const s={type,n,names,local,rules:{...rules},turn:0,winner:null,reason:'',log:[],points:range(n).map(()=>0)};
+ g.start(s);return s;
+}
+export function project(s,p){
+ const {type,n,winner,reason,turn,points,log,rules}=s,g=variants[type];
+ const v=g.show(s,p);
+ if(winner!==null)v.o=[];
+ const choices={};
+ for(const [k] of v.o)if(/^c\d+$/.test(k)){
+  const list=g.choose?.(s,p,+k.slice(1));if(list)choices[k]=list;
+ }
+ return structuredClone({type,n,winner,reason,turn,points,log,rules,...v,choices,counts:s.hands?.map(h=>h.length)});
+}
+export function apply(s,p,a){
+ if(s.winner!==null||p<0||p>=s.n||a.kind!=='table'||typeof a.key!=='string')throw Error('Ungültiger Zug');
+ const g=variants[s.type],v=project(s,p),k=a.key;
+ if(!v.o.some(([key])=>key===k))throw Error('Aktion nicht verfügbar');
+ if(v.choices[k]&&(!Number.isInteger(a.choice)||!v.choices[k][a.choice]))throw Error('Bitte auswählen');
+ g.act(s,p,k,a);
+}
+const e=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function card(c){
+ const [sign,...rest]=c||'';
+ const tint='☀☘◆☾✦♥♣♦♠'.indexOf(sign);
+ return '<span class="papercard ink'+tint+'">'+(c?'<small>'+e(sign)+'</small><b>'+e(rest.join(''))+'</b><small>'+e(sign)+'</small>':mascot(0,true))+'</span>';
+}
+export function fan(type){return '<span class="cardfan">'+variants[type].art.map(card).join('')+'</span>'}
+export function setup(type,r,change){
+ const game=variants[type],off=change?'':' disabled';
+ return '<div class="fanbox">'+fan(type)+'</div><p>'+game.info[2]+'</p><div class="row">'+Object.keys(game.presets||{}).map(k=>'<button data-pack="'+e(k)+'"'+off+'>'+e(k)+'</button>').join('')+'</div><div class="houserules">'+Object.entries(game.rules||{}).map(([k,v])=>'<label><input type="checkbox" data-option="'+k+'" '+(r[k]?'checked':'')+off+'>'+e(v)+'</label>').join('')+'</div>';
+}
+export const command=(k,t,main=false)=>'<button data-table="'+e(k)+'" class="'+(main?'primary':'')+'">'+e(t)+'</button>';
+export function table(s,p,people){
+ const cmd=k=>s.o.find(([key])=>key===k);
+ const opponents=range(s.n-1).map(j=>(p+j+1)%s.n).map(i=>'<div class="foe '+(s.turn===i?'now':'')+'">'+mascot(i,true)+'<span>'+e(people[i].name)+'</span><b>'+e(s.counts?.[i]??s.points[i])+'</b></div>').join('');
+ const middle='<div class="piles">'+(s.deck!=null?'<button data-table="draw" '+(cmd('draw')?'':'disabled')+'>'+card('')+'<span>Ziehstapel · '+s.deck+'</span></button>':'')+(s.top?'<div>'+card(s.top)+'<span>Ablage</span></div>':'')+'</div>';
+ return '<div class="felt"><div class="foes">'+opponents+'</div>'+middle+'<strong class="situation">'+e(s.caption||'')+'</strong></div>'+
+ '<div class="row">'+(s.call?'<label><input type="checkbox" id="announce"> '+e(s.call)+'</label>':'')+
+ s.o.filter(([k])=>!/^c\d+$/.test(k)).map(([k,t])=>command(k,t,true)).join('')+'</div>'+
+ '<div class="hand">'+(s.hand||[]).map((c,i)=>'<button data-table="c'+i+'" '+(cmd('c'+i)?'':'disabled')+'>'+card(c)+'</button>').join('')+'</div>';
+}
+export function choose(s,k){
+ return s.choices[k].map((x,i)=>x?'<button data-table="'+e(k)+'" data-pick="'+i+'">'+e(x)+'</button>':'').join('');
+}
