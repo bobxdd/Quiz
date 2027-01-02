@@ -146,3 +146,9 @@ test('Mondraster: verdeckte Werte und Abwurf',()=>{
  const s=init('moon',['A','B']);for(const k of ['m0','m1','m0','m1','draw'])go(s,k);
  assert.equal(project(s,1).center.length,0);go(s,'drop');assert.throws(()=>go(s,'m1'));go(s,'m2');assert.equal(s.turn,1);
 });
+
+test('Sternstich: alle Runden bis zum Schluss',()=>{
+ const s=init('stars',['A','B','C','D']);
+ for(let i=0;i<500&&s.winner===null;i++)go(s,project(s,s.turn).o[0][0]);
+ assert.notEqual(s.winner,null);assert.equal(s.round,14);
+});

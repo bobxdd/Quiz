@@ -24,5 +24,5 @@
 - [x] Wortagenten
 - [x] Galgenmännchen
 - [x] Zahlenraster
-- [ ] Stichprognose
+- [x] Stichprognose
 - [ ] Backgammon
