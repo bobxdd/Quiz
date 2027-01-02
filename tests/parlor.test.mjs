@@ -86,3 +86,10 @@ test('Pasch und Straßen',()=>{
 
 import {worth} from '../docs/tenk.mjs';
 test('Zehntausend: nur wertbare Auswahl',()=>{assert.equal(worth([1,1,1,5]),1050);assert.equal(worth([1,3]),0);assert.equal(worth([1,2,3,4,5,6]),1500)});
+
+import {evaluate} from '../docs/holdem.mjs';
+test('Holdem: Wheel, Straight Flush, Chipbilanz',()=>{
+ assert.ok(evaluate(['♥A','♥2','♥3','♥4','♥5'])>evaluate(['♥K','♣K','♠K','♦K','♠7']));
+ const s=init('holdem',['A','B']);for(let i=0;i<8;i++)go(s,'call');
+ assert.notEqual(s.winner,null);assert.equal(s.points[0]+s.points[1],200);
+});

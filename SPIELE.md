@@ -12,7 +12,7 @@
 - [x] Reaktionsspiel
 - [x] Kniffel
 - [x] 10.000
-- [ ] Poker
+- [x] Poker
 - [ ] Blackjack
 - [ ] Farbreihen
 - [ ] Tempelsuche
