@@ -5,7 +5,7 @@
 - [x] Präsident
 - [x] Schwimmen
 - [x] Etappenspiel
-- [ ] Rommé
+- [x] Rommé
 - [ ] Durak
 - [ ] Schwarzer Peter
 - [ ] Bohnenhandel

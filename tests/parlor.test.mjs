@@ -52,3 +52,9 @@ test('Etappen: Joker schließen Lücken',()=>{
  assert.ok(valid(['♥1','♥2','✦★','♠4'],'F4'));
  assert.ok(!valid(['♥1','♥2','✦★','♠7'],'F4'));
 });
+
+import {meld} from '../docs/rummy.mjs';
+test('Rommé: Ass hoch und tief, kein Rundlauf',()=>{
+ assert.equal(meld(['♥A','♥2','♥3']),6);assert.equal(meld(['♥A','♥K','♥D']),31);
+ assert.equal(meld(['♥A','♥K','♥2']),0);assert.equal(meld(['♥K','♣K','♠K','♦K']),40);
+});
