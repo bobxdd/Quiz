@@ -125,3 +125,9 @@ test('Schattenrat: Pattmechanik',()=>{
 test('Mehrheit: verdeckt bis zur Auflösung',()=>{
  const s=init('majority',['a','b','c']);go(s,'1');go(s,'0');assert.deepEqual(project(s,2).lines,[]);go(s,'1');assert.deepEqual(s.points,[1,0,1]);
 });
+
+test('Stadt Land Fluss: Stopp und Wertung',()=>{
+ const s=init('city',['A','B']);s.letter='B';
+ go(s,'send',{texts:['Bonn','Brasilien','Bode']});assert.equal(project(s,1).freeze,true);
+ apply(s,1,{kind:'table',key:'send',texts:['Berlin','Brasilien','']});go(s,'score');assert.deepEqual(s.points,[35,15]);
+});

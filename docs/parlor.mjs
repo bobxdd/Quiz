@@ -1,3 +1,4 @@
+import {city} from './city.mjs';
 import {majority} from './majority.mjs';
 import {council} from './council.mjs';
 import {wolves} from './wolves.mjs';
@@ -20,7 +21,7 @@ import {mau} from './mau.mjs';
 import {sparks} from './sparks.mjs';
 import {range} from './game-kit.mjs';
 import {mascot} from './table-mascots.mjs';
-export const variants={majority,council,wolves,maze,vault,rows,black,holdem,tenk,yat,flash,farm,peter,durak,rummy,stages,swim,president,mau,sparks};
+export const variants={city,majority,council,wolves,maze,vault,rows,black,holdem,tenk,yat,flash,farm,peter,durak,rummy,stages,swim,president,mau,sparks};
 export const games=Object.fromEntries(Object.entries(variants).map(([k,v])=>[k,v.info]));
 export function init(type,names,rules,local=false){
  const n=names.length,g=variants[type];
@@ -31,7 +32,7 @@ export function init(type,names,rules,local=false){
 export function project(s,p){
  const {type,n,winner,reason,turn,points,log,rules}=s,g=variants[type];
  const v=g.show(s,p);
- if(winner!==null)v.o=[];
+ if(winner!==null){v.o=[];delete v.inputs}
  const choices={};
  for(const [k] of v.o)if(/^c\d+$/.test(k)){
   const list=g.choose?.(s,p,+k.slice(1));if(list)choices[k]=list;
@@ -63,6 +64,7 @@ export function table(s,p,people){
  const grid=s.grid?'<div class="tilegrid" style="--columns:'+s.columns+'">'+s.grid.map(([key,label,style])=>'<button class="'+e(style||'')+'" data-table="'+e(key)+'" '+(cmd(key)?'':'disabled')+'>'+e(label)+'</button>').join('')+'</div>':'';
  const middle=grid+'<div class="piles">'+(s.center||[]).map(card).join('')+(s.deck!=null?'<button data-table="draw" '+(cmd('draw')?'':'disabled')+'>'+card('')+'<span>Ziehstapel · '+s.deck+'</span></button>':'')+(s.top?'<div>'+card(s.top)+'<span>Ablage</span></div>':'')+'</div>';
  return '<div class="felt"><div class="foes">'+opponents+'</div>'+middle+'<strong class="situation">'+e(s.caption||'')+'</strong>'+(s.lines||[]).map(x=>'<div class="tableline">'+e(x)+'</div>').join('')+'</div>'+
+ (s.inputs||[]).map((label,i)=>'<label class="tableinput">'+e(label)+'<input autocomplete="off" data-answer id="answer'+i+'" maxlength="40"></label>').join('')+
  '<div class="row">'+(s.call?'<label><input type="checkbox" id="announce"> '+e(s.call)+'</label>':'')+
  s.o.filter(([k])=>!s.grid?.some(([id])=>id===k)&&!/^c\d+$/.test(k)).map(([k,t])=>command(k,t,true)).join('')+'</div>'+
  '<div class="hand">'+(s.hand||[]).map((c,i)=>'<button data-table="c'+i+'" aria-pressed="'+!!s.selected?.includes(i)+'" '+(cmd('c'+i)?'':'disabled')+'>'+card(c)+'</button>').join('')+'</div>';

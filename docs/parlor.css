@@ -23,3 +23,5 @@
 .tilegrid button{font-size:clamp(.65rem,1.35vw,1.2rem);padding:4px;overflow-wrap:anywhere;min-height:42px}
 .tilegrid button:disabled{opacity:.9}.tilegrid .route{white-space:pre-line;aspect-ratio:1;color:#ffdfa8;background:#40352e;border:1px solid #ac8559}
 .tilegrid .route:enabled{background:#386751;border-color:#bfdfa2}.piles:empty{margin:8px}
+
+.tableinput{display:flex;align-items:center;gap:12px;margin:6px auto;max-width:510px}.tableinput input{flex:1;min-width:0}

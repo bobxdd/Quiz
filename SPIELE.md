@@ -20,7 +20,7 @@
 - [x] Werwolf
 - [x] Ratsintrige
 - [x] Die Mehrheit gewinnt
-- [ ] Stadt Land Fluss
+- [x] Stadt Land Fluss
 - [ ] Wortagenten
 - [ ] Galgenmännchen
 - [ ] Zahlenraster

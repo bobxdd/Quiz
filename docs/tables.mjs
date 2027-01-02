@@ -182,7 +182,7 @@ function start(){
  if((extra()&&!parlor.variants[type].public||type==='who')&&role==='local'){covered=true;render()}
 }
 function commit(i,a){
- const parallel=game?.type==='flash'&&a.kind==='table'&&a.key==='hit'&&a.round===game.round;
+ const parallel=game?.type==='city'&&a.kind==='table'&&a.key==='send'&&a.round===game.round||game?.type==='flash'&&a.kind==='table'&&a.key==='hit'&&a.round===game.round;
  if(!game||a.epoch!==epoch||!parallel&&!['fleet','assign'].includes(a.kind)&&a.seq!==seq)throw Error('Spielstand hat sich geändert.');
  // Only the authority simulates a throw. Guests send a request, never a face.
  // The rules call this callback only after validating the player and turn.
@@ -277,6 +277,16 @@ function ships(){
   '</div><div><h3>Eigene Flotte</h3>'+ocean(s.own,s.shots[other],s.hits[other],s.sunk[other])+fleetList(sizes,s.sunk[other])+'</div></div><p>'+v.name+' · × Treffer · • Wasser · Rot = versenkt</p>';
 }
 function render(){
+ const draft=app.querySelector('[data-draft]'),values=[...app.querySelectorAll('[data-answer]')].map(x=>x.value);
+ renderScreen();
+ const key=[epoch,type,self,s?.round,s?.turn].join('/');
+ if(!covered&&s?.inputs){
+  if(draft?.dataset.draft===key)app.querySelectorAll('[data-answer]').forEach((el,i)=>el.value=values[i]||'');
+  const area=app.querySelector('.felt');if(area)area.dataset.draft=key;
+  if(s.freeze)app.querySelectorAll('[data-answer]').forEach(el=>el.readOnly=true);
+ }
+}
+function renderScreen(){
  if(role==='home')return home();
  if(role==='config')return config();
  const writing=document.activeElement?.id==="word";
@@ -343,7 +353,7 @@ async function handle(b){
    rules.showModal();return;
   }
   if(rules.open)rules.close();
-  action({kind:'table',key:d.table,round:s.round,choice:d.pick==null?null:+d.pick,call:!!$('#announce')?.checked,text:$('#answer')?.value});return;
+  action({kind:'table',key:d.table,round:s.round,choice:d.pick==null?null:+d.pick,call:!!$('#announce')?.checked,texts:[...app.querySelectorAll('[data-answer]')].map(el=>el.value)});return;
  }
  if(d.who!=null){
   if(role==='config')linkName=$('#hostName').value;
