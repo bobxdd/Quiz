@@ -93,3 +93,6 @@ test('Holdem: Wheel, Straight Flush, Chipbilanz',()=>{
  const s=init('holdem',['A','B']);for(let i=0;i<8;i++)go(s,'call');
  assert.notEqual(s.winner,null);assert.equal(s.points[0]+s.points[1],200);
 });
+
+import {total} from '../docs/black.mjs';
+test('Blackjack: flexible Asse',()=>{assert.equal(total(['♥A','♠A','♣9']),21);assert.equal(total(['♥A','♠A','♣K']),12)});

@@ -13,7 +13,7 @@
 - [x] Kniffel
 - [x] 10.000
 - [x] Poker
-- [ ] Blackjack
+- [x] Blackjack
 - [ ] Farbreihen
 - [ ] Tempelsuche
 - [ ] Schiebelabyrinth
