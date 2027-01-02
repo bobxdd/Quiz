@@ -23,6 +23,6 @@
 - [x] Stadt Land Fluss
 - [x] Wortagenten
 - [x] Galgenmännchen
-- [ ] Zahlenraster
+- [x] Zahlenraster
 - [ ] Stichprognose
 - [ ] Backgammon

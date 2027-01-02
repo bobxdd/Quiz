@@ -141,3 +141,8 @@ test('Galgenmännchen: private Eingabe',()=>{
  const s=init('gallows',['A','B']);go(s,'set',{texts:['Ärger']});assert.equal(project(s,1).caption,'_ _ _ _ _');
  for(const k of 'ÄRGE')go(s,k);assert.equal(s.winner,-1);
 });
+
+test('Mondraster: verdeckte Werte und Abwurf',()=>{
+ const s=init('moon',['A','B']);for(const k of ['m0','m1','m0','m1','draw'])go(s,k);
+ assert.equal(project(s,1).center.length,0);go(s,'drop');assert.throws(()=>go(s,'m1'));go(s,'m2');assert.equal(s.turn,1);
+});
