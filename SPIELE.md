@@ -25,4 +25,4 @@
 - [x] Galgenmännchen
 - [x] Zahlenraster
 - [x] Stichprognose
-- [ ] Backgammon
+- [x] Backgammon

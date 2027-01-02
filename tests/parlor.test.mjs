@@ -152,3 +152,13 @@ test('Sternstich: alle Runden bis zum Schluss',()=>{
  for(let i=0;i<500&&s.winner===null;i++)go(s,project(s,s.turn).o[0][0]);
  assert.notEqual(s.winner,null);assert.equal(s.round,14);
 });
+
+import {legalSteps} from '../docs/backgammon.mjs';
+test('Backgammon: Einsetzen, höherer Würfel und Ausspielen',()=>{
+ const s=init('backgammon',['A','B']);s.board.fill(0);s.board[0]=1;s.off[0]=14;s.dice=[2,4];
+ assert.deepEqual(legalSteps(s),[[0,25,4]]);
+ s.bar[0]=1;s.board[22]=-2;assert.deepEqual(legalSteps(s),[[24,20,4]]);
+});
+test('Backgammon: Eröffnung',()=>{
+ const s=init('backgammon',['A','B']);apply(s,0,{kind:'table',key:'roll'},()=>[1,6]);assert.equal(s.turn,1);go(s,'p0');go(s,'p6');assert.equal(s.board[6],-1);
+});

@@ -1,3 +1,4 @@
+import {backgammon} from './backgammon.mjs';
 import {stars} from './stars.mjs';
 import {moon} from './moon.mjs';
 import {gallows} from './gallows.mjs';
@@ -25,7 +26,7 @@ import {mau} from './mau.mjs';
 import {sparks} from './sparks.mjs';
 import {range} from './game-kit.mjs';
 import {mascot} from './table-mascots.mjs';
-export const variants={stars,moon,gallows,agents,city,majority,council,wolves,maze,vault,rows,black,holdem,tenk,yat,flash,farm,peter,durak,rummy,stages,swim,president,mau,sparks};
+export const variants={backgammon,stars,moon,gallows,agents,city,majority,council,wolves,maze,vault,rows,black,holdem,tenk,yat,flash,farm,peter,durak,rummy,stages,swim,president,mau,sparks};
 export const games=Object.fromEntries(Object.entries(variants).map(([k,v])=>[k,v.info]));
 export function init(type,names,rules,local=false){
  const n=names.length,g=variants[type];
