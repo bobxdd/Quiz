@@ -2,7 +2,7 @@
 
 - [x] Funkenflug
 - [x] Mau-Mau
-- [ ] Präsident
+- [x] Präsident
 - [ ] Schwimmen
 - [ ] Etappenspiel
 - [ ] Rommé

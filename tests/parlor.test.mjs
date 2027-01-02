@@ -35,3 +35,9 @@ test('Mau-Mau: 32 Karten, Kette, Farbwahl und Strafkarten',()=>{
  go(s,'c0');go(s,'c0',{call:true});go(s,'draw');assert.equal(s.hands[2].length,5);
  go(s,'c0',{choice:2});assert.equal(s.color,'♦');assert.equal(s.hands[0].length,3);
 });
+
+test('Präsident: Paarzwang und neues Aufspiel',()=>{
+ const s=init('president',['a','b','c']);s.hands=[['♥7','♣7','♠9'],['♥8','♠8','♣9'],['♣K']];
+ go(s,'7-2');assert.throws(()=>go(s,'8-1'));go(s,'8-2');go(s,'pass');go(s,'pass');
+ assert.equal(s.turn,1);assert.deepEqual(s.center,[]);
+});

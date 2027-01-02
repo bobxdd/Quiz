@@ -1,8 +1,9 @@
+import {president} from './president.mjs';
 import {mau} from './mau.mjs';
 import {sparks} from './sparks.mjs';
 import {range} from './game-kit.mjs';
 import {mascot} from './table-mascots.mjs';
-export const variants={mau,sparks};
+export const variants={president,mau,sparks};
 export const games=Object.fromEntries(Object.entries(variants).map(([k,v])=>[k,v.info]));
 export function init(type,names,rules,local=false){
  const n=names.length,g=variants[type];
@@ -42,8 +43,8 @@ export const command=(k,t,main=false)=>'<button data-table="'+e(k)+'" class="'+(
 export function table(s,p,people){
  const cmd=k=>s.o.find(([key])=>key===k);
  const opponents=range(s.n-1).map(j=>(p+j+1)%s.n).map(i=>'<div class="foe '+(s.turn===i?'now':'')+'">'+mascot(i,true)+'<span>'+e(people[i].name)+'</span><b>'+e(s.counts?.[i]??s.points[i])+'</b></div>').join('');
- const middle='<div class="piles">'+(s.deck!=null?'<button data-table="draw" '+(cmd('draw')?'':'disabled')+'>'+card('')+'<span>Ziehstapel · '+s.deck+'</span></button>':'')+(s.top?'<div>'+card(s.top)+'<span>Ablage</span></div>':'')+'</div>';
- return '<div class="felt"><div class="foes">'+opponents+'</div>'+middle+'<strong class="situation">'+e(s.caption||'')+'</strong></div>'+
+ const middle='<div class="piles">'+(s.center||[]).map(card).join('')+(s.deck!=null?'<button data-table="draw" '+(cmd('draw')?'':'disabled')+'>'+card('')+'<span>Ziehstapel · '+s.deck+'</span></button>':'')+(s.top?'<div>'+card(s.top)+'<span>Ablage</span></div>':'')+'</div>';
+ return '<div class="felt"><div class="foes">'+opponents+'</div>'+middle+'<strong class="situation">'+e(s.caption||'')+'</strong>'+(s.lines||[]).map(x=>'<div class="tableline">'+e(x)+'</div>').join('')+'</div>'+
  '<div class="row">'+(s.call?'<label><input type="checkbox" id="announce"> '+e(s.call)+'</label>':'')+
  s.o.filter(([k])=>!/^c\d+$/.test(k)).map(([k,t])=>command(k,t,true)).join('')+'</div>'+
  '<div class="hand">'+(s.hand||[]).map((c,i)=>'<button data-table="c'+i+'" '+(cmd('c'+i)?'':'disabled')+'>'+card(c)+'</button>').join('')+'</div>';
