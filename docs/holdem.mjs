@@ -12,46 +12,92 @@ export function evaluate(cards){
  const type=straight&&flush?8:freq[v[0]]===4?7:freq[v[0]]===3&&freq[v[1]]===2?6:flush?5:straight?4:freq[v[0]]===3?3:freq[v[1]]===2?2:freq[v[0]]===2?1:0;
  return range(5).reduce((a,i)=>a*15+((wheel?[5]:v)[i]||0),type);
 }
-function pay(s,p,n){s.points[p]-=n;s.bets[p]+=n;s.pot+=n}
-function resolve(s,live){
- const ratings=live.map(i=>live.length===1?0:evaluate(s.hands[i].concat(s.center)));
- const wins=live.filter((_,i)=>ratings[i]===Math.max(...ratings));
- const first=next(s,s.button);
- wins.sort((a,b)=>(a-first+s.n)%s.n-(b-first+s.n)%s.n);
- wins.forEach((i,j)=>s.points[i]+=Math.floor(s.pot/wins.length)+(j<s.pot%wins.length?1:0));
- s.results=live.length===1?[]:live.map((i,j)=>s.names[i]+' · '+s.hands[i].join(' ')+' · '+kinds[Math.floor(ratings[j]/15**5)]);
+function pay(s,p,amount){
+ const n=Math.min(s.points[p],amount);
+ s.points[p]-=n;s.bets[p]+=n;s.paid[p]+=n;s.pot+=n;
+}
+const seats=s=>range(s.n).filter(i=>!s.out.includes(i));
+const clockwise=(s,start,list)=>list.slice().sort((a,b)=>(a-start+s.n-1)%s.n-(b-start+s.n-1)%s.n);
+function settle(s){
+ const live=seats(s),rates=s.hands.map((h,i)=>live.includes(i)&&live.length>1?evaluate(h.concat(s.center)):0);
+ s.results=live.length===1?[]:live.map(i=>s.names[i]+' · '+s.hands[i].join(' ')+' · '+kinds[Math.floor(rates[i]/15**5)]);
+ let previous=0,main;
+ for(const level of [...new Set(s.paid)].filter(Boolean).sort((a,b)=>a-b)){
+  const donors=range(s.n).filter(i=>s.paid[i]>=level),amount=donors.length*(level-previous);
+  const eligible=donors.filter(i=>live.includes(i));
+  const top=Math.max(...eligible.map(i=>rates[i]));
+  const wins=clockwise(s,s.button,eligible.length?eligible.filter(i=>rates[i]===top):donors);
+  main??=wins;
+  wins.forEach((i,j)=>s.points[i]+=Math.floor(amount/wins.length)+(j<amount%wins.length?1:0));
+  s.results.push((donors.length===1?'Zurück':previous?'Nebenpot':'Hauptpot')+' · '+amount+' → '+wins.map(i=>s.names[i]).join(', '));
+  previous=level;
+ }
+ const remaining=range(s.n).filter(i=>s.points[i]);
+ if(s.rules.session&&remaining.length>1){s.turn=clockwise(s,s.button,remaining)[0];return}
+ const wins=s.rules.session?remaining:main;
  finish(s,wins.length===1?wins[0]:-1,'Pot '+s.pot+' · '+wins.map(i=>s.names[i]).join(', '));
 }
+function betting(s,after){
+ while(true){
+  const live=seats(s);
+  if(live.length<=1)return settle(s);
+  const active=live.filter(i=>s.points[i]>0);
+  const needed=active.filter(i=>s.bets[i]<s.price||active.length>1&&s.acted[i]==null);
+  if(needed.length){s.turn=clockwise(s,after,needed)[0];return}
+  if(s.center.length===5)return settle(s);
+  s.deck.pop();s.center.push(...s.deck.splice(0,s.center.length?1:3));
+  after=s.button;s.price=0;s.acted=[];s.bets.fill(0);s.step=s.rules.nl?2:s.center.length>=4?4:2;
+ }
+}
+function begin(s){
+ s.out=range(s.n).filter(i=>s.points[i]===0);
+ deal(s,pack(ranks),0);for(const i of seats(s))s.hands[i]=s.deck.splice(0,2);
+ s.acted=[];s.price=2;s.step=2;s.paid=s.points.map(()=>0);s.bets=s.paid.slice();s.pot=0;s.center=[];s.results=null;s.handNo++;
+ const list=clockwise(s,s.button,seats(s)),small=list.length===2?s.button:list[0],big=list.length===2?list[0]:list[1];
+ pay(s,small,1);pay(s,big,2);betting(s,big);
+}
 export const holdem={
- info:['Texas Hold’em',[2,3,4,5,6,7,8],'Fixed Limit mit virtuellen Chips',
- 'Eine Hand pro Partie. 100 Spielchips, Blinds 1/2, Setzstufen 2/2/4/4 mit höchstens vier Einsätzen pro Straße. Button zufällig, im Heads-up setzt der Button den kleinen Blind. Beste fünf aus sieben gewinnen. Bei Gleichstand wird geteilt, Restchips gehen links vom Button reihum.'],
+ info:['Poker · Texas Hold’em',[2,3,4,5,6,7,8],'Fixed Limit oder No Limit mit Spielchips',
+ '100 Chips, Blinds 1/2. Im Duell ist der Button der kleine Blind. Fixed Limit nutzt Stufen 2/2/4/4 mit höchstens vier Einsätzen pro Straße. Bei No Limit den gewünschten Gesamteinsatz dieser Straße eingeben. Ein kurzes All-in eröffnet das Erhöhen nicht automatisch neu. Beste fünf aus sieben gewinnen. Nebenpots werden separat geteilt. Restchips gehen links vom Button reihum. In einer Serie wandert der Button bis nur eine Person Chips hat.'],
+ rules:{nl:'No Limit · freier Einsatz und All-in',session:'Mehrere Hände bis zum letzten Chip'},
+ presets:{'Fixed Limit':[],'No Limit':['nl'],'Turnier':['nl','session']},
  art:['♠A','♥A','♠K'],
- start(s){
-  deal(s,pack(ranks),2);s.points.fill(100);s.bets=s.points.map(()=>0);s.pot=0;s.center=[];s.out=[];s.done=[];s.button=random(s.n);
-  const small=s.n===2?s.button:next(s,s.button);s.big=next(s,small);
-  pay(s,small,1);pay(s,s.big,2);s.turn=next(s,s.big);
- },
+ start(s){s.points.fill(100);s.handNo=0;s.button=random(s.n);begin(s)},
  show(s,p){
-  const max=Math.max(...s.bets),step=s.center.length>=4?4:2,cost=max-s.bets[p],o=[];
+  const cost=Math.min(s.points[p],s.price-s.bets[p]),cap=s.bets[p]+s.points[p],o=[];
+  let inputs;
   if(s.turn===p){
-   o.push(['fold','Passen'],['call',cost?'Mitgehen · '+cost:'Check']);
-   if(max<4*step)o.push(['raise','Setzen auf '+(max+step)]);
+   if(s.results)o.push(['new','Nächste Hand']);
+   else{
+    o.push(['fold','Passen'],['call',cost?'Mitgehen · '+cost:'Check']);
+    if(cap>s.price&&seats(s).some(i=>i!==p&&s.points[i]>0)&&(s.acted[p]==null||s.price-s.acted[p]>=s.step)){
+     if(s.rules.nl){
+      const min=s.price+s.step;
+      if(min<=cap){inputs=['Gesamt · '+min+'–'+cap];o.push(['raise','Erhöhen'])}
+      o.push(['all','All-in · '+cap]);
+     }else if(s.price<4*s.step)o.push(['raise','Setzen auf '+Math.min(cap,s.price+s.step)]);
+    }
+   }
   }
-  return {o,hand:s.hands[p],center:s.center,caption:'Pot '+s.pot+' · Button '+s.names[s.button],lines:s.results||s.names.map((n,i)=>n+' · '+(s.out.includes(i)?'gepasst':s.bets[i]+' gesetzt'))};
+  return {o,inputs,hand:s.hands[p],center:s.center,caption:'Hand '+s.handNo+' · Pot '+s.pot+' · Button '+s.names[s.button],lines:s.results||s.names.map((n,i)=>n+' · '+(s.out.includes(i)?'gepasst':s.bets[i]+' gesetzt'+(!s.points[i]?' · All-in':'')))};
  },
- act(s,p,k){
+ act(s,p,k,a){
+  if(k==='new'){s.button=p;begin(s);return}
   if(k==='fold')s.out.push(p);
   else{
-   if(k==='raise')s.done=[];
-   pay(s,p,Math.max(...s.bets)-s.bets[p]+(k==='raise'?(s.center.length>=4?4:2):0));
+   let price=s.price;
+   if(k==='all')price=s.points[p]+s.bets[p];
+   if(k==='raise'){
+    price=Math.min(s.points[p]+s.bets[p],s.price+s.step);
+    if(s.rules.nl){
+     const n=a.texts?.[0];
+     if(typeof n!=='string'||!/^\d{1,4}$/.test(n)||+n<s.price+s.step||+n>s.points[p]+s.bets[p])throw Error('Gültigen Gesamteinsatz eingeben');
+     price=+n;
+    }
+   }
+   if(s.rules.nl&&price-s.price>=s.step)s.step=price-s.price;
+   pay(s,p,price-s.bets[p]);s.price=price;s.acted[p]=price;
   }
-  note(s,p,k==='fold'?'Passt':'Einsatz '+s.bets[p]);s.done.push(p);
-  const live=range(s.n).filter(i=>!s.out.includes(i));
-  if(live.length===1)return resolve(s,live);
-  if(live.every(i=>s.done.includes(i))){
-   if(s.center.length===5)return resolve(s,live);
-   s.deck.pop();s.center.push(...s.deck.splice(0,s.center.length?1:3));s.turn=s.button;s.done=[];s.bets.fill(0);
-  }
-  do{s.turn=next(s)}while(!live.includes(s.turn)||s.done.includes(s.turn));
+  note(s,p,k==='fold'?'Passt':'Einsatz '+s.bets[p]);betting(s,p);
  }
 };

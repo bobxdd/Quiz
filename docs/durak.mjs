@@ -7,7 +7,7 @@ function begin(s){
  while(!s.hands[s.turn].length)s.turn=next(s);
  s.attack=s.turn;s.def=next(s);
  while(!s.hands[s.def].length)s.def=next(s,s.def);
- s.limit=Math.min(6,s.hands[s.def].length);s.center=[];s.pass=[];s.taking=false;
+ s.limit=Math.min(s.rules.firstFive&&!s.round?5:6,s.hands[s.def].length);s.center=[];s.pass=[];s.taking=false;
 }
 function advance(s){
  const def=s.def;
@@ -25,12 +25,12 @@ function advance(s){
   if(j<s.n&&p===def)continue;
   while(s.deck.length&&s.hands[p].length<6)s.hands[p].push(s.deck.pop());
  }
- s.turn=s.taking?next(s,def):def;begin(s);
+ s.round=1;s.turn=s.taking?next(s,def):def;begin(s);
 }
 export const durak={
  info:['Durak',[2,3,4,5,6],'Trumpf, Abwehr und Nachwerfen',
  '36 Karten ab Sechs. Der kleinste ausgeteilte Trumpf beginnt. Schlage höher in Farbe oder mit Trumpf. Die anderen dürfen reihum sichtbare Ränge nachwerfen, insgesamt höchstens sechs Angriffe und höchstens so viele wie anfängliche Verteidigerkarten. Wer aufnimmt, verliert den nächsten Angriff. Auf sechs nachziehen, Verteidiger zuletzt. Die letzte volle Hand verliert.'],
- art:['♠6','♣A','♥K'],
+ rules:{firstFive:'Erster Angriff höchstens fünf Karten'},art:['♠6','♣A','♥K'],
  start(s){
   deal(s,pack(ranks),6);s.trump=(s.deck[0]||s.hands.at(-1).at(-1))[0];
   let low=10;s.hands.forEach((h,p)=>h.forEach(c=>{if(c[0]===s.trump&&strength(c)<low){low=strength(c);s.turn=p}}));begin(s);
@@ -44,7 +44,7 @@ export const durak={
    if(p===s.def)o.push(['take','Aufnehmen']);
    else if(last)o.push(['pass','Fertig']);
   }
-  return {o,hand,center:s.center,caption:'Trumpf '+s.trump+' · Rest '+s.deck.length+' · '+(s.turn===s.def?'Abwehren':s.taking?'Noch nachwerfen':'Angreifen')};
+  return {o,hand,center:s.center,caption:'Trumpf '+(s.deck[0]||s.trump)+' · Rest '+s.deck.length+' · '+(s.turn===s.def?'Abwehren':s.taking?'Noch nachwerfen':'Angreifen')};
  },
  act(s,p,k){
   if(k==='pass'){s.pass.push(p);advance(s);return}

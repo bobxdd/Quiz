@@ -21,7 +21,7 @@ export const maze={
   s.tiles=range(26).map(i=>({mask:({0:6,4:12,20:3,24:9})[i]||[3,6,9,12,10,5,7,11,13,14][random(10)],symbol:i%2&&i<25?pool.pop():''}));
  },
  show(s,p){
-  const move=s.moved?possible(s):[],o=[],goal=s.goals[p][0]||'Start '+(entry[p]+1);
+  const move=s.moved?possible(s):[],o=[],goal=s.goals[p][0]||['Start oben links','Start unten rechts','Start oben rechts','Start unten links'][p];
   if(p===s.turn){
    if(s.moved)move.forEach(i=>o.push(['m'+i,'Ziehen']));
    else{
@@ -30,7 +30,7 @@ export const maze={
    }
   }
   return {o,caption:'Dein Ziel · '+goal+' · Reserve '+paths[s.tiles[25].mask]+' '+s.tiles[25].symbol,
-   grid:s.tiles.slice(0,25).map(({mask,symbol},i)=>['m'+i,paths[mask]+' '+symbol+'\n'+s.pos.map((v,j)=>v===i?'●'+(j+1):'').join(''),'route']),columns:5};
+   grid:s.tiles.slice(0,25).map(({mask,symbol},i)=>['m'+i,paths[mask]+' '+(symbol||(['①','②','③','④'][entry.indexOf(i)]||''))+'\n'+s.pos.map((v,j)=>v===i?'●'+(j+1):'').join(''),'route'+(symbol&&symbol===goal||!s.goals[p].length&&i===entry[p]?' treasure':'')]),columns:5};
  },
  act(s,p,k){
   if(k==='rotate'){const t=s.tiles[25];t.mask=(t.mask<<1&15)|(t.mask>>3);return}

@@ -1,13 +1,14 @@
-import {range,next,note,finish,take,deal,rank} from './game-kit.mjs';
+import {range,next,note,finish,random,take,deal,rank} from './game-kit.mjs';
 const colors=['☀','☘','◆','☾'],names=['Sonne · Gold','Klee · Grün','Kristall · Rot','Mond · Blau'];
 export const sparks={
- info:['Funkenflug',[2,3,4,5,6,7,8],'Farben, Runen und deine Hausregeln',
- 'Lege dieselbe Rune oder denselben Wert. ✦ wünscht eine Rune, ↺ dreht um, ⊘ überspringt und +2 oder +4 zwingt zum Ziehen und Aussetzen. Ein Portal ⇄ tauscht die Hand mit einem Mitspieler. Zu zweit wirkt ↺ wie Aussetzen. Wer zieht, darf nur die gezogene Karte spielen. +4 ist ohne passende Rune erlaubt. Bei aktivem Bluff darf der Nächste anzweifeln. Hat der Werfer doch die Rune, zieht er vier, sonst zieht der Zweifler sechs. Vor der vorletzten Karte „Funke!“ aktivieren, sonst kann die Gruppe bis zur nächsten Aktion zwei Strafkarten verlangen. Im Punktespiel zählen Zahlen ihren Wert, Aktionen 20 und Joker 40.'],
- rules:{noPortal:'Ohne Tauschportale',stack:'Gleiche Pluskarten stapeln',mixed:'Auch +2 und +4 mischen',until:'Ziehen bis etwas passt',force:'Passende Karte muss gelegt werden',jump:'Identische Karte dazwischenwerfen (online)',seven:'7 tauscht die Hand',zero:'0 reicht alle Hände weiter',call:'Letzte Karte ansagen',bluff:'+4 anzweifeln erlauben',number:'Nur mit Zahl beenden',score:'Mehrere Runden bis 300 Punkte'},
- presets:{'Basis':['call','bluff'],'Stapelrunde':['stack','call','until'],'Wild':['stack','mixed','jump','seven','zero','call','bluff']},
+ info:['Funkenflug',[2,3,4,5,6,7,8],'Farben ablegen, UNO rufen oder den Werfer starten',
+ 'Sieben Handkarten. Lege passend zu Farbe, Zahl oder Zeichen. Beim Ziehen ist nur die neue Karte spielbar. ↺ kehrt um, zu zweit wie ⊘ aussetzen. +2 und +4 lassen ziehen und aussetzen. ✦ wünscht eine Farbe. +4 ist ohne passende Farbe erlaubt. Wer einen Bluff erkennt, kann ihn anzweifeln. Bei Erfolg zieht der Werfer vier, sonst der Zweifler sechs. Vor der vorletzten Karte UNO aktivieren, sonst kann die Gruppe bis zur nächsten Aktion zwei Strafkarten verlangen. Ohne Portale entfällt der Handtausch ⇄. Im Punktespiel zählen Zahlen ihren Wert, Aktionen 20 und Joker 50. Im eigenen Extrem-Modus löst Ziehen einen Zufallsauswurf aus. +2 und +4 zählen als Tastendrücke. »Alle« legt die ganze Farbe ab. Bei Sturm drücken alle anderen einmal.'],
+  rules:{launcher:'Extrem · Zufallswerfer',noPortal:'Ohne Tauschportale',stack:'Gleiche Pluskarten stapeln',mixed:'Auch +2 und +4 mischen',until:'Ziehen bis etwas passt',force:'Passende Karte muss gelegt werden',jump:'Identische Karte dazwischenwerfen (online)',seven:'7 tauscht die Hand',zero:'0 reicht alle Hände weiter',call:'Letzte Karte ansagen',bluff:'+4 anzweifeln erlauben',number:'Nur mit Zahl beenden',score:'Mehrere Runden bis 500 Punkte'},
+ presets:{'Einzelrunde':['noPortal','call','bluff'],'500 Punkte':['noPortal','call','bluff','score'],'Extrem':['noPortal','call','launcher'],'Stapelrunde':['stack','call','until'],'Wild':['stack','mixed','jump','seven','zero','call','bluff']},
  art:['☀7','☾↺','◆+2'],
  start(s){
   const cards=colors.flatMap(c=>['0',...Array(2).fill(['1','2','3','4','5','6','7','8','9','+2','↺','⊘']).flat(), '⇄'].map(r=>c+r).concat(['✦✦','✦+4']));
+  if(s.rules.launcher)cards.push(...colors.map(c=>c+'Alle'),'✦Sturm','✦Sturm');
   deal(s,s.rules.noPortal?cards.filter(c=>rank(c)!=='⇄'):cards,7);
   const card=s.deck.splice(s.deck.findIndex(c=>isNumber(c)),1)[0];
   Object.assign(s,{pile:[card],color:card[0],dir:1,owed:0,drawn:null,miss:null,doubt:null,passes:0});
@@ -21,8 +22,12 @@ export const sparks={
    if(!mine&&c!==top)return;
    if(legal(s,p,i))o.push(['c'+i,c]);
   });
-  if(o.some(([k])=>/^c\d/.test(k))&&hand.length===2&&r.call)v.call='Funke!';
+  if(o.some(([k])=>/^c\d/.test(k))&&(hand.length===2||hand.some(c=>rank(c)==='Alle'))&&r.call)v.call='UNO!';
   if(!mine)return v;
+  if(r.launcher){
+   if(s.owed||!r.force||!o.some(([k])=>/^c\d/.test(k)))o.push(['draw','Werfer · '+(s.owed||1)+'× drücken']);
+   v.caption='Extrem · '+v.caption;return v;
+  }
   if(s.doubt)o.push(['doubt','+4 anzweifeln']);
   if(s.owed)o.push(['draw',s.owed+' ziehen']);
   else if(s.drawn!==null){if(!r.force)o.push(['pass','Passen'])}
@@ -49,6 +54,12 @@ export const sparks={
    s.owed+=2;note(s,p,'Zu Unrecht angezweifelt');
   }
   s.doubt=null;
+  if(r.launcher&&k==='draw'){
+   const n=launch(s,p,s.owed||1);s.owed=0;s.turn=next(s);
+   s.passes=n||s.deck.length||s.pile.length>1?0:s.passes+1;
+   if(s.passes>=s.n)return finish(s,-1,'Keine Karten mehr ziehbar');
+   return roundEnd(s);
+  }
   if(k==='draw'||k==='doubt'){
    if(s.owed){
     note(s,p,'Zieht '+take(s,p,s.owed));s.owed=0;s.turn=next(s);return roundEnd(s);
@@ -65,7 +76,10 @@ export const sparks={
   }else if(k==='pass')note(s,p,'Passt');
   else{
    const i=+k.slice(1),[c]=h.splice(i,1),v=rank(c);
-   s.turn=p;s.passes=0;s.pile.push(c);
+   s.turn=p;s.passes=0;
+   if(v==='Alle')for(let j=h.length-1;j>=0;j--)if(h[j][0]===c[0])s.pile.push(...h.splice(j,1));
+   s.pile.push(c);
+   if(v==='Sturm')for(let j=1;j<s.n;j++)launch(s,(p+j)%s.n,1);
    if(v==='+4'&&r.bluff)s.doubt={who:p,illegal:h.some(b=>b[0]===s.color)};
    s.color=c[0]==='✦'?colors[a.choice]:c[0];
    note(s,p,c+(c[0]==='✦'?' → '+s.color:''));
@@ -77,11 +91,16 @@ export const sparks={
     if(r.zero&&v==='0')s.hands=s.hands.map((_,j)=>s.hands[(j-s.dir+s.n)%s.n]);
     if(r.call&&h.length===1&&s.hands[p]===h&&!a.call)s.miss=p;
    }
-   if(!h.length&&s.owed&&!s.doubt){take(s,next(s),s.owed);s.owed=0}
+   if(!h.length&&s.owed&&!s.doubt){(r.launcher?launch:take)(s,next(s),s.owed);s.owed=0}
   }
   s.drawn=null;s.turn=next(s);roundEnd(s);
  }
 };
+function launch(s,p,n){
+ let cards=0;
+ for(let j=0;j<n;j++)cards+=[0,0,0,1,2,2,3,4,6][random(9)];
+ const count=take(s,p,cards);note(s,p,'Werfer · '+n+'× gedrückt · '+count+' Karten');return count;
+}
 const isNumber=c=>/^\d$/.test(rank(c));
 function legal(s,p,i){
  const c=s.hands[p][i],v=rank(c),r=s.rules;
@@ -93,8 +112,8 @@ function legal(s,p,i){
 function roundEnd(s){
  const win=s.hands.findIndex(h=>!h.length);
  if(win<0||s.owed)return;
- const score=s.hands.flat().reduce((n,c)=>n+(isNumber(c)?Number(rank(c)):c[0]==='✦'?40:20),0);
+ const score=s.hands.flat().reduce((n,c)=>n+(isNumber(c)?Number(rank(c)):c[0]==='✦'?50:20),0);
  s.points[win]+=score;
- if(!s.rules.score||s.points[win]>=300)return finish(s,win,'Hand leer · '+s.points[win]+' Punkte');
+ if(!s.rules.score||s.points[win]>=500)return finish(s,win,'Hand leer · '+s.points[win]+' Punkte');
  note(s,win,'Rundensieg · +'+score);sparks.start(s);s.turn=win;
 }

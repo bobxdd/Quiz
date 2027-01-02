@@ -39,15 +39,15 @@ function update(s){
  s.from=null;s.moves=legalSteps(s);
  if(!s.moves.length){
   if(s.dice.length)note(s,s.turn,'Keine weiteren Züge · '+s.dice.join(' / '));
-  s.dice=[];s.turn=1-s.turn;
+  s.dice=[];s.history=[];s.turn=1-s.turn;
  }else if(s.bar[s.turn])s.from=24;
 }
 export const backgammon={
  info:['Backgammon',[2],'Fünfzehn Steine, zwei Würfel','Weiß zieht von 24 nach 1, Schwarz umgekehrt. Je ein Würfel für den Start, der höhere beginnt mit beiden. Erst die Quelle, dann das Ziel wählen. Einzelsteine werden geschlagen und müssen zuerst von der Bar zurück. Möglichst viele Würfel nutzen, bei nur einem den höheren, falls möglich. Pasch zählt vierfach. Sind alle im letzten Viertel, würfle sie hinaus. Verdoppeln vor dem Wurf, bei Ablehnung zählt der bisherige Wert.'],
- art:['☀⚄','◆×2','☾⚂'],public:true,
+ rules:{undo:'Teilzüge vor Zugende korrigieren',noCube:'Ohne Verdopplung'},art:['☀⚄','◆×2','☾⚂'],public:true,
  start(s){
   s.board=range(24).map(()=>0);for(const [i,n] of [[23,2],[12,5],[7,3],[5,5]]){s.board[i]=n;s.board[23-i]=-n}
-  s.off=[0,0];s.bar=[0,0];s.moves=[];s.dice=[];s.from=null;s.cube=1;s.owner=null;s.starting=true;
+  s.history=[];s.off=[0,0];s.bar=[0,0];s.moves=[];s.dice=[];s.from=null;s.cube=1;s.owner=null;s.starting=true;
  },
  show(s,p){
   const o=[],grid=range(24).map(j=>{
@@ -59,10 +59,11 @@ export const backgammon={
    if(s.offer)o.push(['yes','Annehmen'],['no','Aufgeben']);
    else if(!s.dice.length){
     o.push(['roll',s.starting?'Eröffnungswurf':'Würfeln']);
-    if(!s.starting&&(s.owner===null||p===s.owner)&&s.cube<64)o.push(['double','Verdoppeln']);
+    if(!s.rules.noCube&&!s.starting&&(s.owner===null||p===s.owner)&&s.cube<64)o.push(['double','Verdoppeln']);
    }else{
     const ids=s.from===null?s.moves.map(m=>m[0]):s.moves.filter(m=>m[0]===s.from).map(m=>m[1]);
     for(const i of new Set(ids))o.push(['p'+i,point(i)]);
+    if(s.rules.undo&&s.history.length)o.push(['undo','Letzten Teilzug zurück']);
     if(s.from!==null&&s.from!==24)o.push(['cancel','Andere Quelle']);
    }
   }
@@ -80,9 +81,11 @@ export const backgammon={
    }
    s.dice=x===y?[x,x,x,x]:[x,y];update(s);return;
   }
+  if(k==='undo'){Object.assign(s,s.history.pop());update(s);return}
   if(k==='cancel'){s.from=null;return}
   const i=+k.slice(1);if(s.from===null){s.from=i;return}
   const move=s.moves.find(m=>m[0]===s.from&&m[1]===i);
+  if(s.rules.undo)s.history.push(structuredClone({board:s.board,bar:s.bar,off:s.off,dice:s.dice,log:s.log}));
   advance(s,move);note(s,p,point(s.from)+' → '+point(i)+' · '+move[2]);
   if(s.off[p]===15){
    const deep=s.bar[1-p]||range(6).some(j=>p?s.board[23-j]>0:s.board[j]<0);

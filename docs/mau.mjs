@@ -1,9 +1,9 @@
 import {next,note,finish,take,deal,pack,rank,suits} from './game-kit.mjs';
 export const mau={
  info:['Mau-Mau',[2,3,4,5,6],'Sieben zieht zwei, Acht setzt aus',
- 'Fünf Karten pro Person. Bediene Farbe oder Rang. Buben wünschen eine Farbe. Auf Sieben zieht die nächste Person zwei und setzt aus, auf Acht setzt sie aus. Wer nichts legt, zieht eine Karte und darf sie sofort legen. Vor dem Ablegen der vorletzten Karte Mau anklicken, sonst gibt es zwei Strafkarten. Die letzte Karte beendet die Runde automatisch. Die Startkarte löst keine Sonderaktion aus.'],
+ 'Fünf Karten pro Person. Bediene Farbe oder Rang. Buben wünschen eine Farbe. Auf Sieben zieht die nächste Person zwei und setzt aus, auf Acht setzt sie aus. Wer nichts legt, zieht eine Karte und darf sie sofort legen. Vor dem Ablegen der vorletzten Karte Mau anklicken, sonst gibt es zwei Strafkarten. Optional muss vor der letzten Karte auch Mau-Mau angesagt werden, sonst ziehst du zwei. Die Startkarte löst keine Sonderaktion aus.'],
  art:['♠8','♥B','♣7'],
- rules:{chain:'Sieben auf Sieben',jack:'Kein Bube auf Bube',reverse:'Neun dreht die Richtung um',call:'Mau ansagen',end:'Kein Bube zum Schluss'},
+ rules:{last:'Auch Mau-Mau ansagen',chain:'Sieben auf Sieben',jack:'Kein Bube auf Bube',reverse:'Neun dreht die Richtung um',call:'Mau ansagen',end:'Kein Bube zum Schluss'},
  presets:{Klassisch:['chain','jack','call'],Einfach:[]},
  start(s){
   deal(s,pack(),5);s.dir=1;s.owed=0;s.drawn=false;s.blocked=0;
@@ -19,7 +19,7 @@ export const mau={
    });
    o.push(s.drawn?['pass','Passen']:['draw',s.owed?s.owed+' ziehen':'Ziehen']);
   }
-  return {o,hand,top,deck:s.deck.length,caption:s.color+' '+(s.dir>0?'↻':'↺')+(s.owed?' · +'+s.owed:''),call:r.call&&hand.length===2&&o.length>1?'Mau!':''};
+  return {o,hand,top,deck:s.deck.length,caption:s.color+' '+(s.dir>0?'↻':'↺')+(s.owed?' · +'+s.owed:''),call:p===s.turn&&o.length>1?(r.call&&hand.length===2?'Mau!':r.last&&hand.length===1?'Mau-Mau!':''):''};
  },
  choose(s,p,i){if(rank(s.hands[p][i])==='B')return suits},
  act(s,p,k,a){
@@ -34,6 +34,7 @@ export const mau={
    const h=s.hands[p],c=h.splice(+k.slice(1),1)[0],v=rank(c);
    s.blocked=0;s.pile.push(c);s.color=v==='B'?suits[a.choice]:c[0];
    note(s,p,c+(v==='B'?' → '+s.color:''));
+   if(!h.length&&s.rules.last&&!a.call)note(s,p,'Mau-Mau vergessen · +'+take(s,p,2));
    if(!h.length)return finish(s,p,'Mau-Mau!');
    if(h.length===1&&s.rules.call&&!a.call)note(s,p,'Mau vergessen · +'+take(s,p,2));
    if(v==='7')s.owed+=2;

@@ -12,15 +12,16 @@ function advance(s){
 export const peter={
  info:['Schwarzer Peter',[2,3,4,5,6,7,8],'Finde Paare und gib den Peter weiter',
  'Paare werden sofort abgelegt. Ziehe eine verdeckte Karte beim nächsten Mitspieler. Leere Hände scheiden sicher aus. Wer zuletzt den einzelnen Peter hält, verliert.'],
- art:['♥K','♠P','♥K'],
+ rules:{short:'Kurzes Blatt mit acht Paaren'},art:['♥K','♠P','♥K'],
  start(s){
   const cards=['☀','◆','☾'].flatMap(c=>range(5).map(i=>c+(i+1)));
   s.hands=range(s.n).map(()=>[]);
+  if(s.rules.short)cards.splice(8);
   shuffle([...cards,...cards,'♠P']).forEach((c,i)=>receive(s.hands[i%s.n],c));advance(s);
  },
  show(s,p){
   const q=target(s,p);
-  return {hand:s.hands[p],o:p===s.turn?s.hands[q].map((_,i)=>['pick'+i,'🂠 '+(i+1)]):[],caption:'Ziehen bei '+s.names[target(s,s.turn)]};
+  return {hand:s.hands[p],o:p===s.turn?s.hands[q].map((_,i)=>['pick'+i,'🂠 '+(i+1)]):[],caption:'Noch '+((s.hands.flat().length-1)/2)+' Paare · Ziehen bei '+s.names[target(s,s.turn)]};
  },
  act(s,p,k){
   const h=s.hands[target(s,p)],card=h.splice(+k.slice(4),1)[0];
