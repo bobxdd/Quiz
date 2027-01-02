@@ -22,7 +22,7 @@
 - [x] Die Mehrheit gewinnt
 - [x] Stadt Land Fluss
 - [x] Wortagenten
-- [ ] Galgenmännchen
+- [x] Galgenmännchen
 - [ ] Zahlenraster
 - [ ] Stichprognose
 - [ ] Backgammon

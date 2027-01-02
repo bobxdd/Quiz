@@ -136,3 +136,8 @@ test('Wortpfade: Rollenansicht und Falle',()=>{
  const s=init('agents',['A','B','C','D']);assert.ok(project(s,2).grid.every(x=>!x[2]));
  go(s,'clue',{texts:['Feuerstein','2']});assert.equal(s.turn,2);go(s,String(s.map.indexOf(3)));assert.deepEqual(s.points,[0,1,0,1]);
 });
+
+test('Galgenmännchen: private Eingabe',()=>{
+ const s=init('gallows',['A','B']);go(s,'set',{texts:['Ärger']});assert.equal(project(s,1).caption,'_ _ _ _ _');
+ for(const k of 'ÄRGE')go(s,k);assert.equal(s.winner,-1);
+});
