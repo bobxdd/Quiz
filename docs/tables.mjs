@@ -235,7 +235,7 @@ function leave(){
  stopPlayback();session++;net?.close();net=null;role='home';game=s=null;self=seq=epoch=0;people=[];covered=false;fleet=[];resetChoice();tell('');home();
 }
 function status(){
- if(s.winner!==null)return s.winner<0?'Remis':esc(people[s.winner].name)+' gewinnt!';
+ if(s.winner!==null)return s.winner<0?(extra()?'Spielende':'Remis'):esc(people[s.winner].name)+' gewinnt!';
  if(extra())return esc(people[s.turn].name)+' · Am Zug';
  if(type==='who'&&!s.ready.every(Boolean))return 'Karten vergeben · '+s.ready.filter(Boolean).length+' / '+s.n;
  if(type==='who')return canPlay()&&role!=='local'?'Du fragst':esc(people[s.turn].name)+' fragt';

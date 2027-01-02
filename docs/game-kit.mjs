@@ -31,3 +31,8 @@ export function highest(s,why){
  const best=Math.max(...s.points),wins=range(s.n).filter(i=>s.points[i]===best);
  finish(s,wins.length===1?wins[0]:-1,why+' · '+best+' Punkte');
 }
+
+export function teamEnd(s,ids,why){
+ ids.forEach(i=>s.points[i]++);
+ finish(s,-1,why+' · '+ids.map(i=>s.names[i]).join(', '));
+}

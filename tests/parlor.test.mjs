@@ -100,3 +100,7 @@ test('Blackjack: flexible Asse',()=>{assert.equal(total(['♥A','♠A','♣9']),
 test('Farbenpfad: alle nutzen den Wurf, nur Werfer verliert Punkte',()=>{
  const s=init('rows',['A','B']);apply(s,0,{kind:'table',key:'roll'},()=>[1,2,3,4,5,6]);go(s,'pass');go(s,'mark0-3');go(s,'pass');assert.deepEqual(s.points,[-5,1]);
 });
+
+test('Gruft: Rollen und Türen verdeckt',()=>{
+ const s=init('vault',['A','B','C']);assert.equal(project(s,1).guards,undefined);assert.throws(()=>go(s,'0-0'));go(s,'2-0');assert.equal(s.turn,2);
+});

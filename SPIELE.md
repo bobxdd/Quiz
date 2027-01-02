@@ -15,7 +15,7 @@
 - [x] Poker
 - [x] Blackjack
 - [x] Farbreihen
-- [ ] Tempelsuche
+- [x] Tempelsuche
 - [ ] Schiebelabyrinth
 - [ ] Werwolf
 - [ ] Ratsintrige
