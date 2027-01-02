@@ -7,6 +7,8 @@ import {city} from './city.mjs';
 import {majority} from './majority.mjs';
 import {council} from './council.mjs';
 import {wolves} from './wolves.mjs';
+import {labels} from './gallery.mjs';
+import {cover} from './covers.mjs';
 import {maze} from './maze.mjs';
 import {vault} from './vault.mjs';
 import {rows} from './rows.mjs';
@@ -27,7 +29,7 @@ import {sparks} from './sparks.mjs';
 import {range} from './game-kit.mjs';
 import {mascot} from './table-mascots.mjs';
 export const variants={backgammon,stars,moon,gallows,agents,city,majority,council,wolves,maze,vault,rows,black,holdem,tenk,yat,flash,farm,peter,durak,rummy,stages,swim,president,mau,sparks};
-export const games=Object.fromEntries(Object.entries(variants).map(([k,v])=>[k,v.info]));
+export const games=Object.fromEntries(Object.entries(variants).map(([k,v])=>[k,[labels[k],...v.info.slice(1)]]));
 export function init(type,names,rules,local=false){
  const n=names.length,g=variants[type];
  if(!g.info[1].includes(n))throw Error('Spielerzahl passt nicht');
@@ -60,7 +62,7 @@ function card(c){
 export function fan(type){return '<span class="cardfan">'+variants[type].art.map(card).join('')+'</span>'}
 export function setup(type,r,change){
  const game=variants[type],off=change?'':' disabled';
- return '<div class="fanbox">'+fan(type)+'</div><p>'+game.info[2]+'</p><div class="row">'+Object.keys(game.presets||{}).map(k=>'<button data-pack="'+e(k)+'"'+off+'>'+e(k)+'</button>').join('')+'</div><div class="houserules">'+Object.entries(game.rules||{}).map(([k,v])=>'<label><input type="checkbox" data-option="'+k+'" '+(r[k]?'checked':'')+off+'>'+e(v)+'</label>').join('')+'</div>';
+ return '<div class="fanbox illustrated">'+cover(type)+'</div><p>'+game.info[2]+'</p><div class="row">'+Object.keys(game.presets||{}).map(k=>'<button data-pack="'+e(k)+'"'+off+'>'+e(k)+'</button>').join('')+'</div><div class="houserules">'+Object.entries(game.rules||{}).map(([k,v])=>'<label><input type="checkbox" data-option="'+k+'" '+(r[k]?'checked':'')+off+'>'+e(v)+'</label>').join('')+'</div>';
 }
 export const command=(k,t,main=false)=>'<button data-table="'+e(k)+'" class="'+(main?'primary':'')+'">'+e(t)+'</button>';
 export function table(s,p,people){

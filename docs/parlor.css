@@ -48,3 +48,16 @@
 .tilegrid .pip.black i{background:radial-gradient(circle at 35% 20%,#605b60,#23202a 60%,#0d0e13)}
 .tilegrid .pip i b{font-size:clamp(9px,35cqw,14px);color:#e7ad51;text-shadow:0 1px #111}
 .tilegrid .pip{aspect-ratio:1/4.2}.backgammon-layout .tilegrid{max-width:525px}
+
+.shelf{margin:28px 0 34px}.shelf h2{display:flex;align-items:center;gap:12px;margin:0 0 14px;font-size:1.24rem;letter-spacing:-.02em}
+.shelf h2:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,#f8e6bf38,transparent)}
+.shelf h2 small{color:#c3d9ca;font-size:.8rem}
+.shelf .card{grid-template-rows:auto 1fr}.shelf .info{align-content:start;padding-right:34px}
+.illustrated{background:#131d25;overflow:hidden;isolation:isolate}
+.art.illustrated{height:auto;aspect-ratio:2.55;width:100%}
+.illustrated svg,.card:hover .art.illustrated svg{display:block;width:100%;height:100%;transform:none}
+.card:hover .art.illustrated svg{transform:scale(1.05)}
+.fanbox.illustrated svg{height:clamp(120px,24vh,240px)}
+@media(max-width:740px){.art.illustrated{aspect-ratio:1.72}.art.illustrated svg{width:140%;max-width:none;justify-self:center}.shelf .info{padding-right:9px}.shelf .info strong{overflow-wrap:anywhere}.shelf .info small{letter-spacing:.03em}.shelf h2{font-size:1.06rem}}
+@media(prefers-reduced-motion:reduce){.card:hover .art.illustrated svg{transform:none}}
+.tilegrid .route.treasure{outline:2px solid #ffd66c;outline-offset:-3px;color:#fff4ab}

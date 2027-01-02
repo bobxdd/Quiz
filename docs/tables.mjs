@@ -1,3 +1,4 @@
+import {shelves,gallery,gameOptions} from './gallery.mjs';
 import * as parlor from './parlor.mjs';
 import {camp} from './table-camp.mjs';
 import {playMotion} from './table-motion.mjs';
@@ -10,14 +11,18 @@ const games={...original,...Object.fromEntries(Object.entries(parlor.games).reve
 const tags={
  sparks:'uno farbkarten',swim:'schwimmen 31',stages:'phase 10',rummy:'romme',farm:'bohnanza bonanza',flash:'taco katze ziege',yat:'kniffel knüffel',tenk:'10000 10.000',holdem:'poker',rows:'qwixx',vault:'tempel des schreckens',maze:'das verrückte labyrinth',council:'secret hitler',agents:'codenames',moon:'skyjo',stars:'wizard'
 };
-const groups={'Karten':'sparks mau president swim stages rummy durak peter farm flash holdem black moon stars','Brett':'chess draughts mill race ships halma maze backgammon','Würfel':'yat tenk rows','Party':'who vault wolves council majority city agents gallows flash'};
+const groups=Object.fromEntries(Object.entries(shelves).map(([k,[,ids]])=>[k,ids]));
 function filterGames(){
  const query=$('#searchGame').value.trim().toLowerCase(),group=$('#groupGame').value,seats=+$('#seatsGame').value;
  let count=0;
  for(const el of app.querySelectorAll('[data-game]')){
   const id=el.dataset.game,[title,counts,sub]=games[id];
-  el.hidden=!!(group&&!groups[group].split(' ').includes(id)||seats&&!counts.includes(seats)||!(title+' '+sub+' '+(tags[id]||'')).toLowerCase().includes(query));
+  el.hidden=!!(group&&!groups[group].includes(id)||seats&&!counts.includes(seats)||!(title+' '+sub+' '+(tags[id]||'')).toLowerCase().includes(query));
   if(!el.hidden)count++;
+ }
+ for(const shelf of app.querySelectorAll('.shelf')){
+  const n=shelf.querySelectorAll('[data-game]:not([hidden])').length;
+  shelf.hidden=!n;shelf.querySelector('h2 small').textContent=n;
  }
  $('#noGame').hidden=count>0;
 }
@@ -53,14 +58,13 @@ function drawRules(){
 const audioButton=()=>button('sound',soundOn()?'Ton an':'Ton aus');
 function home(){
  top.innerHTML=audioButton();$('nav').hidden=false;
- const cards=Object.entries(games).map(([id,[title,counts,sub]])=>
-  '<button class="card '+(id==='who'?'wide':'')+'" data-game="'+id+'"><span class="art" aria-hidden="true">'+(parlor.games[id]?parlor.fan(id):preview(id,id==='race'?9:0,4))+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
+ const cards=gallery(games,countsLabel,preview);
  const join='<form id="join" class="panel row"><strong>Tisch beitreten</strong><input aria-label="Dein Name" id="guest" placeholder="Dein Name" maxlength="22" required value="'+esc(linkName)+'"><input aria-label="Raumcode" id="code" placeholder="Raumcode" maxlength="8" value="'+esc(N.valid(invited)?invited:'')+'" required><button class="primary">Beitreten</button></form>';
  app.innerHTML='<div class="title"><div><small>SPIELEABEND</small><h1>Spielesammlung</h1></div>'+mascot(2)+'</div>'+join+
- '<div class="row findgames"><input type="search" id="searchGame" placeholder="Spiel suchen …" aria-label="Spiel suchen"><select id="groupGame" aria-label="Spielart"><option value="">Alle Spielarten</option>'+Object.keys(groups).map(x=>'<option>'+x+'</option>').join('')+'</select><select id="seatsGame" aria-label="Gruppengröße"><option value="">Alle Größen</option>'+Array.from({length:7},(_,i)=>'<option value="'+(i+2)+'">'+(i+2)+' Spieler</option>').join('')+'</select></div><p id="noGame" hidden>Diese Kombination passt zu keinem Spiel.</p><div class="cards">'+cards+'</div>';
+ '<div class="row findgames"><input type="search" id="searchGame" placeholder="Spiel suchen …" aria-label="Spiel suchen"><select id="groupGame" aria-label="Spielart"><option value="">Alle Spielarten</option>'+Object.keys(groups).map(x=>'<option value="'+x+'">'+shelves[x][0]+'</option>').join('')+'</select><select id="seatsGame" aria-label="Gruppengröße"><option value="">Alle Größen</option>'+Array.from({length:7},(_,i)=>'<option value="'+(i+2)+'">'+(i+2)+' Spieler</option>').join('')+'</select></div><p id="noGame" hidden>Diese Kombination passt zu keinem Spiel.</p>'+cards;
  if(N.valid(invited))$('#guest').focus();
 }
-function countsLabel(counts){return counts.length===1?String(counts[0]):counts.length===7?'2 – 8':counts.join(' / ')}
+function countsLabel(counts){return counts.length===1?String(counts[0]):counts.at(-1)-counts[0]+1===counts.length?counts[0]+' – '+counts.at(-1):counts.join(' / ')}
 function plans(n,change){
  const current=planFor(n,track),seats=maps[current].seats;
  const tabs=[4,6,8].map(k=>'<button data-size="'+k+'" aria-pressed="'+(k===seats)+'" '+(!change||k<n?'disabled':'')+'>Bis '+k+'</button>').join('');
@@ -128,7 +132,7 @@ function roster(){
 function lobby(){
  const host=role==='host',valid=games[type][1].includes(people.length),all=people.every(x=>x.online);
  app.innerHTML='<section class="setup'+(type==='who'?' camp-setup':'')+'"><div class="panel"><small>RAUM '+esc(room)+'</small><h1>'+games[type][0]+'</h1>'+
- (host?'<select id="choice" aria-label="Spiel wechseln">'+Object.entries(games).map(([id,[name,counts]])=>'<option value="'+id+'" '+(id===type?'selected':'')+' '+(people.length>counts.at(-1)?'disabled':'')+'>'+name+'</option>').join('')+'</select>':'')+
+ (host?'<select id="choice" aria-label="Spiel wechseln">'+gameOptions(games,type,people.length)+'</select>':'')+
  (extra()?parlor.setup(type,options,host):type==='race'?plans(Math.max(2,people.length),host):type==='ships'?shipSetup(host):type==='who'?whoSetup(host,lobbyFire(people)):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Am Tisch</h2>'+roster()+
  '<p>'+(!all?'Ein Spieler ist offline.':!valid?'Benötigt werden '+countsLabel(games[type][1])+' Spieler.':host?'Alle verbunden.':'Warte auf den Start durch den Host.')+'</p>'+
  (host?button('begin','Partie starten',true,!valid||!all):'')+'<input readonly aria-label="Einladungslink" value="'+esc(url())+'"></div></section>';
@@ -484,6 +488,8 @@ app.addEventListener('change',ev=>{
   if(role==='config')linkName=$('#hostName').value;
   const k=ev.target.dataset.option;
   options[k]=ev.target.checked;
+  if(k==='launcher'&&options.launcher){options.bluff=false;options.until=false;options.stack=false;options.mixed=false}
+  if(['bluff','until','stack','mixed'].includes(k)&&options[k])options.launcher=false;
   if(k==='mixed'&&options.mixed)options.stack=true;
   if(k==='stack'&&!options.stack)options.mixed=false;
  }else if(ev.target.id==='safe'){
