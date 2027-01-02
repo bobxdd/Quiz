@@ -6,7 +6,21 @@ import {simulateThrow,showThrow} from './dice-cup.mjs';
 import {createNetwork} from './elimination-net.mjs';
 import {games as original,maps,navies,shotCount,planFor,needsSix,firstRoll,create,play,view,moves,trackInfo,goal,shipCells,fits,randomFleet} from './table-rules.mjs';
 import {paint,mascot,board,preview,ocean,chessman} from './table-art.mjs';
-const games={...original,...parlor.games};
+const games={...original,...Object.fromEntries(Object.entries(parlor.games).reverse())};
+const tags={
+ sparks:'uno farbkarten',swim:'schwimmen 31',stages:'phase 10',rummy:'romme',farm:'bohnanza bonanza',flash:'taco katze ziege',yat:'kniffel knüffel',tenk:'10000 10.000',holdem:'poker',rows:'qwixx',vault:'tempel des schreckens',maze:'das verrückte labyrinth',council:'secret hitler',agents:'codenames',moon:'skyjo',stars:'wizard'
+};
+const groups={'Karten':'sparks mau president swim stages rummy durak peter farm flash holdem black moon stars','Brett':'chess draughts mill race ships halma maze backgammon','Würfel':'yat tenk rows','Party':'who vault wolves council majority city agents gallows flash'};
+function filterGames(){
+ const query=$('#searchGame').value.trim().toLowerCase(),group=$('#groupGame').value,seats=+$('#seatsGame').value;
+ let count=0;
+ for(const el of app.querySelectorAll('[data-game]')){
+  const id=el.dataset.game,[title,counts,sub]=games[id];
+  el.hidden=!!(group&&!groups[group].split(' ').includes(id)||seats&&!counts.includes(seats)||!(title+' '+sub+' '+(tags[id]||'')).toLowerCase().includes(query));
+  if(!el.hidden)count++;
+ }
+ $('#noGame').hidden=count>0;
+}
 const extra=()=>Object.hasOwn(parlor.variants,type);
 let options={};
 const stateFor=(g,p)=>extra()?parlor.project(g,p):view(g,p);
@@ -31,6 +45,7 @@ const cleanName=v=>String(v||'').trim().replace(/[\x00-\x1f\u202a-\u202e\u2066-\
 const url=()=>new URL('./spielesammlung.html?room='+room,location.href).href;
 function drawRules(){
  rules.innerHTML='<h2>'+games[type][0]+'</h2><p>'+games[type][3]+'</p>'+
+ (extra()&&parlor.variants[type].rules?'<p><b>Aktive Hausregeln</b><br>'+esc(Object.entries(parlor.variants[type].rules).filter(([k])=>options[k]).map(([,label])=>label).join(' · ')||'Keine')+'</p>':'')+
  (type==='ships'?'<p><b>'+navies[mode].name+' · '+navies[mode].sizes.length+' Schiffe</b><br>'+navies[mode].rule+'</p>':'')+
  (type==='race'?'<p>Pfeil am Start · ★ Schutzfeld. Mit Schutz können verschiedene Farben auf demselben Stern stehen. Ohne Schutz ist jedes Streckenfeld angreifbar. In der eigenen Zielreihe bist du immer sicher.</p>':'')+button('close','Verstanden',true);
  rules.showModal();
@@ -41,7 +56,8 @@ function home(){
  const cards=Object.entries(games).map(([id,[title,counts,sub]])=>
   '<button class="card '+(id==='who'?'wide':'')+'" data-game="'+id+'"><span class="art" aria-hidden="true">'+(parlor.games[id]?parlor.fan(id):preview(id,id==='race'?9:0,4))+'</span><span class="info"><small>'+countsLabel(counts)+' SPIELER</small><strong>'+title+'</strong><span>'+sub+'</span></span></button>').join('');
  const join='<form id="join" class="panel row"><strong>Tisch beitreten</strong><input aria-label="Dein Name" id="guest" placeholder="Dein Name" maxlength="22" required value="'+esc(linkName)+'"><input aria-label="Raumcode" id="code" placeholder="Raumcode" maxlength="8" value="'+esc(N.valid(invited)?invited:'')+'" required><button class="primary">Beitreten</button></form>';
- app.innerHTML='<div class="title"><div><small>SPIELEABEND</small><h1>Spielesammlung</h1></div>'+mascot(2)+'</div>'+join+'<div class="cards">'+cards+'</div>';
+ app.innerHTML='<div class="title"><div><small>SPIELEABEND</small><h1>Spielesammlung</h1></div>'+mascot(2)+'</div>'+join+
+ '<div class="row findgames"><input type="search" id="searchGame" placeholder="Spiel suchen …" aria-label="Spiel suchen"><select id="groupGame" aria-label="Spielart"><option value="">Alle Spielarten</option>'+Object.keys(groups).map(x=>'<option>'+x+'</option>').join('')+'</select><select id="seatsGame" aria-label="Gruppengröße"><option value="">Alle Größen</option>'+Array.from({length:7},(_,i)=>'<option value="'+(i+2)+'">'+(i+2)+' Spieler</option>').join('')+'</select></div><p id="noGame" hidden>Diese Kombination passt zu keinem Spiel.</p><div class="cards">'+cards+'</div>';
  if(N.valid(invited))$('#guest').focus();
 }
 function countsLabel(counts){return counts.length===1?String(counts[0]):counts.length===7?'2 – 8':counts.join(' / ')}
@@ -129,7 +145,7 @@ function present(shot,prior=null,changed=true){
  if(playback)prior=null;
  stopPlayback();
  const dice=shot&&(s?.type==='race'||extra());
- const sound=prior&&s&&!dice?moveSound(prior,s,self,role==='local'):null;
+ const sound=prior&&s&&!dice?(extra()&&!['backgammon','maze','yat','tenk','rows'].includes(type)?s.winner!==null?'win':'card':moveSound(prior,s,self,role==='local')):null;
  if(!dice&&!(sound&&['race','who'].includes(s.type))){
   if(sound)effect(sound);
   render();return;
@@ -236,6 +252,7 @@ function leave(){
 }
 function status(){
  if(s.winner!==null)return s.winner<0?(extra()?'Spielende':'Remis'):esc(people[s.winner].name)+' gewinnt!';
+ if(type==='city'&&s.round&&role!=='local')return s.freeze?'Stopp':'Alle schreiben';
  if(extra())return esc(people[s.turn].name)+' · Am Zug';
  if(type==='who'&&!s.ready.every(Boolean))return 'Karten vergeben · '+s.ready.filter(Boolean).length+' / '+s.n;
  if(type==='who')return canPlay()&&role!=='local'?'Du fragst':esc(people[s.turn].name)+' fragt';
@@ -438,7 +455,7 @@ document.addEventListener('click',ev=>{
  }
  if(d.place!=null||d.act==='random')effect('piece');
  else if(d.act==='uncover'||d.act==='begin'||d.act==='local')effect('card');
- else if(d.run==null&&!d.act?.startsWith('run')&&!['roll','ready','yes','no','pass','solved','sendSalvo'].includes(d.act)&&
+ else if(d.table==null&&d.run==null&&!d.act?.startsWith('run')&&!['roll','ready','yes','no','pass','solved','sendSalvo'].includes(d.act)&&
    (d.cell==null||!b.classList.contains('target'))&&(d.fire==null||navies[mode].salvo))effect('tap');
  tell('');handle(b).catch(tell);
 });
@@ -476,7 +493,7 @@ app.addEventListener('change',ev=>{
  else return;
  if(role==='host')sync();else render();
 });
-app.addEventListener('input',ev=>{if(ev.target.id==='word')draft=ev.target.value});
+app.addEventListener('input',ev=>{if(ev.target.closest('.findgames'))filterGames();if(ev.target.id==='word')draft=ev.target.value});
 app.addEventListener('submit',ev=>{
  ev.preventDefault();
  if(ev.target.id==='assign'){

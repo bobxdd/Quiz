@@ -162,3 +162,49 @@ test('Backgammon: Einsetzen, höherer Würfel und Ausspielen',()=>{
 test('Backgammon: Eröffnung',()=>{
  const s=init('backgammon',['A','B']);apply(s,0,{kind:'table',key:'roll'},()=>[1,6]);assert.equal(s.turn,1);go(s,'p0');go(s,'p6');assert.equal(s.board[6],-1);
 });
+
+test('Alle Tischgrößen starten mit gültiger und privater Ansicht',()=>{
+ for(const [id,g] of Object.entries(variants))for(const n of g.info[1]){
+  const s=init(id,Array.from({length:n},(_,i)=>'Platz '+i),{},true);
+  assert.ok(s.winner!==null||project(s,s.turn).o.length,id);
+  for(let i=0;i<n;i++){
+   const v=project(s,i);
+   for(const field of ['hands','roles','map','ballot','entries','word','cards','laws'])assert.equal(v[field],undefined,id+' '+field);
+   assert.ok(!Array.isArray(v.deck));
+  }
+ }
+});
+test('Funkenflug: optionales Blatt und erzwungene gezogene Karte',()=>{
+ const s=init('sparks',['A','B'],{force:true,noPortal:true});
+ assert.equal(s.deck.length,93);s.color='☀';s.pile=['☀4'];s.hands[0]=['◆2'];s.deck.push('☀8');
+ go(s,'draw');assert.throws(()=>go(s,'pass'));go(s,'c1');assert.equal(s.turn,1);
+});
+test('Rommé: zwei Vormerkungen, Joker und Schlussabwurf',()=>{
+ const s=init('rummy',['A','B']);s.hands[0]=['♥7','♥8','♥9','♣K','♠K','✦★'];s.deck.push('♠7');go(s,'draw');
+ for(const k of ['c0','c1','c2','meld'])go(s,k);
+ assert.throws(()=>go(s,'discard'));
+ for(const k of ['c0','c1','c2','meld','c0','discard'])go(s,k);
+ assert.equal(s.winner,0);assert.equal(s.groups.length,2);
+});
+test('Runenpfad: zehn abgeschlossene Etappen',()=>{
+ const s=init('stages',['A','B']);
+ for(let i=0;i<10;i++){
+  const cards=[3,4,5,4,5,6,5,6,7,8][i];s.turn=0;
+  s.hands[0]=Array.from({length:cards},(_,j)=>[0,3,6].includes(i)?'♥8':'♥'+(j+1));
+  go(s,'draw');for(let j=0;j<cards;j++)go(s,'c'+j);
+  go(s,'meld0');go(s,'c0');go(s,'discard');
+ }
+ assert.equal(s.winner,0);assert.equal(project(s,0).o.length,0);
+});
+test('Zehntausend: Fehlwurf und letzte Gegenrunde',()=>{
+ const s=init('tenk',['A','B']);s.points[0]=9900;
+ apply(s,0,{kind:'table',key:'roll'},()=>[1,2,2,3,4,6]);go(s,'c0');go(s,'bank');
+ assert.equal(s.winner,null);apply(s,1,{kind:'table',key:'roll'},()=>[2,2,3,4,6,6]);assert.equal(s.winner,0);
+});
+test('Backgammon: jeder mögliche erste Wurf erlaubt zwei Teilzüge',()=>{
+ const s=init('backgammon',['A','B']);
+ for(let x=1;x<=6;x++)for(let y=1;y<x;y++){
+  const g=structuredClone(s);apply(g,0,{kind:'table',key:'roll'},()=>[x,y]);
+  const m=g.moves[0];go(g,'p'+m[0]);go(g,'p'+m[1]);assert.ok(g.moves.length);assert.equal(g.turn,0);
+ }
+});

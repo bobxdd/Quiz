@@ -55,7 +55,7 @@ const e=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','
 function card(c){
  const [sign,...rest]=c||'';
  const tint='☀☘◆☾✦♥♣♦♠'.indexOf(sign);
- return '<span class="papercard ink'+tint+'">'+(c?'<small>'+e(sign)+'</small><b>'+e(rest.join(''))+'</b><small>'+e(sign)+'</small>':mascot(0,true))+'</span>';
+ return '<span class="papercard ink'+tint+'">'+(c?'<small>'+e(sign)+'</small><b class="'+(rest.length>2?'longface':'')+'">'+e(rest.join(''))+'</b><small>'+e(sign)+'</small>':mascot(0,true))+'</span>';
 }
 export function fan(type){return '<span class="cardfan">'+variants[type].art.map(card).join('')+'</span>'}
 export function setup(type,r,change){
@@ -66,7 +66,13 @@ export const command=(k,t,main=false)=>'<button data-table="'+e(k)+'" class="'+(
 export function table(s,p,people){
  const cmd=k=>s.o.find(([key])=>key===k);
  const opponents=range(s.n-1).map(j=>(p+j+1)%s.n).map(i=>'<div class="foe '+(s.turn===i?'now':'')+'">'+mascot(i,true)+'<span>'+e(people[i].name)+'</span><b>'+e(s.counts?.[i]??s.points[i])+'</b></div>').join('');
- const grid=s.grid?'<div class="tilegrid" style="--columns:'+s.columns+'">'+s.grid.map(([key,label,style])=>'<button class="'+e(style||'')+'" data-table="'+e(key)+'" '+(cmd(key)?'':'disabled')+'>'+e(label)+'</button>').join('')+'</div>':'';
+ const tile=label=>{
+  if(s.type!=='backgammon')return e(label);
+  const [num,...stack]=label.split('\n'),overflow=stack.at(-1)?.startsWith('×');
+  const n=stack.length-Number(overflow);
+  return e(num)+range(n).map(j=>'<i>'+(overflow&&j===n-1?'<b>'+e(stack.at(-1))+'</b>':'')+'</i>').join('');
+ };
+ const grid=s.grid?'<div class="tilegrid" style="--columns:'+s.columns+'">'+s.grid.map(([key,label,style])=>'<button class="'+e(style||'')+'" data-table="'+e(key)+'" '+(cmd(key)?'':'disabled')+'>'+tile(label)+'</button>').join('')+'</div>':'';
  const middle=grid+'<div class="piles">'+(s.center||[]).map(card).join('')+(s.deck!=null?'<button data-table="draw" '+(cmd('draw')?'':'disabled')+'>'+card('')+'<span>Ziehstapel · '+s.deck+'</span></button>':'')+(s.top?'<div>'+card(s.top)+'<span>Ablage</span></div>':'')+'</div>';
  return '<div class="felt"><div class="foes">'+opponents+'</div>'+middle+'<strong class="situation">'+e(s.caption||'')+'</strong>'+(s.lines||[]).map(x=>'<div class="tableline">'+e(x)+'</div>').join('')+'</div>'+
  (s.inputs||[]).map((label,i)=>'<label class="tableinput">'+e(label)+'<input autocomplete="off" data-answer id="answer'+i+'" maxlength="40"></label>').join('')+

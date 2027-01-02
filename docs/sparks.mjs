@@ -3,12 +3,12 @@ const colors=['☀','☘','◆','☾'],names=['Sonne · Gold','Klee · Grün','K
 export const sparks={
  info:['Funkenflug',[2,3,4,5,6,7,8],'Farben, Runen und deine Hausregeln',
  'Lege dieselbe Rune oder denselben Wert. ✦ wünscht eine Rune, ↺ dreht um, ⊘ überspringt und +2 oder +4 zwingt zum Ziehen und Aussetzen. Ein Portal ⇄ tauscht die Hand mit einem Mitspieler. Zu zweit wirkt ↺ wie Aussetzen. Wer zieht, darf nur die gezogene Karte spielen. +4 ist ohne passende Rune erlaubt. Bei aktivem Bluff darf der Nächste anzweifeln. Hat der Werfer doch die Rune, zieht er vier, sonst zieht der Zweifler sechs. Vor der vorletzten Karte „Funke!“ aktivieren, sonst kann die Gruppe bis zur nächsten Aktion zwei Strafkarten verlangen. Im Punktespiel zählen Zahlen ihren Wert, Aktionen 20 und Joker 40.'],
- rules:{stack:'Gleiche Pluskarten stapeln',mixed:'Auch +2 und +4 mischen',until:'Ziehen bis etwas passt',force:'Passende Karte muss gelegt werden',jump:'Identische Karte dazwischenwerfen (online)',seven:'7 tauscht die Hand',zero:'0 reicht alle Hände weiter',call:'Letzte Karte ansagen',bluff:'+4 anzweifeln erlauben',number:'Nur mit Zahl beenden',score:'Mehrere Runden bis 300 Punkte'},
+ rules:{noPortal:'Ohne Tauschportale',stack:'Gleiche Pluskarten stapeln',mixed:'Auch +2 und +4 mischen',until:'Ziehen bis etwas passt',force:'Passende Karte muss gelegt werden',jump:'Identische Karte dazwischenwerfen (online)',seven:'7 tauscht die Hand',zero:'0 reicht alle Hände weiter',call:'Letzte Karte ansagen',bluff:'+4 anzweifeln erlauben',number:'Nur mit Zahl beenden',score:'Mehrere Runden bis 300 Punkte'},
  presets:{'Basis':['call','bluff'],'Stapelrunde':['stack','call','until'],'Wild':['stack','mixed','jump','seven','zero','call','bluff']},
  art:['☀7','☾↺','◆+2'],
  start(s){
   const cards=colors.flatMap(c=>['0',...Array(2).fill(['1','2','3','4','5','6','7','8','9','+2','↺','⊘']).flat(), '⇄'].map(r=>c+r).concat(['✦✦','✦+4']));
-  deal(s,cards,7);
+  deal(s,s.rules.noPortal?cards.filter(c=>rank(c)!=='⇄'):cards,7);
   const card=s.deck.splice(s.deck.findIndex(c=>isNumber(c)),1)[0];
   Object.assign(s,{pile:[card],color:card[0],dir:1,owed:0,drawn:null,miss:null,doubt:null,passes:0});
  },
@@ -25,7 +25,7 @@ export const sparks={
   if(!mine)return v;
   if(s.doubt)o.push(['doubt','+4 anzweifeln']);
   if(s.owed)o.push(['draw',s.owed+' ziehen']);
-  else if(s.drawn!==null)o.push(['pass','Passen']);
+  else if(s.drawn!==null){if(!r.force)o.push(['pass','Passen'])}
   else if(!r.force||!o.some(([k])=>/^c\d/.test(k)))o.push(['draw','Ziehen']);
   return v;
  },

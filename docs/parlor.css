@@ -40,3 +40,11 @@
 .tilegrid .pip.white,.tilegrid .pip.black{color:#fff3ce;text-shadow:0 1px 3px #000}.tilegrid .pip.black{color:#201e26;text-shadow:0 1px 2px #ffe7b0}
 .tilegrid .pip.selected{background:#ffdf72}
 .tilegrid .pip:disabled{opacity:1}
+
+.findgames{margin:18px auto}.findgames input{flex:2 1 200px;min-width:0}.findgames select{flex:1 1 140px;width:auto;min-width:0}.cards .card[hidden]{display:none}
+.farm-layout .papercard b,.papercard b.longface{font-size:.98em}
+.tilegrid .pip{container-type:inline-size}
+.tilegrid .pip i{display:block;width:70%;aspect-ratio:1;border-radius:100%;margin:1% auto;box-shadow:inset 0 0 0 2px #24170940,0 1px 3px #241709bb;background:radial-gradient(circle at 35% 20%,#fffdf3,#ebd6ae 58%,#875735)}
+.tilegrid .pip.black i{background:radial-gradient(circle at 35% 20%,#605b60,#23202a 60%,#0d0e13)}
+.tilegrid .pip i b{font-size:clamp(9px,35cqw,14px);color:#e7ad51;text-shadow:0 1px #111}
+.tilegrid .pip{aspect-ratio:1/4.2}.backgammon-layout .tilegrid{max-width:525px}

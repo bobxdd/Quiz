@@ -29,7 +29,7 @@ export const maze={
     directions.forEach((v,d)=>[1,3].forEach(i=>{if(s.block!==d+'-'+i)o.push([d+'-'+i,(d%2?'Zeile ':'Spalte ')+(i+1)+' '+v])}));
    }
   }
-  return {o,caption:'Dein Ziel · '+goal+' · Reserve '+paths[s.tiles[25].mask],
+  return {o,caption:'Dein Ziel · '+goal+' · Reserve '+paths[s.tiles[25].mask]+' '+s.tiles[25].symbol,
    grid:s.tiles.slice(0,25).map(({mask,symbol},i)=>['m'+i,paths[mask]+' '+symbol+'\n'+s.pos.map((v,j)=>v===i?'●'+(j+1):'').join(''),'route']),columns:5};
  },
  act(s,p,k){
