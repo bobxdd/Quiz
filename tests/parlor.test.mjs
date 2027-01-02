@@ -108,3 +108,10 @@ test('Gruft: Rollen und Türen verdeckt',()=>{
 test('Wandelwald: Rückschub verboten',()=>{
  const s=init('maze',['A','B']);go(s,'0-1');go(s,'m0');assert.throws(()=>go(s,'2-1'));assert.equal(s.tiles.length,26);
 });
+
+test('Werwolf: Schutz und verdeckte Sicht',()=>{
+ const s=init('wolves',['A','B','C','D','E']);s.role=['Wolf','Heiler','Seher','Dorf','Dorf'];
+ for(const i of [3,3,0,1,1])go(s,String(i));
+ assert.equal(s.alive.length,5);assert.ok(project(s,2).lines.includes('A · Wolf'));assert.ok(!project(s,3).lines.includes('A · Wolf'));
+ for(const i of [1,0,0,0,0])go(s,String(i));assert.equal(s.winner,-1);
+});

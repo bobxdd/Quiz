@@ -17,7 +17,7 @@
 - [x] Farbreihen
 - [x] Tempelsuche
 - [x] Schiebelabyrinth
-- [ ] Werwolf
+- [x] Werwolf
 - [ ] Ratsintrige
 - [ ] Die Mehrheit gewinnt
 - [ ] Stadt Land Fluss
