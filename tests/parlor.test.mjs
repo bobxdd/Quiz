@@ -104,3 +104,7 @@ test('Farbenpfad: alle nutzen den Wurf, nur Werfer verliert Punkte',()=>{
 test('Gruft: Rollen und Türen verdeckt',()=>{
  const s=init('vault',['A','B','C']);assert.equal(project(s,1).guards,undefined);assert.throws(()=>go(s,'0-0'));go(s,'2-0');assert.equal(s.turn,2);
 });
+
+test('Wandelwald: Rückschub verboten',()=>{
+ const s=init('maze',['A','B']);go(s,'0-1');go(s,'m0');assert.throws(()=>go(s,'2-1'));assert.equal(s.tiles.length,26);
+});

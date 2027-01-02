@@ -18,3 +18,8 @@
 @media(max-width:600px){.felt{padding:10px}.foe{max-width:116px;font-size:.72em}.foe .mascot{width:22px;height:22px}.piles{margin:20px auto}.art .papercard{width:42px;font-size:12px}}
 
 .hand button[aria-pressed=true]{translate:0 -9px;outline:3px solid #ffc760}.tableline{margin:6px;overflow-wrap:anywhere}.piles>.papercard{width:clamp(54px,6vw,80px);padding:4px;font-size:18px}.piles{gap:10px}
+
+.tilegrid{display:grid;grid-template-columns:repeat(var(--columns),1fr);margin:18px auto 0;max-width:510px;gap:3px}
+.tilegrid button{font-size:clamp(.65rem,1.35vw,1.2rem);padding:4px;overflow-wrap:anywhere;min-height:42px}
+.tilegrid button:disabled{opacity:.9}.tilegrid .route{white-space:pre-line;aspect-ratio:1;color:#ffdfa8;background:#40352e;border:1px solid #ac8559}
+.tilegrid .route:enabled{background:#386751;border-color:#bfdfa2}.piles:empty{margin:8px}

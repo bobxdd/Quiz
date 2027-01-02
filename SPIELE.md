@@ -16,7 +16,7 @@
 - [x] Blackjack
 - [x] Farbreihen
 - [x] Tempelsuche
-- [ ] Schiebelabyrinth
+- [x] Schiebelabyrinth
 - [ ] Werwolf
 - [ ] Ratsintrige
 - [ ] Die Mehrheit gewinnt
