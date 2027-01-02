@@ -58,3 +58,8 @@ test('Rommé: Ass hoch und tief, kein Rundlauf',()=>{
  assert.equal(meld(['♥A','♥2','♥3']),6);assert.equal(meld(['♥A','♥K','♥D']),31);
  assert.equal(meld(['♥A','♥K','♥2']),0);assert.equal(meld(['♥K','♣K','♠K','♦K']),40);
 });
+
+test('Durak: Trumpf schlägt Farbe und Nachziehen',()=>{
+ const s=init('durak',['A','B']);s.turn=0;s.def=1;s.attack=0;s.trump='♥';s.hands=[['♣K','♠6'],['♥6','♣9']];
+ go(s,'c0');assert.throws(()=>go(s,'c1'));go(s,'c0');go(s,'pass');assert.equal(s.turn,1);assert.equal(s.hands[1].length,6);
+});

@@ -1,3 +1,4 @@
+import {durak} from './durak.mjs';
 import {rummy} from './rummy.mjs';
 import {stages} from './stages.mjs';
 import {swim} from './swim.mjs';
@@ -6,7 +7,7 @@ import {mau} from './mau.mjs';
 import {sparks} from './sparks.mjs';
 import {range} from './game-kit.mjs';
 import {mascot} from './table-mascots.mjs';
-export const variants={rummy,stages,swim,president,mau,sparks};
+export const variants={durak,rummy,stages,swim,president,mau,sparks};
 export const games=Object.fromEntries(Object.entries(variants).map(([k,v])=>[k,v.info]));
 export function init(type,names,rules,local=false){
  const n=names.length,g=variants[type];

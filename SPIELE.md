@@ -6,7 +6,7 @@
 - [x] Schwimmen
 - [x] Etappenspiel
 - [x] Rommé
-- [ ] Durak
+- [x] Durak
 - [ ] Schwarzer Peter
 - [ ] Bohnenhandel
 - [ ] Reaktionsspiel
