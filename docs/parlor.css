@@ -25,3 +25,6 @@
 .tilegrid .route:enabled{background:#386751;border-color:#bfdfa2}.piles:empty{margin:8px}
 
 .tableinput{display:flex;align-items:center;gap:12px;margin:6px auto;max-width:510px}.tableinput input{flex:1;min-width:0}
+
+.tilegrid .sun{background:#ffbf65;color:#251811}.tilegrid .moon{background:#7bd3df;color:#09212e}.tilegrid .hazard{background:#251822;color:#ff8392}.tilegrid .grey{background:#c9c6ac;color:#25251c}
+.agents-layout .tilegrid{max-width:680px}.agents-layout .tilegrid button{font-size:clamp(.65rem,1.25vw,1rem);padding:2px;min-width:0}

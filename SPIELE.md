@@ -21,7 +21,7 @@
 - [x] Ratsintrige
 - [x] Die Mehrheit gewinnt
 - [x] Stadt Land Fluss
-- [ ] Wortagenten
+- [x] Wortagenten
 - [ ] Galgenmännchen
 - [ ] Zahlenraster
 - [ ] Stichprognose

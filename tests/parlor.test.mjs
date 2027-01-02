@@ -131,3 +131,8 @@ test('Stadt Land Fluss: Stopp und Wertung',()=>{
  go(s,'send',{texts:['Bonn','Brasilien','Bode']});assert.equal(project(s,1).freeze,true);
  apply(s,1,{kind:'table',key:'send',texts:['Berlin','Brasilien','']});go(s,'score');assert.deepEqual(s.points,[35,15]);
 });
+
+test('Wortpfade: Rollenansicht und Falle',()=>{
+ const s=init('agents',['A','B','C','D']);assert.ok(project(s,2).grid.every(x=>!x[2]));
+ go(s,'clue',{texts:['Feuerstein','2']});assert.equal(s.turn,2);go(s,String(s.map.indexOf(3)));assert.deepEqual(s.points,[0,1,0,1]);
+});

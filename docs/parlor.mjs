@@ -1,3 +1,4 @@
+import {agents} from './agents.mjs';
 import {city} from './city.mjs';
 import {majority} from './majority.mjs';
 import {council} from './council.mjs';
@@ -21,7 +22,7 @@ import {mau} from './mau.mjs';
 import {sparks} from './sparks.mjs';
 import {range} from './game-kit.mjs';
 import {mascot} from './table-mascots.mjs';
-export const variants={city,majority,council,wolves,maze,vault,rows,black,holdem,tenk,yat,flash,farm,peter,durak,rummy,stages,swim,president,mau,sparks};
+export const variants={agents,city,majority,council,wolves,maze,vault,rows,black,holdem,tenk,yat,flash,farm,peter,durak,rummy,stages,swim,president,mau,sparks};
 export const games=Object.fromEntries(Object.entries(variants).map(([k,v])=>[k,v.info]));
 export function init(type,names,rules,local=false){
  const n=names.length,g=variants[type];
