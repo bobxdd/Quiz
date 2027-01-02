@@ -1,10 +1,11 @@
+import {stages} from './stages.mjs';
 import {swim} from './swim.mjs';
 import {president} from './president.mjs';
 import {mau} from './mau.mjs';
 import {sparks} from './sparks.mjs';
 import {range} from './game-kit.mjs';
 import {mascot} from './table-mascots.mjs';
-export const variants={swim,president,mau,sparks};
+export const variants={stages,swim,president,mau,sparks};
 export const games=Object.fromEntries(Object.entries(variants).map(([k,v])=>[k,v.info]));
 export function init(type,names,rules,local=false){
  const n=names.length,g=variants[type];
@@ -48,7 +49,7 @@ export function table(s,p,people){
  return '<div class="felt"><div class="foes">'+opponents+'</div>'+middle+'<strong class="situation">'+e(s.caption||'')+'</strong>'+(s.lines||[]).map(x=>'<div class="tableline">'+e(x)+'</div>').join('')+'</div>'+
  '<div class="row">'+(s.call?'<label><input type="checkbox" id="announce"> '+e(s.call)+'</label>':'')+
  s.o.filter(([k])=>!/^c\d+$/.test(k)).map(([k,t])=>command(k,t,true)).join('')+'</div>'+
- '<div class="hand">'+(s.hand||[]).map((c,i)=>'<button data-table="c'+i+'" '+(cmd('c'+i)?'':'disabled')+'>'+card(c)+'</button>').join('')+'</div>';
+ '<div class="hand">'+(s.hand||[]).map((c,i)=>'<button data-table="c'+i+'" aria-pressed="'+!!s.selected?.includes(i)+'" '+(cmd('c'+i)?'':'disabled')+'>'+card(c)+'</button>').join('')+'</div>';
 }
 export function choose(s,k){
  return s.choices[k].map((x,i)=>x?'<button data-table="'+e(k)+'" data-pick="'+i+'">'+e(x)+'</button>':'').join('');

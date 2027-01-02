@@ -46,3 +46,9 @@ test('31 beendet sofort und kostet ein Leben',()=>{
  const s=init('swim',['A','B']);s.hands=[['♥A','♥K','♥10'],['♣7','♥9','♠8']];go(s,'keep');
  assert.deepEqual(s.points,[3,2]);assert.equal(s.results.length,2);
 });
+
+import {valid} from '../docs/stages.mjs';
+test('Etappen: Joker schließen Lücken',()=>{
+ assert.ok(valid(['♥1','♥2','✦★','♠4'],'F4'));
+ assert.ok(!valid(['♥1','♥2','✦★','♠7'],'F4'));
+});

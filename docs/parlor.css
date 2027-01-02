@@ -16,3 +16,5 @@
 .hand button:enabled .papercard{box-shadow:0 0 0 2px #99ebc6,0 4px 9px #0007}
 .hand button:enabled:is(:hover,:focus-visible){translate:0 -6px}.situation{color:#ffebbb}
 @media(max-width:600px){.felt{padding:10px}.foe{max-width:116px;font-size:.72em}.foe .mascot{width:22px;height:22px}.piles{margin:20px auto}.art .papercard{width:42px;font-size:12px}}
+
+.hand button[aria-pressed=true]{translate:0 -9px;outline:3px solid #ffc760}.tableline{margin:6px;overflow-wrap:anywhere}.piles>.papercard{width:clamp(54px,6vw,80px);padding:4px;font-size:18px}.piles{gap:10px}

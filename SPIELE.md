@@ -4,7 +4,7 @@
 - [x] Mau-Mau
 - [x] Präsident
 - [x] Schwimmen
-- [ ] Etappenspiel
+- [x] Etappenspiel
 - [ ] Rommé
 - [ ] Durak
 - [ ] Schwarzer Peter
