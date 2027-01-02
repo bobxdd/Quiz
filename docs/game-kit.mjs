@@ -26,3 +26,8 @@ export const rank=c=>c.slice(1);
 export function deal(s,deck,n){
  s.deck=shuffle(deck);s.hands=range(s.n).map(()=>s.deck.splice(0,n));s.pile=[];
 }
+
+export function highest(s,why){
+ const best=Math.max(...s.points),wins=range(s.n).filter(i=>s.points[i]===best);
+ finish(s,wins.length===1?wins[0]:-1,why+' · '+best+' Punkte');
+}

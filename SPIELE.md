@@ -8,7 +8,7 @@
 - [x] Rommé
 - [x] Durak
 - [x] Schwarzer Peter
-- [ ] Bohnenhandel
+- [x] Bohnenhandel
 - [ ] Reaktionsspiel
 - [ ] Kniffel
 - [ ] 10.000

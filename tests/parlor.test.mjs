@@ -68,3 +68,8 @@ test('Peter: letztes Paar und Verlust',()=>{
  const s=init('peter',['A','B']);s.winner=null;s.turn=0;s.hands=[['♥K'],['♥K','♠P']];
  go(s,'pick0');assert.equal(s.winner,-1);assert.match(s.reason,/B hat/);
 });
+
+test('Bohnen: Tauschen braucht Zustimmung',()=>{
+ const s=init('farm',['a','b','c']);go(s,'plant');go(s,'c0',{choice:1});go(s,'c1');go(s,'yes');
+ assert.equal(s.hands[1].length,4);assert.equal(s.turn,1);
+});
