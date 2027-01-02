@@ -7,7 +7,7 @@
 - [x] Etappenspiel
 - [x] Rommé
 - [x] Durak
-- [ ] Schwarzer Peter
+- [x] Schwarzer Peter
 - [ ] Bohnenhandel
 - [ ] Reaktionsspiel
 - [ ] Kniffel
