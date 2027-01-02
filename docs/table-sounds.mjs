@@ -23,7 +23,7 @@ export function toggleSound(){
 }
 // Frequency of the main resonance, decay, impact noise and pitch decay.
 const surfaces={
- tap:[790,.045,.58,.94],piece:[440,.11,.44,.95],die:[1050,.085,.55,.93],
+ tap:[790,.045,.58,.94],piece:[440,.11,.44,.95],
  hit:[315,.17,.72,.56],lost:[195,.245,.35,.32],splash:[630,.19,.95,.42],
  card:[245,.105,.94,.87],slide:[980,.11,.92,.72],win:[620,.25,.21,1.04]
 };
@@ -65,8 +65,31 @@ function voice(yes){
  for(let i=0;i<samples.length;i++)samples[i]=.81*samples[i]/peak;
  return b;
 }
+// Two contact sounds: a sharp wooden edge and the lower resonance of the
+// tabletop. Inharmonic modes decay independently, with a brief noisy attack.
+function timber(edge){
+ const rate=ctx.sampleRate,duration=edge?.078:.19;
+ const b=ctx.createBuffer(1,Math.ceil(rate*duration),rate),out=b.getChannelData(0);
+ // Frequency in Hz, initial amplitude, decay time in seconds.
+ const modes=edge?[[1092,.29,.006],[1642,.28,.005],[2390,.19,.004],[3450,.17,.003],[4780,.09,.003]]:
+  [[136,.16,.038],[244,.22,.022],[398,.18,.018],[611,.16,.013],[878,.09,.009],[1219,.065,.008]];
+ let low=0;
+ for(let i=0;i<out.length;i++){
+  const t=i/rate,white=Math.random()*2-1;
+  low+=.32*(white-low);
+  let v=(edge?.74*(white-low):.64*low)*Math.exp(-t/(edge?.0035:.012));
+  for(const [hz,amp,decay] of modes)v+=amp*Math.sin(2*Math.PI*hz*t)*Math.exp(-t/decay);
+  // Short, quiet reflections of the attack in the board.
+  const echo=out[i-Math.round(rate*.0063)]||0;
+  out[i]=(v*Math.min(1,t/.00026)+echo*.22)*(1-t/duration);
+ }
+ return b;
+}
 function sample(kind){
  if(cache.has(kind))return cache.get(kind);
+ if(kind==='edge'||kind==='wood'){
+  const b=timber(kind==='edge');cache.set(kind,b);return b;
+ }
  if(kind==='yay'||kind==='nay'){
   const b=voice(kind==='yay');cache.set(kind,b);return b;
  }
@@ -81,17 +104,21 @@ function sample(kind){
   const wood=Math.sin(phase)+.42*Math.sin(2.71*phase)+.19*Math.sin(4.23*phase);
   const strike=kind==='splash'||kind==='card'||kind==='slide'?low:white-low;
   const attack=Math.min(1,t/(kind==='slide'?.025:.001));
-  out[i]=attack*(1-x)*(.62*(1-noise)*wood*Math.exp(-4*x)+noise*strike*Math.exp(-(kind==='die'?15:5)*x));
+  out[i]=attack*(1-x)*(.62*(1-noise)*wood*Math.exp(-4*x)+noise*strike*Math.exp(-5*x));
  }
  cache.set(kind,b);return b;
 }
-function knock(kind,volume,delay=0,pitch=1){
+function knock(kind,volume,delay=0,pitch=1,pan=0){
  const src=ctx.createBufferSource(),gain=ctx.createGain();
  src.buffer=sample(kind);src.playbackRate.value=pitch*(.955+Math.random()*.09);
- gain.gain.value=volume;src.connect(gain);gain.connect(master);
+ gain.gain.value=volume;src.connect(gain);
+ if(pan&&ctx.createStereoPanner){
+  const pos=ctx.createStereoPanner();pos.pan.value=Math.max(-1,Math.min(1,pan));
+  gain.connect(pos);pos.connect(master);
+ }else gain.connect(master);
  src.start(ctx.currentTime+delay);
 }
-export function effect(kind,strength=1){
+export function effect(kind,strength=1,pan=0){
  if(!enabled||!master||ctx.state!=='running'||document.hidden)return;
  try{
   switch(kind){
@@ -99,7 +126,10 @@ export function effect(kind,strength=1){
    case 'step':knock('piece',.31,0,1.32);break;
    case 'capture':knock('piece',.78);knock('hit',.8,.055);knock('piece',.38,.13,1.36);break;
    case 'lost':knock('hit',.54);knock('lost',.92,.045);knock('piece',.25,.18,.65);break;
-   case 'die':knock('die',strength);knock('piece',.36*strength,0,.72);break;
+   case 'die':
+    knock('wood',.94*strength,0,1,pan*.36);
+    knock('edge',.64*strength,.0008,.86+.22*strength,pan*.68);
+    break;
    case 'win':knock('piece',.7);knock('win',.62,.12);break;
    case 'hit':knock('hit',.85);knock('splash',.74,.06);break;
    case 'tap':knock(kind,.28);break;

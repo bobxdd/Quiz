@@ -126,7 +126,9 @@ function present(shot,prior=null,changed=true){
  }
  const controller=playback=new AbortController();
  app.inert=true;
- const job=dice?showThrow(shot,{signal:controller.signal}):playMotion(app,prior,s,sound,controller.signal);
+ // A failed roll can already have advanced the authoritative turn.
+ const job=dice?showThrow(shot,{signal:controller.signal,color:paint(s,shot.roller??prior?.turn??s.turn)}):
+  playMotion(app,prior,s,sound,controller.signal);
  job.catch(tell).finally(()=>{
   if(playback!==controller)return;
   playback=null;app.inert=false;render();
@@ -173,7 +175,7 @@ function commit(i,a){
  // Only the authority simulates a throw. Guests send a request, never a face.
  // The rules call this callback only after validating the player and turn.
  let shot=null;
- const dice=()=>{shot=simulateThrow();return shot.values[0]};
+ const dice=()=>{shot=simulateThrow();shot.roller=i;return shot.values[0]};
  play(game,i,a,dice);seq++;resetChoice();sync(shot,true);
 }
 function action(data){
@@ -273,6 +275,7 @@ function render(){
  if(s.chain!=null)source=s.chain;
  else if(legal[0]?.[0]===-1)source=-1;
  const race=type==='race';
+ const previousTurn=race?app.querySelector('.race-layout')?.dataset.turn:null;
  const controls=race?'<div class="panel"><strong>'+maps[s.track].name+' · '+trackInfo(s).total+' Felder</strong><p>'+(safe?'★ Sichere Felder':'Ohne Schutzfelder')+'</p>'+
  (needsSix(s)&&!s.die?'<p class="attempts" role="status">Sechs zum Einsetzen · Versuch '+(s.attempt+1)+' von 3</p>':'')+
  (s.die&&!canPlay()?'<p>Figur wird gewählt …</p>':s.die?'<div class="row">'+legal.map(([i])=>button('run'+i,'Figur '+(i+1),true)).join('')+'</div>':'')+
@@ -285,6 +288,18 @@ function render(){
  (s.winner===null?controls:'')+(type==='chess'&&canPlay()&&s.claim?button('claim','Remis beanspruchen · '+s.claim):'')+roster()+
  (s.log.length?'<div class="panel log"><small>LETZTE ZÜGE</small>'+s.log.slice(0,type==='ships'&&navies[mode].salvo?5:4).map(([p,label])=>'<div><b>'+esc(people[p].name)+'</b><span>'+esc(label)+'</span></div>').join('')+'</div>':'')+
  (role==='host'?button('lobby','Zurück zur Lobby'):role==='local'?button('lobby','Spielauswahl'):'')+'</aside></div>';
+ if(race&&s.winner===null){
+  // The host and spectators see the same cue even if they have no legal moves.
+  const layout=app.querySelector('.race-layout');
+  layout.dataset.turn=s.turn;
+  layout.style.setProperty('--turn',paint(s,s.turn));
+  layout.classList.toggle('turn-start',previousTurn!==String(s.turn));
+  layout.querySelector('.player.active')?.setAttribute('aria-current','true');
+  layout.querySelectorAll('[data-pawn^="'+s.turn+'-"]').forEach((pawn,i)=>{
+   pawn.classList.add('current-pawn');
+   pawn.style.setProperty('--stagger',i*75+'ms');
+  });
+ }
  if(writing&&$('#word'))$('#word').focus();
 }
 function move(i,j,promotion=''){action({kind:'move',from:i,to:j,promotion})}

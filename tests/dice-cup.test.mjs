@@ -41,3 +41,21 @@ test('Setzen, Schlagen und Figurenverlust ergeben je nach Platz einen anderen To
  assert.equal(moveSound(s,next,1),'lost');
  assert.equal(moveSound(s,next,1,true),'capture');
 });
+
+test('Handwurf: seitlicher Impuls, Kontaktposition und Ergebnis aus der Endlage',()=>{
+ for(const count of [1,2]){
+  const {frames,impacts,values,fps}=simulateThrow(count);
+  for(let i=0;i<count;i++){
+   const x=frames[0][i][0];
+   assert.ok(Math.abs(x)>tray.width*.3);
+   assert.ok(Math.abs(frames[1][i][0])<Math.abs(x));
+   assert.equal(topFace(frames.at(-1)[i].slice(3)),values[i]);
+  }
+  assert.ok(impacts.length);
+  for(const [i,hit] of impacts.entries()){
+   assert.ok(Number.isFinite(hit.pan)&&Math.abs(hit.pan)<=1);
+   assert.ok(hit.time<frames.length/fps&&hit.speed>0);
+   if(i)assert.ok(hit.time>impacts[i-1].time);
+  }
+ }
+});

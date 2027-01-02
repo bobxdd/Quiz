@@ -1,4 +1,4 @@
-import {unlockSound,effect} from './table-sounds.mjs';
+import {unlockSound,effect,soundOn} from './table-sounds.mjs';
 import {simulateThrow,tray,sides} from './dice-physics.mjs';
 export {simulateThrow};
 
@@ -53,7 +53,7 @@ function cup(g,t,y,count){
  g.closePath();g.fill();ellipse(g,-1.95,0,.115,.115,'#4e2416');
  ellipse(g,0,0,.65,1.46,gold);ellipse(g,.02,0,.565,1.35,'#542d21');ellipse(g,.06,0,.51,1.29,'#170f10');g.restore();
 }
-function cube(g,[x,y,z,a,b,c,d]){
+function cube(g,[x,y,z,a,b,c,d],color){
  // Quaternion basis, projected from above. Each face has the same local axes
  // and number as its corresponding outward normal in the physics module.
  const axes=[[1-2*(b*b+c*c),2*(a*b+c*d),2*(a*c-b*d)],
@@ -73,23 +73,31 @@ function cube(g,[x,y,z,a,b,c,d]){
   const n=sides[i+(sign<0?3:0)];
   g.save();g.transform(u[0],-u[1],v[0],-v[1],x*.5,-y*.5);
   const light=Math.max(0,Math.min(1,.24+.73*depth-.25*x+.23*y));
-  g.fillStyle=gradient(g,-.45,-.5,.4,.48,['#fffdf2','#f9eed1','#e2c99e']);
-  g.strokeStyle='#b89c75';g.lineWidth=.035;g.lineJoin='round';
+  g.fillStyle=gradient(g,-.45,-.5,.4,.48,color?[color,'#ffffff',color]:['#fffdf2','#f9eed1','#e2c99e']);
+  g.strokeStyle=color||'#b89c75';g.lineWidth=.035;g.lineJoin='round';
   g.beginPath();g.roundRect(-.496,-.496,.992,.992,.088);g.stroke();g.fill();
+  if(color){
+   g.fillStyle=color;g.globalAlpha=.78;g.fill();g.globalAlpha=1;
+   g.strokeStyle='#ffffff99';g.lineWidth=.014;
+   g.beginPath();g.roundRect(-.46,-.46,.92,.92,.063);g.stroke();
+   g.beginPath();g.roundRect(-.496,-.496,.992,.992,.088);
+  }
   g.fillStyle='rgba(59,38,27,'+(.56*(1-light))+')';g.fill();
   for(const [a,b] of pips[n]){
    const X=a*.277,Y=b*.277,r=n===1?.148:.088;
    ellipse(g,X,Y+.012,r+.009,r+.008,'#fff5dc');
-   ellipse(g,X,Y,r,r,n===1?'#ad3022':'#17191e');
-   ellipse(g,X+.015,Y+.024,r*.68,r*.55,n===1?'#da4834':'#313037');
+   ellipse(g,X,Y,r,r,n===1&&!color?'#ad3022':'#17191e');
+   ellipse(g,X+.015,Y+.024,r*.68,r*.55,n===1&&!color?'#da4834':'#313037');
   }
   g.restore();
  }
  g.restore();
 }
-function draw(g,shot,t){
+// Match the audio and visual clocks; the simulation itself always runs at 240 Hz.
+const msPerSecond=1780;
+function draw(g,shot,t,color){
  const {frames,fps,values}=shot;
- const f=Math.max(0,t*fps/1550),i=Math.min(Math.floor(f),frames.length-1);
+ const f=Math.max(0,t*fps/msPerSecond),i=Math.min(Math.floor(f),frames.length-1);
  const poses=frames[i].map((p,j)=>{
   const next=frames[i+1]?.[j];
   if(!next)return p;
@@ -105,17 +113,23 @@ function draw(g,shot,t){
   for(let i=0;i<7;i++)ellipse(g,0,0,.42+i*.067,.34+i*.064,'#020a0b45');
   g.restore();
  }
- poses.sort((p,q)=>p[2]-q[2]).forEach(p=>cube(g,p));
+ poses.sort((p,q)=>p[2]-q[2]).forEach(p=>cube(g,p,color));
 }
 // Replay only. This never rolls again or changes the host’s result.
-export async function showThrow(shot,{mount=document.body,signal,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches}={}){
+export async function showThrow(shot,{mount=document.body,signal,color,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches}={}){
  if(signal?.aborted||document.hidden)return;
- if(reduced){effect('die');return}
+ const impacts=shot.impacts||[];
+ if(reduced&&(!soundOn()||!impacts.length))return;
  const layer=document.createElement('div');
  layer.setAttribute('aria-hidden','true');
  layer.style.cssText='position:fixed;inset:0;z-index:20000;display:grid;place-items:center;background:#05080c66;pointer-events:none';
  const panel=document.createElement('div');
  panel.style.cssText='position:relative;width:min(95vw,139dvh,1020px);aspect-ratio:14/9;overflow:hidden;border-radius:4% / 6%;box-shadow:0 0 0 2px #c19a5f,0 0 0 7px #2b1d18,0 18px 60px #000b';
+ // Team dice roll directly over the board, without a tray or result banner.
+ if(color){
+  panel.style.boxShadow='none';panel.style.overflow='visible';
+  layer.style.background='#05080c82';
+ }
  layer.append(panel);
  function canvas(){
   const el=document.createElement('canvas');
@@ -124,11 +138,12 @@ export async function showThrow(shot,{mount=document.body,signal,reduced=matchMe
   panel.append(el);
   const g=el.getContext('2d');g.setTransform(108,0,0,108,756,486);return g;
  }
- trayBase(canvas());const g=canvas();
- const impacts=shot.impacts||[];
+ if(!reduced&&!color)trayBase(canvas());
+ const g=reduced?null:canvas();
  let impact=0;
- const lead=shot.drop?90:430;
- const begin=performance.now()+lead,end=(shot.frames.length-1)*1550/shot.fps;
+ // Reduced motion keeps the contact sequence, without a canvas or a visual pause.
+ const lead=reduced?-impacts[0].time*msPerSecond:shot.drop?90:430;
+ const begin=performance.now()+lead,end=(shot.frames.length-1)*msPerSecond/shot.fps;
  return new Promise((resolve,reject)=>{
   let id;
   function done(){
@@ -138,17 +153,22 @@ export async function showThrow(shot,{mount=document.body,signal,reduced=matchMe
   function tick(now){
    const t=now-begin;
    // Use actual contact times and speeds, on the same timeline as the picture.
-   let peak=0;
-   while(impact<impacts.length&&impacts[impact].time*1550<=t){
-    peak=Math.max(peak,impacts[impact++].speed);
+   let hit;
+   while(impact<impacts.length&&impacts[impact].time*msPerSecond<=t){
+    const next=impacts[impact++];
+    if(!hit||next.speed>hit.speed)hit=next;
    }
-   if(peak)effect('die',Math.min(1,Math.sqrt(peak/75)));
-   try{draw(g,shot,t)}catch(err){reject(err);done();return}
-   if(t>=end+490){done();return}
-   layer.style.opacity=String(Math.min(1,(t+lead)/lead,(end+490-t)/150));
+   if(hit)effect('die',Math.min(1,Math.sqrt(hit.speed/75)),hit.pan);
+   if(reduced){
+    if(impact===impacts.length){done();return}
+   }else{
+    try{draw(g,shot,t,color)}catch(err){reject(err);done();return}
+    if(t>=end+490){done();return}
+    layer.style.opacity=String(Math.min(1,(t+lead)/lead,(end+490-t)/150));
+   }
    id=requestAnimationFrame(tick);
   }
-  mount.append(layer);
+  if(!reduced)mount.append(layer);
   signal?.addEventListener('abort',done,{once:true});
   document.addEventListener('visibilitychange',done);
   tick(performance.now());
