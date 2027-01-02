@@ -83,3 +83,6 @@ import {scores} from '../docs/yat.mjs';
 test('Pasch und Straßen',()=>{
  assert.equal(scores([3,3,3,4,4])[8],25);assert.equal(scores([1,2,3,4,5])[10],40);assert.equal(scores([5,5,5,5,5])[11],50);
 });
+
+import {worth} from '../docs/tenk.mjs';
+test('Zehntausend: nur wertbare Auswahl',()=>{assert.equal(worth([1,1,1,5]),1050);assert.equal(worth([1,3]),0);assert.equal(worth([1,2,3,4,5,6]),1500)});

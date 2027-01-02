@@ -11,7 +11,7 @@
 - [x] Bohnenhandel
 - [x] Reaktionsspiel
 - [x] Kniffel
-- [ ] 10.000
+- [x] 10.000
 - [ ] Poker
 - [ ] Blackjack
 - [ ] Farbreihen
