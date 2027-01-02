@@ -1,7 +1,7 @@
 # Spielesammlung – Arbeitsliste
 
 - [x] Funkenflug
-- [ ] Mau-Mau
+- [x] Mau-Mau
 - [ ] Präsident
 - [ ] Schwimmen
 - [ ] Etappenspiel

@@ -27,3 +27,11 @@ test('no deck leaks or lost cards across reshuffles',()=>{
   assert.notEqual(s.winner,null);
  }
 });
+
+test('Mau-Mau: 32 Karten, Kette, Farbwahl und Strafkarten',()=>{
+ const s=init('mau',['A','B','C'],{chain:true,call:true});
+ assert.equal(s.deck.length,16);
+ s.hands=[['♥7','♣B','♣9'],['♠7','♠B'],['♥10']];s.color='♥';
+ go(s,'c0');go(s,'c0',{call:true});go(s,'draw');assert.equal(s.hands[2].length,5);
+ go(s,'c0',{choice:2});assert.equal(s.color,'♦');assert.equal(s.hands[0].length,3);
+});
