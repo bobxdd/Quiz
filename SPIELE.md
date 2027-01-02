@@ -3,7 +3,7 @@
 - [x] Funkenflug
 - [x] Mau-Mau
 - [x] Präsident
-- [ ] Schwimmen
+- [x] Schwimmen
 - [ ] Etappenspiel
 - [ ] Rommé
 - [ ] Durak

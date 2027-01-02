@@ -41,3 +41,8 @@ test('Präsident: Paarzwang und neues Aufspiel',()=>{
  go(s,'7-2');assert.throws(()=>go(s,'8-1'));go(s,'8-2');go(s,'pass');go(s,'pass');
  assert.equal(s.turn,1);assert.deepEqual(s.center,[]);
 });
+
+test('31 beendet sofort und kostet ein Leben',()=>{
+ const s=init('swim',['A','B']);s.hands=[['♥A','♥K','♥10'],['♣7','♥9','♠8']];go(s,'keep');
+ assert.deepEqual(s.points,[3,2]);assert.equal(s.results.length,2);
+});
