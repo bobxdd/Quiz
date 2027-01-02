@@ -78,3 +78,8 @@ test('Reaktion: Treffer nur einmal',()=>{
  const s=init('flash',['A','B']);s.stacks[0].push('Feuer');go(s,'flip');go(s,'hit');assert.throws(()=>go(s,'hit'));
  apply(s,1,{kind:'table',key:'hit'});assert.equal(s.turn,1);
 });
+
+import {scores} from '../docs/yat.mjs';
+test('Pasch und Straßen',()=>{
+ assert.equal(scores([3,3,3,4,4])[8],25);assert.equal(scores([1,2,3,4,5])[10],40);assert.equal(scores([5,5,5,5,5])[11],50);
+});

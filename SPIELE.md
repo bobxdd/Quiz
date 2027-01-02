@@ -10,7 +10,7 @@
 - [x] Schwarzer Peter
 - [x] Bohnenhandel
 - [x] Reaktionsspiel
-- [ ] Kniffel
+- [x] Kniffel
 - [ ] 10.000
 - [ ] Poker
 - [ ] Blackjack
