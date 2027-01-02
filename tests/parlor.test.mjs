@@ -96,3 +96,7 @@ test('Holdem: Wheel, Straight Flush, Chipbilanz',()=>{
 
 import {total} from '../docs/black.mjs';
 test('Blackjack: flexible Asse',()=>{assert.equal(total(['♥A','♠A','♣9']),21);assert.equal(total(['♥A','♠A','♣K']),12)});
+
+test('Farbenpfad: alle nutzen den Wurf, nur Werfer verliert Punkte',()=>{
+ const s=init('rows',['A','B']);apply(s,0,{kind:'table',key:'roll'},()=>[1,2,3,4,5,6]);go(s,'pass');go(s,'mark0-3');go(s,'pass');assert.deepEqual(s.points,[-5,1]);
+});

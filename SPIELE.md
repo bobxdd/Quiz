@@ -14,7 +14,7 @@
 - [x] 10.000
 - [x] Poker
 - [x] Blackjack
-- [ ] Farbreihen
+- [x] Farbreihen
 - [ ] Tempelsuche
 - [ ] Schiebelabyrinth
 - [ ] Werwolf
