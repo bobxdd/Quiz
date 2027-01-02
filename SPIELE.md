@@ -9,7 +9,7 @@
 - [x] Durak
 - [x] Schwarzer Peter
 - [x] Bohnenhandel
-- [ ] Reaktionsspiel
+- [x] Reaktionsspiel
 - [ ] Kniffel
 - [ ] 10.000
 - [ ] Poker

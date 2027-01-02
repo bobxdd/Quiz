@@ -1,3 +1,4 @@
+import {flash} from './flash.mjs';
 import {farm} from './farm.mjs';
 import {peter} from './peter.mjs';
 import {durak} from './durak.mjs';
@@ -9,7 +10,7 @@ import {mau} from './mau.mjs';
 import {sparks} from './sparks.mjs';
 import {range} from './game-kit.mjs';
 import {mascot} from './table-mascots.mjs';
-export const variants={farm,peter,durak,rummy,stages,swim,president,mau,sparks};
+export const variants={flash,farm,peter,durak,rummy,stages,swim,president,mau,sparks};
 export const games=Object.fromEntries(Object.entries(variants).map(([k,v])=>[k,v.info]));
 export function init(type,names,rules,local=false){
  const n=names.length,g=variants[type];
@@ -27,12 +28,12 @@ export function project(s,p){
  }
  return structuredClone({type,n,winner,reason,turn,points,log,rules,...v,choices,counts:s.hands?.map(h=>h.length)});
 }
-export function apply(s,p,a){
+export function apply(s,p,a,roll){
  if(s.winner!==null||p<0||p>=s.n||a.kind!=='table'||typeof a.key!=='string')throw Error('Ungültiger Zug');
  const g=variants[s.type],v=project(s,p),k=a.key;
  if(!v.o.some(([key])=>key===k))throw Error('Aktion nicht verfügbar');
  if(v.choices[k]&&(!Number.isInteger(a.choice)||!v.choices[k][a.choice]))throw Error('Bitte auswählen');
- g.act(s,p,k,a);
+ g.act(s,p,k,a,roll);
 }
 const e=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function card(c){

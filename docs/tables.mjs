@@ -128,7 +128,7 @@ function present(shot,prior=null,changed=true){
  // Skip the outdated positions instead of animating a stale board.
  if(playback)prior=null;
  stopPlayback();
- const dice=shot&&s?.type==='race';
+ const dice=shot&&(s?.type==='race'||extra());
  const sound=prior&&s&&!dice?moveSound(prior,s,self,role==='local'):null;
  if(!dice&&!(sound&&['race','who'].includes(s.type))){
   if(sound)effect(sound);
@@ -162,7 +162,7 @@ function sync(shot=null,acted=false){
  if(role==='local'){
   const prior=self;
   self=game.type==='ships'&&!game.ready.every(Boolean)?(game.ready[0]?1:0):game.turn;
-  covered=(extra()||['ships','who'].includes(game.type))&&game.winner===null&&self!==prior;
+  covered=(extra()&&!parlor.variants[type].public||['ships','who'].includes(game.type))&&game.winner===null&&self!==prior;
   s=stateFor(game,self);resetChoice();
   present(shot,acted?old:null);return;
  }
@@ -179,15 +179,16 @@ function start(){
  if(type==='race')firstRoll(game,()=>simulateThrow().values[0]);
  if(type==='who')game.shared=role==='local';seq=0;epoch++;self=0;covered=false;
  fleet=type==='ships'?randomFleet(mode):[];vertical=false;sync();
- if((extra()||type==='who')&&role==='local'){covered=true;render()}
+ if((extra()&&!parlor.variants[type].public||type==='who')&&role==='local'){covered=true;render()}
 }
 function commit(i,a){
- if(!game||a.epoch!==epoch||!['fleet','assign'].includes(a.kind)&&a.seq!==seq)throw Error('Spielstand hat sich geändert.');
+ const parallel=game?.type==='flash'&&a.kind==='table'&&a.key==='hit'&&a.round===game.round;
+ if(!game||a.epoch!==epoch||!parallel&&!['fleet','assign'].includes(a.kind)&&a.seq!==seq)throw Error('Spielstand hat sich geändert.');
  // Only the authority simulates a throw. Guests send a request, never a face.
  // The rules call this callback only after validating the player and turn.
  let shot=null;
  const dice=()=>{shot=simulateThrow();shot.roller=i;return shot.values[0]};
- if(extra())parlor.apply(game,i,a);else play(game,i,a,dice);seq++;resetChoice();sync(shot,true);
+ if(extra())parlor.apply(game,i,a,n=>{shot=simulateThrow(n);shot.roller=i;return shot.values});else play(game,i,a,dice);seq++;resetChoice();sync(shot,true);
 }
 function action(data){
  const a={...data,t:data.kind,epoch,seq};
@@ -342,7 +343,7 @@ async function handle(b){
    rules.showModal();return;
   }
   if(rules.open)rules.close();
-  action({kind:'table',key:d.table,choice:d.pick==null?null:+d.pick,call:!!$('#announce')?.checked,text:$('#answer')?.value});return;
+  action({kind:'table',key:d.table,round:s.round,choice:d.pick==null?null:+d.pick,call:!!$('#announce')?.checked,text:$('#answer')?.value});return;
  }
  if(d.who!=null){
   if(role==='config')linkName=$('#hostName').value;

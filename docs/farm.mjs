@@ -21,13 +21,13 @@ export const farm={
    if(!s.stage)o.push(['plant','Erste pflanzen']);
    else if(s.stage===3)o.push(['yes','Tausch bestätigen'],['no','Ablehnen']);
    else{
-    hand.forEach((c,i)=>o.push(['c'+i,c]));
+    if(s.stage===2||s.hands.some((h,i)=>p!==i&&h.length>=2))hand.forEach((c,i)=>o.push(['c'+i,c]));
     o.push(s.stage===1?['end','Zwei ziehen und beenden']:['no','Ablehnen']);
    }
   }
   return {o,hand,caption:['Pflanzen','Biete eine Handkarte an','Angebot · '+s.offer,'Tausch · '+s.offer+' gegen '+s.ask][s.stage],lines:s.fields.map((pair,j)=>s.names[j]+' · '+pair.map(f=>f.length?f.length+'× '+f[0]:'frei').join(' / '))};
  },
- choose(s,p){if(s.stage===1)return s.names.map((n,j)=>j===p?null:n)},
+ choose(s,p){if(s.stage===1)return s.names.map((n,j)=>j===p||s.hands[j].length<2?null:n)},
  act(s,p,k,a){
   if(k.startsWith('crop'))return harvest(s,p,+k.at(-1));
   if(k==='plant'){plant(s,p,s.hands[p].shift());s.stage=1;return}

@@ -73,3 +73,8 @@ test('Bohnen: Tauschen braucht Zustimmung',()=>{
  const s=init('farm',['a','b','c']);go(s,'plant');go(s,'c0',{choice:1});go(s,'c1');go(s,'yes');
  assert.equal(s.hands[1].length,4);assert.equal(s.turn,1);
 });
+
+test('Reaktion: Treffer nur einmal',()=>{
+ const s=init('flash',['A','B']);s.stacks[0].push('Feuer');go(s,'flip');go(s,'hit');assert.throws(()=>go(s,'hit'));
+ apply(s,1,{kind:'table',key:'hit'});assert.equal(s.turn,1);
+});
