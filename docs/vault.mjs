@@ -14,13 +14,13 @@ export const vault={
  show(s,p){
   const o=[];
   if(s.turn===p)s.hands.forEach((h,i)=>{if(i!==p||s.hands.every((g,j)=>j===p||!g.length))range(s.size).forEach(j=>{if(!s.closed[i].includes(j))o.push([i+'-'+j,s.names[i]+' · Tür '+(j+1)])})});
-  return {o,caption:(s.guards.includes(p)?'Wächter':'Forscher')+' · '+s.gold+'/'+s.n+' Relikte · '+s.curse+'/2 Flüche',lines:['Runde '+(6-s.size)+' / 4','Bei dir · '+s.hands[p].slice().sort().join(', ')]};
+  return {o,caption:(s.guards.includes(p)?'Wächter':'Forscher')+' · '+s.gold+'/'+s.n+' Relikte · '+s.curse+'/2 Flüche',lines:['Runde '+(6-s.size)+' / 4','Bei dir · '+s.hands[p].slice().sort().join(', '),...(s.winner===null?[]:s.names.map((n,i)=>n+' · '+(s.guards.includes(i)?'Wächter':'Forscher')))]};
  },
  act(s,p,k){
   const [i,j]=k.split('-').map(Number),room=s.hands[i].splice(j-s.closed[i].filter(x=>x<j).length,1)[0];s.closed[i].push(j);
-  note(s,p,s.names[i]+' · Tür '+(j+1)+' · '+room);s.turn=i;s.gold+=Number(room==='Relikt');s.curse+=Number(room==='Fluch');
+  note(s,p,s.names[i]+' · Tür '+(j+1)+' · '+room);s.turn=i;s.opens++;s.gold+=Number(room==='Relikt');s.curse+=Number(room==='Fluch');
   if(s.gold===s.n)return teamEnd(s,range(s.n).filter(j=>!s.guards.includes(j)),'Forscher gewinnen');
-  if(s.curse===2||++s.opens===s.n&&--s.size===1)return teamEnd(s,s.guards,'Wächter gewinnen');
-  if(s.opens===s.n)mix(s,s.hands.flat());
+  if(s.curse===2||s.opens===s.n&&s.size===2)return teamEnd(s,s.guards,'Wächter gewinnen');
+  if(s.opens===s.n){s.size--;mix(s,s.hands.flat())}
  }
 };

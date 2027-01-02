@@ -61,3 +61,10 @@
 @media(max-width:740px){.art.illustrated{aspect-ratio:1.72}.art.illustrated svg{width:140%;max-width:none;justify-self:center}.shelf .info{padding-right:9px}.shelf .info strong{overflow-wrap:anywhere}.shelf .info small{letter-spacing:.03em}.shelf h2{font-size:1.06rem}}
 @media(prefers-reduced-motion:reduce){.card:hover .art.illustrated svg{transform:none}}
 .tilegrid .route.treasure{outline:2px solid #ffd66c;outline-offset:-3px;color:#fff4ab}
+
+.categoryEditor{padding:10px 0 16px}.categoryEditor h3{margin:8px 0;font-size:1rem}
+.fieldChips{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 14px}
+.fieldChips>span{display:flex;align-items:center;gap:7px;background:#284039;border:1px solid #577969;color:#edf8e9;max-width:100%;border-radius:14px;padding:4px 10px;overflow-wrap:anywhere}
+.fieldChips button{border:0;box-shadow:none;background:#14261e88;min-width:32px;min-height:32px;padding:0;border-radius:10px;font-size:1.2rem}
+.fieldChips button:hover{background:#713d3d}#categoryForm input{min-width:0;flex:1 1 160px}
+.city-layout .tableinput{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);overflow-wrap:anywhere}.city-layout .tableinput input{width:100%}.city-layout .row button{overflow-wrap:anywhere}

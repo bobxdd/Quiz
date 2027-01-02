@@ -7,13 +7,14 @@ export function scores(d){
 }
 function options(s,p){
  const v=scores(s.dice);
+ if(s.rules.maxBonus&&v[11]&&s.sheet[p][11]===50)return [5,10,15,20,25,30,30,30,25,30,40,50,30];
  if(s.rules.joker&&v[11]&&s.sheet[p][11]===50){v[8]=25;v[9]=30;v[10]=40}
  return v;
 }
 export const yat={
  info:['Fünferpasch',[2,3,4,5,6,7,8],'Fünf Würfel und 13 Wertungen',
- 'Bis zu drei Würfe. Tippe auf Würfel zum Halten. Wähle eine freie Zeile zum Eintragen oder Streichen. Ab 63 Augen oben gibt es 35 Bonuspunkte. Weitere Fünferpasche nach eingetragenen 50 bringen je 50 Bonus. Optional darf der Wurf dann in einer freien Straße oder im Full House als Joker zählen.'],
- rules:{joker:'Wiederholter Fünferpasch als Joker'},public:true,art:['☀⚂','☾⚄','◆⚅'],
+ 'Bis zu drei Würfe. Tippe auf Würfel zum Halten. Wähle eine freie Zeile zum Eintragen oder Streichen. Ab 63 Augen oben gibt es 35 Bonuspunkte. Weitere Fünferpasche nach eingetragenen 50 bringen je 50 Bonus. Im Bonusmodus darfst du zusätzlich den Höchstwert einer freien Zeile eintragen, im strengen Modus nur den passenden Wurf. Die Jokeroption erlaubt zusätzlich Straßen und Full House.'],
+ presets:{Bonus:['maxBonus'],Streng:[],Joker:['joker']},rules:{maxBonus:'Folgepasch erlaubt Höchstwert in einer freien Zeile',joker:'Wiederholter Fünferpasch als Joker'},public:true,art:['☀⚂','☾⚄','◆⚅'],
  start(s){s.sheet=range(s.n).map(()=>Array(13).fill(null));s.dice=[];s.hold=[];s.tries=0},
  show(s,p){
   const o=[],hand=s.dice.map(d=>'☀'+'⚀⚁⚂⚃⚄⚅'[d-1]);

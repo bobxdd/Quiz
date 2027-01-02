@@ -302,3 +302,144 @@ test('Stichansage sperrt die passende Endsumme ab Runde zwei',()=>{
 test('Teilzug zurücknehmen stellt Würfel und Position wieder her',()=>{
  const s=init('backgammon',['A','B'],{undo:true});const b=s.board.slice();apply(s,0,{kind:'table',key:'roll'},()=>[6,1]);const [x,y]=s.moves[0];go(s,'p'+x);go(s,'p'+y);go(s,'undo');assert.deepEqual(s.board,b);assert.deepEqual(s.dice,[6,1]);
 });
+
+import {categories} from '../docs/city.mjs';
+import {setup} from '../docs/parlor.mjs';
+const room=(type,n,rules={})=>init(type,'ABCDEFGH'.slice(0,n).split(''),rules);
+const keys=s=>project(s,s.turn).o.map(([k])=>k);
+test('Kategorien gelten in jeder Runde, sind eindeutig, begrenzt und maskiert',()=>{
+ const rules={fields:[' Kostüm  Idee ','<Tier>']};
+ assert.deepEqual(categories(rules),['Kostüm Idee','<Tier>']);
+ assert.ok(!setup('city',rules,false).includes('<Tier>'));
+ assert.ok(!setup('city',rules,false).includes('data-remove-field'));
+ for(const fields of [[],['ä','a\u0308'],['a',' A '],[' '],['a'.repeat(37)],Array.from({length:25},(_,i)=>String(i))])
+  assert.throws(()=>room('city',2,{fields}));
+ const s=room('city',2,rules);
+ for(let round=1;round<=5;round++){
+  assert.deepEqual(project(s,1).inputs,['Kostüm Idee','<Tier>']);
+  assert.throws(()=>go(s,'send',{texts:['A']}));
+  go(s,'send',{texts:[s.letter+'x',s.letter+'y']});
+  assert.equal(project(s,1).freeze,true);
+  apply(s,1,{kind:'table',key:'send',texts:[s.letter+'x','']});
+  go(s,'score');
+ }
+ assert.deepEqual(s.points,[125,25]);
+});
+test('Rommé · König-Ass-Zwei, offener Zug und Rücknahme',()=>{
+ const s=room('rummy',2,{strict:true});
+ s.hands[0]=['♥K','♥A','♠K','♣K','♦K','♠9'];s.pile=['♥2'];
+ go(s,'open');go(s,'c0');assert.throws(()=>go(s,'discard'));
+ go(s,'c1');go(s,'c6');go(s,'meld0');
+ go(s,'c0');go(s,'c1');go(s,'c2');go(s,'meld0');
+ assert.equal(s.groups[0].score,23);assert.ok(s.open[0]);
+ go(s,'return');assert.equal(s.groups.length,0);assert.equal(s.pile.at(-1),'♥2');assert.equal(s.turn,1);
+});
+test('Rommé · Positionen, Rücktausch und Minderheit von Jokern',()=>{
+ const s=room('rummy',2,{strict:true});
+ s.open[0]=true;s.hands[0]=['♥3','✦★','✦★','♥6','♥4','♠9'];go(s,'draw');
+ for(const k of ['c0','c1','c2','c3'])go(s,k);
+ assert.ok(!keys(s).includes('meld0'));go(s,'c2');go(s,'c4');go(s,'meld0');
+ assert.deepEqual(s.groups[0].cards,['♥3','♥4','✦★','♥6']);
+ s.hands[0][0]='♥5';go(s,'c0');go(s,'get0');go(s,'c1');assert.ok(!keys(s).includes('discard'));
+ go(s,'reset');assert.equal(s.groups.length,0);
+});
+test('Rommé · Hand-Rommé unter 40, letzter Joker und Wertung',()=>{
+ const s=room('rummy',3,{strict:true});
+ s.hands=[['♥A','♥2','♥3','♠A','♠2','♠3','♣A','♣2','♣3','♦A','♦2','♦3','♦4'],['♠K'],Array(10).fill('♣A')];
+ s.open[1]=true;s.deck.push('✦★');go(s,'draw');
+ for(const n of [3,3,3,4]){for(let i=0;i<n;i++)go(s,'c'+i);go(s,'meld0')}
+ go(s,'c0');go(s,'discard');assert.deepEqual(s.points,[8,3,-1]);
+});
+test('Bohnen · exakte Karte, Ernteschutz und weitere Geschäfte',()=>{
+ const s=room('farm',3,{trades:true});
+ s.stage=1;s.hands[0]=['♥Rot','♣Wald','♥Rot'];s.fields[0]=[['♥Rot'],['♣Wald','♣Wald']];
+ assert.throws(()=>go(s,'crop0'));go(s,'c2',{choice:1});go(s,'gift');go(s,'yes');
+ assert.deepEqual(s.hands[0],['♥Rot','♣Wald']);assert.equal(s.stage,1);assert.equal(s.turn,0);
+});
+test('Rat · geheime Vorschau, Amtsgrenzen und drei gescheiterte Wahlen',()=>{
+ const s=room('council',6,{scout:true});s.count.Schatten=1;s.deck.fill('Schatten');
+ go(s,'2');for(let i=0;i<6;i++)go(s,'yes');
+ go(s,'0');go(s,'0');assert.match(project(s,0).lines.join(' '),/Als Nächstes/);
+ assert.doesNotMatch(project(s,2).lines.join(' '),/Als Nächstes/);go(s,'continue');
+ assert.throws(()=>go(s,'0'));assert.throws(()=>go(s,'2'));
+ for(let i=0;i<3;i++){go(s,keys(s)[0]);for(let j=0;j<6;j++)go(s,'no')}
+ assert.equal(s.last,null);assert.equal(s.former,null);assert.equal(s.fail,0);assert.equal(s.count.Schatten,3);
+});
+test('Gruft · vierte Runde endet ohne fünfte Verteilung',()=>{
+ const s=room('vault',3);s.size=2;s.opens=2;s.hands[1]=['Staub','Staub'];
+ go(s,'1-0');assert.notEqual(s.winner,null);assert.equal(s.size,2);
+ assert.match(project(s,0).lines.join(' '),/Runde 4 \/ 4/);
+});
+test('Mehrheit · freie Antworten bleiben geheim, stärkste Gruppe gewinnt',()=>{
+ const s=room('majority',4,{mix:true});s.questions[0]='Welche Farbe';
+ assert.throws(()=>go(s,'answer',{texts:[' ']}));
+ go(s,'answer',{texts:[' Purpur ']});assert.ok(!JSON.stringify(project(s,1)).includes('purpur'));
+ for(const word of ['purpur','rot','grün'])go(s,'answer',{texts:[word]});
+ assert.deepEqual(s.points,[1,1,0,0]);
+});
+test('Werwolf · Stichwahl ist auf Gleichplatzierte beschränkt',()=>{
+ const s=room('wolves',5,{runoff:true});s.night=false;
+ for(const k of ['1','0','0','1','2'])go(s,k);
+ assert.deepEqual(s.runoff,[0,1]);assert.deepEqual(keys(s),['1']);assert.throws(()=>go(s,'2'));
+});
+test('Schwarzer Peter · alle abgelegten Paare sind sichtbar',()=>{
+ const s=room('peter',5);assert.equal(s.hands.flat().length+2*s.pairs.length,31);
+ if(s.winner===null)go(s,'pick0');
+ assert.equal(s.hands.flat().length+2*s.pairs.length,31);assert.equal(project(s,2).lines[0],project(s,3).lines[0]);
+});
+test('Durak · erster Angreifer hat Vorrang, Trumpfsechs darf nur einmal getauscht werden',()=>{
+ const s=room('durak',4,{six:true});s.turn=s.attack=s.exchange=0;s.def=1;s.trump='♥';
+ s.hands[0]=['♥6','♣7'];s.deck[0]='♥K';s.hands[1]=['♣8','♦9'];
+ go(s,'swap');assert.equal(s.deck[0],'♥6');assert.throws(()=>go(s,'swap'));
+ go(s,'c1');go(s,'c0');assert.equal(s.turn,0);
+});
+test('Blackjack · Aufgabe gibt die Hälfte zurück und ist nach Split gesperrt',()=>{
+ const s=room('black',2,{surrender:true,tens:true});s.deck.splice(0,6,'♣K','♠8','♦D','♥K','♣8','♠8');
+ go(s,'bet10');go(s,'bet10');assert.ok(keys(s).includes('split'));go(s,'surrender');
+ s.deck.push('♥3','♣3');go(s,'split');assert.throws(()=>go(s,'surrender'));go(s,'stand');go(s,'stand');
+ assert.equal(s.points[0],95);
+});
+test('Backgammon · beide zulässigen Würfel zum Ausspielen wählbar',()=>{
+ const s=room('backgammon',2);s.board.fill(0);s.board[0]=2;s.off[0]=13;s.starting=false;
+ apply(s,0,{kind:'table',key:'roll'},()=>[2,5]);go(s,'p0');
+ assert.ok(keys(s).includes('off2')&&keys(s).includes('off5'));go(s,'off2');assert.deepEqual(s.dice,[5]);
+});
+test('Wortpfade · freier Hinweis und verbotene Brettwörter',()=>{
+ const s=room('agents',4);assert.throws(()=>go(s,'clue',{texts:[s.words[0],'*']}));
+ go(s,'clue',{texts:['Wolkenkratzertraum','*']});assert.equal(s.left,16);
+});
+test('Sternstich · nach Mond und Stern keine Bedienpflicht',()=>{
+ const s=room('stars',4);s.bid.fill(0);s.trick=[[1,'☾−'],[2,'✦+'],[3,'♣1']];s.hands[0]=['♣4','♥3'];assert.deepEqual(keys(s),['c0','c1']);
+});
+test('Waldreflex · die zweite Reaktion eines leeren Platzes gewinnt nicht',()=>{
+ const s=room('flash',3);s.match=true;s.center=['Feuer'];s.stacks[1]=[];
+ go(s,'hit');apply(s,1,{kind:'table',key:'hit'});assert.equal(s.winner,null);
+});
+test('Wandelwald · zwölf verschiedene Runen bei jeder Tischgröße',()=>{
+ for(const n of [2,3,4]){const s=room('maze',n,{all:true});assert.equal(new Set(s.goals.flat()).size,12);assert.ok(s.goals.every(g=>g.length===12/n))}
+});
+test('Farbenpfad · gesperrte Würfel entfallen',()=>{
+ const s=room('rows',3);s.locked[1]=true;
+ apply(s,0,{kind:'table',key:'roll'},n=>{assert.equal(n,5);return [2,3,4,5,6]});assert.deepEqual(s.dice,[2,3,4,null,5,6]);
+});
+test('Pasch · zweiter Fünferpasch im Bonusmodus',()=>{
+ const s=room('yat',2,{maxBonus:true});s.tries=1;s.dice=[1,1,1,1,1];s.sheet[0][11]=50;
+ go(s,'score5');assert.equal(s.points[0],80);
+});
+
+test('Etappen · bei gleichzeitigem Abschluss entscheiden die Strafpunkte',()=>{
+ const s=room('stages',2);s.points=[9,9];s.draw=true;s.penalty=[50,0];
+ s.groups=[['♣2'],['♥2']];s.hands=[['♥5'],['✦⊘','✦★','♥3']];
+ go(s,'c0');go(s,'discard');assert.equal(s.winner,1);assert.equal(s.penalty[1],43);
+});
+test('Mondraster · abschließender Platz beginnt die neue Runde',()=>{
+ const s=room('moon',2,{high:true,long:true});s.setup=false;s.last=1;s.flip=true;
+ s.cards[0]=[1,2,3,4,5,6,7,8,9];s.cards[1]=s.cards[0].slice();
+ go(s,'m0');assert.equal(s.round,2);assert.equal(s.turn,1);
+ for(let i=0;i<2;i++){go(s,'m0');go(s,'m1')}
+ assert.equal(s.turn,1);
+});
+test('Poker · Heads-up bei kurzem Big Blind ohne offenen Einsatz',()=>{
+ const s=room('holdem',2,{nl:true,session:true});s.results=['Ende'];s.turn=0;s.points=[199,1];
+ go(s,'new');assert.ok(s.results);assert.equal(s.points[0]+s.points[1],200);assert.equal(s.pot,2);
+});

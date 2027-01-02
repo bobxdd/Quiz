@@ -80,8 +80,8 @@ test('tisch: Würfel, Freimachen, Ziel und Rundenende',()=>{
 });
 test('tisch: Halma Stern, Sprungketten und Sieg',()=>{
  assert.equal(star.length,121);assert.deepEqual(tips.map(a=>a.length),[10,10,10,10,10,10]);
- assert.throws(()=>create('halma',5));
- for(const n of [2,3,4,6]){
+ assert.throws(()=>create('halma',7));
+ for(const n of [2,3,4,5,6]){
   const s=create('halma',n);assert.equal(s.board.filter(x=>x>=0).length,n*10);
   assert.ok(moves(s).length);
  }
@@ -425,4 +425,36 @@ test('Wer bin ich? Reaktionen folgen bestätigten Antworten, eigene Karte bleibt
  assert.deepEqual(s.order,[1]);
  assert.equal(view(s,0).cards[0],'');
  assert.equal(view(s,1).cards[1],s.identities[1]);
+});
+
+test('Schach · Remis vor dem dritten Auftreten nur auf korrekte Ankündigung',()=>{
+ const s=create('chess');
+ for(const [a,b] of [['g1','f3'],['g8','f6'],['f3','g1'],['f6','g8'],['g1','f3'],['g8','f6'],['f3','g1']])chess(s,a,b);
+ const fen=s.fen;
+ assert.equal(view(s,1).claims[0].san,'Ng8');
+ assert.throws(()=>play(s,1,{kind:'claim',intent:'e5'}));
+ play(s,1,{kind:'claim',intent:'Ng8'});assert.equal(s.winner,-1);assert.equal(s.fen,fen);
+});
+test('Mühle · Remis nach dem zwanzigsten Zug ohne Mühle',()=>{
+ const s=create('mill');s.left=[0,0];s.quiet=19;
+ for(const i of [0,4,8])s.board[i]=0;
+ for(const i of [10,14,20])s.board[i]=1;
+ go(s,0,1);assert.equal(s.winner,-1);assert.match(s.reason,/20/);
+});
+test('Dame · fliegende Dame muss schlagen und darf hinter dem Stein landen',()=>{
+ const s=create('draughts');s.board.fill(-1);s.board[56]=2;s.board[35]=1;
+ assert.deepEqual(moves(s).map(m=>m[1]),[28,21,14,7]);assert.throws(()=>go(s,56,49));
+ go(s,56,7);assert.equal(s.board[35],-1);assert.equal(s.winner,0);
+});
+test('Halma · freie Zielspitze erlaubt Verlassen ohne erzwungenen Tausch',()=>{
+ const s=create('halma',5),end=goal(s,0);s.freeHalma=true;s.board.fill(-1);
+ for(const i of end)s.board[i]=0;
+ const exit=moves(s).find(([,j])=>!end.includes(j));assert.ok(exit);
+ s.freeHalma=false;assert.ok(!moves(s).some(([,j])=>!end.includes(j)));
+});
+test('Salve · beide Dreierschiffe melden unterschiedliche Klassen',()=>{
+ const s=battle(3),f=s.fleets[1];
+ play(s,0,{kind:'salvo',targets:[f[2][0],f[3][0],...f[0].slice(0,3)]});
+ const report=view(s,0).log.flat().join(' ');assert.match(report,/Kreuzer/);assert.match(report,/U-Boot/);
+ assert.equal(view(s,0).fleets,undefined);assert.equal(s.turn,1);
 });

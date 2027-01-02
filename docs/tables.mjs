@@ -1,4 +1,5 @@
 import {shelves,gallery,gameOptions} from './gallery.mjs';
+import {categories} from './city.mjs';
 import * as parlor from './parlor.mjs';
 import {camp} from './table-camp.mjs';
 import {playMotion} from './table-motion.mjs';
@@ -29,7 +30,10 @@ function filterGames(){
 const extra=()=>Object.hasOwn(parlor.variants,type);
 let options={};
 const stateFor=(g,p)=>extra()?parlor.project(g,p):view(g,p);
+let categoryDraft='';
 function preset(name){
+ categoryDraft='';
+ if(type==='halma'){options={freeHalma:true};return}
  const v=parlor.variants[type],packs=v?.presets;
  options=Object.fromEntries((packs?.[name??Object.keys(packs)[0]]||[]).map(k=>[k,true]));
 }
@@ -56,6 +60,9 @@ function drawRules(){
  rules.showModal();
 }
 const audioButton=()=>button('sound',soundOn()?'Ton an':'Ton aus');
+function halmaSetup(change){
+ return '<div class="demo">'+preview('halma')+'</div><label class="safety"><input type="checkbox" data-option="freeHalma" '+(options.freeHalma?'checked ':'')+(change?'':'disabled')+'>Freie Zielspitze · kein Tausch bei Blockade</label>';
+}
 function home(){
  top.innerHTML=audioButton();$('nav').hidden=false;
  const cards=gallery(games,countsLabel,preview);
@@ -101,7 +108,7 @@ function config(){
  $('nav').hidden=true;top.innerHTML=audioButton()+button('home','Zurück');
  const counts=games[type][1];
  app.innerHTML='<section class="setup'+(type==='who'?' camp-setup':'')+'"><div class="panel"><div class="row"><small>'+countsLabel(counts)+' SPIELER</small>'+button('rules','Regeln')+'</div><h1>'+games[type][0]+'</h1>'+
- (extra()?parlor.setup(type,options,true):type==='race'?plans(localCount,true):type==='ships'?shipSetup(true):type==='who'?whoSetup(true,lobbyFire(Array.from({length:localCount},(_,i)=>({name:'Spieler '+(i+1),online:true})))):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Online spielen</h2><p>Du spielst mit und lädst die anderen per Link oder Raumcode ein. Lass den Host-Tab offen.</p><form id="host"><input id="hostName" placeholder="Dein Name" maxlength="22" aria-label="Dein Name" value="'+esc(linkName)+'" required><button class="primary">Tisch erstellen</button></form><hr><h2>Am selben Gerät</h2><p>Ihr zieht abwechselnd auf diesem Bildschirm.</p><div class="row">'+counts.map(n=>'<button data-count="'+n+'" aria-pressed="'+(localCount===n)+'">'+n+'</button>').join('')+'</div>'+button('local','Lokal starten',true)+'</div></section>';
+ (extra()?parlor.setup(type,options,true):type==='halma'?halmaSetup(true):type==='race'?plans(localCount,true):type==='ships'?shipSetup(true):type==='who'?whoSetup(true,lobbyFire(Array.from({length:localCount},(_,i)=>({name:'Spieler '+(i+1),online:true})))):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Online spielen</h2><p>Du spielst mit und lädst die anderen per Link oder Raumcode ein. Lass den Host-Tab offen.</p><form id="host"><input id="hostName" placeholder="Dein Name" maxlength="22" aria-label="Dein Name" value="'+esc(linkName)+'" required><button class="primary">Tisch erstellen</button></form><hr><h2>Am selben Gerät</h2><p>Ihr zieht abwechselnd auf diesem Bildschirm.</p><div class="row">'+counts.map(n=>'<button data-count="'+n+'" aria-pressed="'+(localCount===n)+'">'+n+'</button>').join('')+'</div>'+button('local','Lokal starten',true)+'</div></section>';
 }
 function header(){
  $('nav').hidden=true;
@@ -133,7 +140,7 @@ function lobby(){
  const host=role==='host',valid=games[type][1].includes(people.length),all=people.every(x=>x.online);
  app.innerHTML='<section class="setup'+(type==='who'?' camp-setup':'')+'"><div class="panel"><small>RAUM '+esc(room)+'</small><h1>'+games[type][0]+'</h1>'+
  (host?'<select id="choice" aria-label="Spiel wechseln">'+gameOptions(games,type,people.length)+'</select>':'')+
- (extra()?parlor.setup(type,options,host):type==='race'?plans(Math.max(2,people.length),host):type==='ships'?shipSetup(host):type==='who'?whoSetup(host,lobbyFire(people)):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Am Tisch</h2>'+roster()+
+ (extra()?parlor.setup(type,options,host):type==='halma'?halmaSetup(host):type==='race'?plans(Math.max(2,people.length),host):type==='ships'?shipSetup(host):type==='who'?whoSetup(host,lobbyFire(people)):'<div class="demo">'+preview(type)+'</div>')+'</div><div class="panel"><h2>Am Tisch</h2>'+roster()+
  '<p>'+(!all?'Ein Spieler ist offline.':!valid?'Benötigt werden '+countsLabel(games[type][1])+' Spieler.':host?'Alle verbunden.':'Warte auf den Start durch den Host.')+'</p>'+
  (host?button('begin','Partie starten',true,!valid||!all):'')+'<input readonly aria-label="Einladungslink" value="'+esc(url())+'"></div></section>';
 }
@@ -196,6 +203,7 @@ function renameSeats(){if(role==='host')people.forEach((p,i)=>p.online=!i||net.c
 function start(){
  if(role==='host'&&!seats().every(p=>p.online))throw Error('Noch nicht alle verbunden.');
  resetChoice();draft='';game=extra()?parlor.init(type,people.map(p=>p.name),options,role==='local'):create(type,people.length,track,safe,randomNames,mode);
+ if(type==='halma')game.freeHalma=!!options.freeHalma;
  if(type==='race')firstRoll(game,()=>simulateThrow().values[0]);
  if(type==='who')game.shared=role==='local';seq=0;epoch++;self=0;covered=false;
  fleet=type==='ships'?randomFleet(mode):[];vertical=false;sync();
@@ -297,9 +305,21 @@ function ships(){
   fleetList(sizes,s.sunk[p])+(salvo?'<div class="row">'+button('sendSalvo','Salve abfeuern · '+marked.length+'/'+remaining,true,marked.length!==remaining)+button('unmark','Abwählen',false,!marked.length)+'</div>':'')+
   '</div><div><h3>Eigene Flotte</h3>'+ocean(s.own,s.shots[other],s.hits[other],s.sunk[other])+fleetList(sizes,s.sunk[other])+'</div></div><p>'+v.name+' · × Treffer · • Wasser · Rot = versenkt</p>';
 }
+function updateFields(remove){
+ if(type!=='city'||s||!['host','config'].includes(role))return;
+ const fields=categories(options);
+ if(remove==null)fields.push($('#newCategory').value);
+ else fields.splice(remove,1);
+ options.fields=categories({fields});
+ if(remove==null)categoryDraft='';
+ if(role==='config')linkName=$('#hostName').value;
+ if(role==='host')sync();else render();
+ $('#newCategory')?.focus();
+}
 function render(){
  const draft=app.querySelector('[data-draft]'),values=[...app.querySelectorAll('[data-answer]')].map(x=>x.value);
  renderScreen();
+ if($('#newCategory'))$('#newCategory').value=categoryDraft;
  const key=[epoch,type,self,s?.round,s?.turn].join('/');
  if(!covered&&s?.inputs){
   if(draft?.dataset.draft===key)app.querySelectorAll('[data-answer]').forEach((el,i)=>el.value=values[i]||'');
@@ -329,7 +349,8 @@ function renderScreen(){
  const promote=promo?'<div class="promote"><b>Umwandeln</b>'+['q','r','b','n'].map((v,i)=>'<button data-promo="'+v+'" aria-label="'+['Dame','Turm','Läufer','Springer'][i]+'">'+chessman(v,self===1)+'</button>').join('')+button('cancel','Zurück')+'</div>':'';
  app.innerHTML='<div class="layout '+type+'-layout"><section class="surface"><div class="bar"><h2>'+games[type][0]+'</h2><strong style="--team:'+paint(s,s.turn)+'">'+status()+'</strong></div>'+
  (extra()?parlor.table(s,self,people):type==='who'?who():type==='ships'?ships():'<div class="play">'+board(s,{legal,source,flip:role!=='local'&&self===1})+promote+'</div>')+'</section><aside>'+result+
- (s.winner===null?controls:'')+(type==='chess'&&canPlay()&&s.claim?button('claim','Remis beanspruchen · '+s.claim):'')+roster()+
+ (s.winner===null?controls:'')+(type==='chess'&&canPlay()&&s.claim?button('claim','Remis beanspruchen · '+s.claim):'')+
+ (type==='chess'&&canPlay()&&s.claims?.length?'<div class="panel"><label>Remis vor dem Zug<select id="claimMove">'+s.claims.map(x=>'<option value="'+esc(x.san)+'">'+esc(x.san+' · '+x.reason)+'</option>').join('')+'</select></label>'+button('intend','Zug ankündigen und Remis beanspruchen')+'</div>':'')+roster()+
  (s.log.length?'<div class="panel log"><small>LETZTE ZÜGE</small>'+s.log.slice(0,type==='ships'&&navies[mode].salvo?5:4).map(([p,label])=>'<div><b>'+esc(people[p].name)+'</b><span>'+esc(label)+'</span></div>').join('')+'</div>':'')+
  (role==='host'?button('lobby','Zurück zur Lobby'):role==='local'?button('lobby','Spielauswahl'):'')+'</aside></div>';
  if(race&&s.winner===null){
@@ -357,6 +378,7 @@ function choose(i){
 }
 async function handle(b){
  const d=b.dataset,a=d.act;
+ if(d.removeField!=null){updateFields(+d.removeField);return}
  if(a==='close'){rules.close();return}
  if(a==='rules'){drawRules();return}
  if(a==='leave'||a==='home'){leave();return}
@@ -414,6 +436,7 @@ async function handle(b){
  if(a==='cancel'){promo=null;render();return}
  if(d.run!=null){run(+d.run);return}
  if(a?.startsWith('run')){run(+a.slice(3));return}
+ if(a==='intend'){action({kind:'claim',intent:$('#claimMove').value});return}
  if(a==='roll'||a==='claim'){action({kind:a});return}
  if(a==='uncover'){covered=false;render();return}
  if(a==='random')fleet=randomFleet(mode);
@@ -484,10 +507,12 @@ for(const event of ['pointerout','focusout'])app.addEventListener(event,ev=>{
 });
 app.addEventListener('change',ev=>{
  effect('tap');
- if(ev.target.dataset.option&&extra()&&!s&&role!=='guest'){
+ if(ev.target.dataset.option&&(extra()||type==='halma')&&!s&&role!=='guest'){
   if(role==='config')linkName=$('#hostName').value;
   const k=ev.target.dataset.option;
   options[k]=ev.target.checked;
+  if(type==='rummy'&&options[k])options[k==='strict'?'low':'strict']=false;
+  if(type==='yat'&&options[k])options[k==='joker'?'maxBonus':'joker']=false;
   if(k==='launcher'&&options.launcher){options.bluff=false;options.until=false;options.stack=false;options.mixed=false}
   if(['bluff','until','stack','mixed'].includes(k)&&options[k])options.launcher=false;
   if(k==='mixed'&&options.mixed)options.stack=true;
@@ -499,9 +524,12 @@ app.addEventListener('change',ev=>{
  else return;
  if(role==='host')sync();else render();
 });
-app.addEventListener('input',ev=>{if(ev.target.closest('.findgames'))filterGames();if(ev.target.id==='word')draft=ev.target.value});
+app.addEventListener('input',ev=>{if(ev.target.closest('.findgames'))filterGames();if(ev.target.id==='newCategory')categoryDraft=ev.target.value;if(ev.target.id==='word')draft=ev.target.value});
 app.addEventListener('submit',ev=>{
  ev.preventDefault();
+ if(ev.target.id==='categoryForm'){
+  tell('');try{updateFields()}catch(e){tell(e)}return;
+ }
  if(ev.target.id==='assign'){
   try{tell('');action({kind:'assign',text:$('#word').value});draft=''}catch(e){tell(e)}
   return;

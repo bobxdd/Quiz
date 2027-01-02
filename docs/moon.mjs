@@ -2,7 +2,7 @@ import {range,next,shuffle,refill,finish} from './game-kit.mjs';
 function round(s){
  s.deck=shuffle(range(144).map(i=>i%12-2));s.pile=[s.deck.pop()];
  s.cards=range(s.n).map(()=>s.deck.splice(-9));s.open=range(s.n).map(()=>Array(9).fill(false));
- s.turn=s.round++%s.n;s.setup=true;s.last=null;s.drawn=null;s.flip=false;
+ s.turn=s.last??0;s.round++;s.setup=true;s.last=null;s.drawn=null;s.flip=false;
 }
 const face=x=>'☾'+x;
 function clear(s,p){
@@ -22,8 +22,8 @@ function tally(s){
  }else round(s);
 }
 export const moon={
- info:['Mondraster',[2,3,4,5,6,7,8],'Neun verdeckte Karten, möglichst wenig Punkte','Zu Beginn zwei Zahlen aufdecken. Tausche die Ablage oder eine gezogene Karte mit einem beliebigen Feld. Wer die gezogene Zahl abwirft, deckt ein Feld auf. Gleiche offene Dreierspalten verschwinden. Sobald ein Raster offen ist, haben die anderen je einen Zug. Wer abschließt und nicht allein führt, verdoppelt positive Rundenpunkte. Ab 75, optional 100, gewinnt die kleinste Summe.'],
- rules:{long:'Bis 100 Punkte',high:'Höchste offene Startsumme beginnt'},art:['☾−2','☀0','◆9'],start(s){s.round=0;round(s)},
+ info:['Mondraster',[2,3,4,5,6,7,8],'Neun verdeckte Karten, möglichst wenig Punkte','Zu Beginn zwei Zahlen aufdecken. Tausche die Ablage oder eine gezogene Karte mit einem beliebigen Feld. Wer die gezogene Zahl abwirft, deckt ein Feld auf. Gleiche offene Dreierspalten verschwinden. Sobald ein Raster offen ist, haben die anderen je einen Zug. Wer abschließt und nicht allein führt, verdoppelt positive Rundenpunkte. Die abschließende Person beginnt die nächste Runde. Ab 75, optional 100, gewinnt die kleinste Summe.'],
+ presets:{Standard:['high'],Lang:['high','long']},rules:{long:'Bis 100 Punkte',high:'Erste Runde mit höchster offener Summe beginnen'},art:['☾−2','☀0','◆9'],start(s){s.round=0;round(s)},
  show(s,p){
   const o=[],grid=s.cards[p].map((x,i)=>{
    const open=s.open[p][i],k='m'+i;
@@ -41,7 +41,7 @@ export const moon={
   if(k==='draw'||k==='take'){s.discardable=k==='draw';if(s.discardable)refill(s);s.drawn=(s.discardable?s.deck:s.pile).pop();return}
   if(k==='drop'){s.pile.push(s.drawn);s.drawn=null;s.flip=true;return}
   const i=+k.slice(1);s.open[p][i]=true;
-  if(s.setup){if(s.open[p].filter(Boolean).length===2){s.turn=next(s);s.setup=!s.open.every(r=>r.some(Boolean));if(!s.setup&&s.rules.high){const totals=s.cards.map((h,j)=>h.reduce((a,x,k)=>a+(s.open[j][k]?x:0),0));s.turn=totals.indexOf(Math.max(...totals))}}return}
+  if(s.setup){if(s.open[p].filter(Boolean).length===2){s.turn=next(s);s.setup=!s.open.every(r=>r.some(Boolean));if(!s.setup&&s.rules.high&&s.round===1){const totals=s.cards.map((h,j)=>h.reduce((a,x,k)=>a+(s.open[j][k]?x:0),0));s.turn=totals.indexOf(Math.max(...totals))}}return}
   if(s.drawn!==null){s.pile.push(s.cards[p][i]);s.cards[p][i]=s.drawn;s.drawn=null}
   s.flip=false;clear(s,p);if(s.last===null&&s.open[p].every(Boolean))s.last=p;
   s.turn=next(s);if(s.last===s.turn)tally(s);

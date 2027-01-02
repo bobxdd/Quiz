@@ -3,7 +3,7 @@ import {stars} from './stars.mjs';
 import {moon} from './moon.mjs';
 import {gallows} from './gallows.mjs';
 import {agents} from './agents.mjs';
-import {city} from './city.mjs';
+import {city,categories} from './city.mjs';
 import {majority} from './majority.mjs';
 import {council} from './council.mjs';
 import {wolves} from './wolves.mjs';
@@ -60,9 +60,15 @@ function card(c){
  return '<span class="papercard ink'+tint+'">'+(c?'<small>'+e(sign)+'</small><b class="'+(rest.length>2?'longface':'')+'">'+e(rest.join(''))+'</b><small>'+e(sign)+'</small>':mascot(0,true))+'</span>';
 }
 export function fan(type){return '<span class="cardfan">'+variants[type].art.map(card).join('')+'</span>'}
+function categoryEditor(r,change){
+ const fields=categories(r);
+ const chips=fields.map((f,i)=>'<span>'+e(f)+(change?'<button type="button" aria-label="'+e(f)+' entfernen" data-remove-field="'+i+'">×</button>':'')+'</span>').join('');
+ return '<section class="categoryEditor"><h3>Kategorien · '+fields.length+'</h3><div class="fieldChips">'+chips+'</div>'+
+ (change?'<form id="categoryForm" class="row"><input aria-label="Neue Kategorie" id="newCategory" placeholder="z. B. Serienfigur" autocomplete="off" maxlength="36" required><button class="primary">Hinzufügen</button></form>':'')+'</section>';
+}
 export function setup(type,r,change){
  const game=variants[type],off=change?'':' disabled';
- return '<div class="fanbox illustrated">'+cover(type)+'</div><p>'+game.info[2]+'</p><div class="row">'+Object.keys(game.presets||{}).map(k=>'<button data-pack="'+e(k)+'"'+off+'>'+e(k)+'</button>').join('')+'</div><div class="houserules">'+Object.entries(game.rules||{}).map(([k,v])=>'<label><input type="checkbox" data-option="'+k+'" '+(r[k]?'checked':'')+off+'>'+e(v)+'</label>').join('')+'</div>';
+ return '<div class="fanbox illustrated">'+cover(type)+'</div><p>'+game.info[2]+'</p><div class="row">'+Object.keys(game.presets||{}).map(k=>'<button data-pack="'+e(k)+'"'+off+'>'+e(k)+'</button>').join('')+'</div>'+(type==='city'?categoryEditor(r,change):'')+'<div class="houserules">'+Object.entries(game.rules||{}).map(([k,v])=>'<label><input type="checkbox" data-option="'+k+'" '+(r[k]?'checked':'')+off+'>'+e(v)+'</label>').join('')+'</div>';
 }
 export const command=(k,t,main=false)=>'<button data-table="'+e(k)+'" class="'+(main?'primary':'')+'">'+e(t)+'</button>';
 export function table(s,p,people){

@@ -12,12 +12,13 @@ function possible(s){
  return [...seen];
 }
 export const maze={
- info:['Wandelwald',[2,3,4],'Wege verschieben und drei Runen finden',
- 'Drehe das freie Wegstück, schiebe es in eine der beweglichen Reihen oder Spalten. Direkt zurückschieben ist verboten. Wähle ein grünes, verbundenes Ziel. Wer hinausgeschoben wird, kommt gegenüber wieder herein. Sammle deine drei Runen in Reihenfolge und kehre zum Start zurück.'],
- art:['☘┤','☀┘','◆★'],
+ info:['Wandelwald',[2,3,4],'Wege verschieben und Runen finden',
+ 'Drehe das freie Wegstück, schiebe es in eine der beweglichen Reihen oder Spalten. Direkt zurückschieben ist verboten. Wähle ein grünes, verbundenes Ziel. Wer hinausgeschoben wird, kommt gegenüber wieder herein. Sammle deine zugeteilten Runen in Reihenfolge und kehre zum Start zurück.'],
+ presets:{Alle:['all'],Kurz:[]},rules:{all:'Alle zwölf Runen gleichmäßig verteilen'},art:['☘┤','☀┘','◆★'],
  start(s){
   const pool=shuffle(Array.from(glyphs));
-  s.goals=range(s.n).map(i=>pool.slice(i*3,i*3+3));s.pos=entry.slice(0,s.n);
+  const amount=s.rules.all?12/s.n:3;
+  s.goals=range(s.n).map(i=>pool.slice(i*amount,(i+1)*amount));s.pos=entry.slice(0,s.n);
   s.tiles=range(26).map(i=>({mask:({0:6,4:12,20:3,24:9})[i]||[3,6,9,12,10,5,7,11,13,14][random(10)],symbol:i%2&&i<25?pool.pop():''}));
  },
  show(s,p){
@@ -29,7 +30,7 @@ export const maze={
     directions.forEach((v,d)=>[1,3].forEach(i=>{if(s.block!==d+'-'+i)o.push([d+'-'+i,(d%2?'Zeile ':'Spalte ')+(i+1)+' '+v])}));
    }
   }
-  return {o,caption:'Dein Ziel · '+goal+' · Reserve '+paths[s.tiles[25].mask]+' '+s.tiles[25].symbol,
+  return {o,caption:'Noch '+s.goals[p].length+' · Dein Ziel · '+goal+' · Reserve '+paths[s.tiles[25].mask]+' '+s.tiles[25].symbol,
    grid:s.tiles.slice(0,25).map(({mask,symbol},i)=>['m'+i,paths[mask]+' '+(symbol||(['①','②','③','④'][entry.indexOf(i)]||''))+'\n'+s.pos.map((v,j)=>v===i?'●'+(j+1):'').join(''),'route'+(symbol&&symbol===goal||!s.goals[p].length&&i===entry[p]?' treasure':'')]),columns:5};
  },
  act(s,p,k){

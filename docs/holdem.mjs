@@ -42,6 +42,7 @@ function betting(s,after){
   const live=seats(s);
   if(live.length<=1)return settle(s);
   const active=live.filter(i=>s.points[i]>0);
+  if(active.length===1)s.price=Math.min(s.price,Math.max(...live.map(i=>s.bets[i])));
   const needed=active.filter(i=>s.bets[i]<s.price||active.length>1&&s.acted[i]==null);
   if(needed.length){s.turn=clockwise(s,after,needed)[0];return}
   if(s.center.length===5)return settle(s);
@@ -54,7 +55,7 @@ function begin(s){
  deal(s,pack(ranks),0);for(const i of seats(s))s.hands[i]=s.deck.splice(0,2);
  s.acted=[];s.price=2;s.step=2;s.paid=s.points.map(()=>0);s.bets=s.paid.slice();s.pot=0;s.center=[];s.results=null;s.handNo++;
  const list=clockwise(s,s.button,seats(s)),small=list.length===2?s.button:list[0],big=list.length===2?list[0]:list[1];
- pay(s,small,1);pay(s,big,2);betting(s,big);
+ s.small=small;s.big=big;pay(s,small,1);pay(s,big,2);betting(s,big);
 }
 export const holdem={
  info:['Poker · Texas Hold’em',[2,3,4,5,6,7,8],'Fixed Limit oder No Limit mit Spielchips',
@@ -79,7 +80,7 @@ export const holdem={
     }
    }
   }
-  return {o,inputs,hand:s.hands[p],center:s.center,caption:'Hand '+s.handNo+' · Pot '+s.pot+' · Button '+s.names[s.button],lines:s.results||s.names.map((n,i)=>n+' · '+(s.out.includes(i)?'gepasst':s.bets[i]+' gesetzt'+(!s.points[i]?' · All-in':'')))};
+  return {o,inputs,hand:s.hands[p],center:s.center,caption:'Hand '+s.handNo+' · Pot '+s.pot+' · Button '+s.names[s.button]+' · SB '+s.names[s.small]+' · BB '+s.names[s.big],lines:s.results||s.names.map((n,i)=>n+' · '+(s.out.includes(i)?s.hands[i].length?'gepasst':'ausgeschieden':s.bets[i]+' gesetzt'+(!s.points[i]?' · All-in':'')))};
  },
  act(s,p,k,a){
   if(k==='new'){s.button=p;begin(s);return}

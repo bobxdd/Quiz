@@ -62,7 +62,11 @@ export const backgammon={
     if(!s.rules.noCube&&!s.starting&&(s.owner===null||p===s.owner)&&s.cube<64)o.push(['double','Verdoppeln']);
    }else{
     const ids=s.from===null?s.moves.map(m=>m[0]):s.moves.filter(m=>m[0]===s.from).map(m=>m[1]);
-    for(const i of new Set(ids))o.push(['p'+i,point(i)]);
+    for(const i of new Set(ids)){
+     const dice=i===25?s.moves.filter(m=>m[0]===s.from&&m[1]===25).map(m=>m[2]):[];
+     if(dice.length>1)for(const d of dice)o.push(['off'+d,'Aus mit '+d]);
+     else o.push(['p'+i,point(i)]);
+    }
     if(s.rules.undo&&s.history.length)o.push(['undo','Letzten Teilzug zurück']);
     if(s.from!==null&&s.from!==24)o.push(['cancel','Andere Quelle']);
    }
@@ -83,8 +87,8 @@ export const backgammon={
   }
   if(k==='undo'){Object.assign(s,s.history.pop());update(s);return}
   if(k==='cancel'){s.from=null;return}
-  const i=+k.slice(1);if(s.from===null){s.from=i;return}
-  const move=s.moves.find(m=>m[0]===s.from&&m[1]===i);
+  const die=k.startsWith('off')?+k.slice(3):null,i=die?25:+k.slice(1);if(s.from===null){s.from=i;return}
+  const move=s.moves.find(m=>m[0]===s.from&&m[1]===i&&(!die||m[2]===die));
   if(s.rules.undo)s.history.push(structuredClone({board:s.board,bar:s.bar,off:s.off,dice:s.dice,log:s.log}));
   advance(s,move);note(s,p,point(s.from)+' → '+point(i)+' · '+move[2]);
   if(s.off[p]===15){

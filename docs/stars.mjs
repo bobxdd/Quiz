@@ -6,14 +6,17 @@ function round(s){
  s.trump=suits.includes(d.at(-1)?.[0])?d.at(-1)[0]:null;
 }
 const suit=c=>suits.includes(c[0])?c[0]:null;
-function lead(s){return s.trick.map(x=>suit(x[1])).find(Boolean)}
+function lead(s){
+ const first=s.trick.find(([,card])=>card!=='☾−');
+ return first?suit(first[1]):null;
+}
 function value(s,c){
  if(c==='✦+')return 80;if(c==='☾−')return 0;
  return +rank(c)+(suit(c)===s.trump?40:suit(c)===lead(s)?20:0);
 }
 export const stars={
- info:['Sternstich',[3,4,5,6,7,8],'Stiche ansagen und punktgenau treffen','Jede Runde eine Karte mehr, bis das Blatt nicht mehr reicht. Erst Stiche ansagen, dann die erste normale Farbe bedienen, falls vorhanden. Sterne und Monde sind immer erlaubt. Erster Stern gewinnt vor Trumpf und angespielter Farbe. Monde verlieren, unter Monden gewinnt der erste. Exakt getroffen bringt 15 plus 10 je Stich, sonst 10 Abzug je Abweichung.'],
- rules:{strict:'Letzte Ansage darf die Stichsumme ab Runde zwei nicht treffen',pick:'Bei offenem Stern wählt der Geber Trumpf'},art:['✦+','☾−','♠8'],start(s){s.round=0;round(s)},
+ info:['Sternstich',[3,4,5,6,7,8],'Stiche ansagen und punktgenau treffen','Jede Runde eine Karte mehr, bis das Blatt nicht mehr reicht. Erst Stiche ansagen, dann die erste normale Farbe bedienen, falls vorhanden. Sterne und Monde sind immer erlaubt. Ist die erste Karte nach etwaigen Monden ein Stern, entfällt die Bedienpflicht für den ganzen Stich. Erster Stern gewinnt vor Trumpf und angespielter Farbe. Monde verlieren, unter Monden gewinnt der erste. Exakt getroffen bringt 15 plus 10 je Stich, sonst 10 Abzug je Abweichung.'],
+ presets:{Standard:['pick'],Turnier:['pick','strict']},rules:{strict:'Letzte Ansage darf die Stichsumme ab Runde zwei nicht treffen',pick:'Bei offenem Stern wählt der Geber Trumpf'},art:['✦+','☾−','♠8'],start(s){s.round=0;round(s)},
  show(s,p){
   const hand=s.hands[p],o=[],f=lead(s);
   if(p===s.turn){
@@ -23,7 +26,7 @@ export const stars={
    });
    else hand.forEach((c,i)=>{if(!f||!suit(c)||suit(c)===f||!hand.some(x=>suit(x)===f))o.push(['c'+i,c])});
   }
-  return {o,hand,center:s.trick.map(x=>x[1]),caption:'Runde '+s.round+' / '+Math.floor(56/s.n)+' · Trumpf '+(s.trump||'–')+(s.bid.includes(null)?' · Ansagen':''),lines:s.names.map((n,i)=>n+' · '+s.taken[i]+' / '+(s.bid[i]??'–'))};
+  return {o,hand,center:s.trick.map(x=>x[1]),caption:'Runde '+s.round+' / '+Math.floor(56/s.n)+' · Trumpf '+(s.trump||'–')+(s.picker?' · Geber wählt Trumpf':s.bid.includes(null)?' · Ansagen':''),lines:s.names.map((n,i)=>n+' · '+s.taken[i]+' / '+(s.bid[i]??'–'))};
  },
  act(s,p,k){
   const i=+k.slice(1);s.turn=next(s);

@@ -9,10 +9,10 @@ export function total(h){
 function pay(s){
  while(total(s.house)<17||s.rules.h17&&total(s.house)===17&&s.house.reduce((a,c)=>a+(rank(c)==='A'?1:+rank(c)||10),0)===7)s.house.push(s.deck.pop());
  const bank=total(s.house);
- s.results=s.rounds.flatMap((list,p)=>list.map(({h,stake})=>{
+ s.results=s.rounds.flatMap((list,p)=>list.map(({h,stake,surrender})=>{
   const v=total(h),bj=v===21&&h.length===2&&list.length===1,bankBJ=bank===21&&s.house.length===2;
-  const rate=v>21?0:bankBJ?(bj?1:0):bj?2.5:v===bank?1:bank>21||v>bank?2:0;
-  s.points[p]+=rate*stake;return s.names[p]+' · '+h.join(' ')+' = '+v+' · '+(rate-1)*stake;
+  const rate=surrender?0.5:v>21?0:bankBJ?(bj?1:0):bj?2.5:v===bank?1:bank>21||v>bank?2:0;
+  s.points[p]+=rate*stake;return s.names[p]+' · '+h.join(' ')+(surrender?' · Aufgabe':' = '+v)+' · '+(rate-1)*stake;
  }));
  s.insure.forEach((v,i)=>{if(v){
   const bj=s.house.length===2&&bank===21;
@@ -33,7 +33,7 @@ function advance(s){
 export const black={
  info:['Blackjack',[2,3,4,5,6,7,8],'Gemeinsam gegen die Bank',
  'Eine Runde mit 100 Chips pro Platz. Blackjack zahlt 3 zu 2, die Bank steht auch auf weicher 17 und prüft vorab auf Blackjack. Gleiche Ränge einmal teilen, nach geteilten Assen nur eine Karte. Verdoppeln auf den ersten beiden Karten. Optional zieht die Bank auf weicher 17. Bei sichtbarem Ass lässt sich der halbe Einsatz gegen Blackjack versichern. Die Versicherung zahlt 2 zu 1.'],
- rules:{h17:'Bank zieht bei weicher 17',insurance:'Versicherung bei Ass anbieten'},art:['♠A','♥K','♣9'],
+ rules:{surrender:'Nach Bankprüfung für den halben Einsatz aufgeben',tens:'Verschiedene Zehnwerte teilen',h17:'Bank zieht bei weicher 17',insurance:'Versicherung bei Ass anbieten'},art:['♠A','♥K','♣9'],
  start(s){s.points.fill(100);s.deck=shuffle(range(6).flatMap(()=>pack(ranks)));s.rounds=range(s.n).map(()=>[]);s.house=[];s.insure=[];s.index=0},
  show(s,p){
   const o=[],current=s.rounds[p][s.turn===p?s.index:0],h=current?.h||[];
@@ -42,9 +42,10 @@ export const black={
    else if(s.ask)o.push(['yes','Versichern · '+current.stake/2],['no','Ohne Versicherung']);
    else if(!s.results){
     o.push(['hit','Noch eine'],['stand','Stehen']);
+    if(s.rules.surrender&&h.length===2&&s.rounds[p].length===1)o.push(['surrender','Aufgeben · halben Einsatz zurück']);
     if(h.length===2&&s.points[p]>=current.stake){
      o.push(['double','Verdoppeln']);
-     if(s.rounds[p].length===1&&rank(h[0])===rank(h[1]))o.push(['split','Teilen']);
+     if(s.rounds[p].length===1&&(rank(h[0])===rank(h[1])||s.rules.tens&&h.every(c=>total([c])===10)))o.push(['split','Teilen']);
     }
    }
   }
@@ -67,6 +68,7 @@ export const black={
    return;
   }
   const c=s.rounds[p][s.index];
+  if(k==='surrender'){c.surrender=c.closed=true;return advance(s)}
   if(k==='split'||k==='double')s.points[p]-=c.stake;
   if(k==='split'){
    c.closed=rank(c.h[0])==='A';s.rounds[p].push({stake:c.stake,h:[c.h.pop(),s.deck.pop()],closed:c.closed});c.h.push(s.deck.pop());

@@ -1,12 +1,12 @@
 import {Chess,SQUARES} from './chess-engine.mjs';
 
 export const games={
- chess:['Schach',[2],'Schachmatt durch kluge Züge','Weiß beginnt. Wähle Figur und Ziel. Rochade über das Zielfeld des Königs, en passant und freie Umwandlung sind möglich. Ab dreifacher Stellung oder 50 Zügen je Seite ohne Bauernzug oder Schlag kannst du Remis beanspruchen. Automatisch bei fünffacher Stellung, 75 solchen Zügen, Patt oder unzureichendem Material.'],
+ chess:['Schach',[2],'Schachmatt durch kluge Züge','Weiß beginnt. Wähle Figur und Ziel. Rochade über das Zielfeld des Königs, en passant und freie Umwandlung sind möglich. Bei dreifacher Stellung oder nach 50 Zügen je Seite ohne Bauernzug oder Schlag kannst du Remis beanspruchen, auch vor einem angekündigten Zug. Automatisch bei fünffacher Stellung, 75 solchen Zügen, Patt oder unzureichendem Material.'],
  draughts:['Dame',[2],'Schlagen, springen, krönen','Weiß beginnt. Ziehe und schlage diagonal vorwärts. Schlagen ist Pflicht, auch bei Folgesprüngen. Am Rand endet der Zug und der Stein wird zur Dame. Damen ziehen diagonal beliebig weit, auch rückwärts. Remis bei dreifacher Stellung oder nach 40 Zügen je Seite ohne Schlag oder Bewegung eines einfachen Steins.'],
- mill:['Mühle',[2],'Drei in einer Reihe','Setzt abwechselnd je neun Steine. Verschiebt danach entlang der Linien. Mit drei Steinen darfst du springen. Eine geschlossene Mühle erlaubt eine Entnahme. Steine in Mühlen sind geschützt, solange andere verfügbar sind. Weniger als drei Steine oder kein Zug mehr bedeutet die Niederlage. Bei dreifacher Stellung gilt Remis.'],
+ mill:['Mühle',[2],'Drei in einer Reihe','Setzt abwechselnd je neun Steine. Verschiebt danach entlang der Linien. Mit drei Steinen darfst du springen. 20 Züge ohne neue Mühle ergeben ein Remis. Auch eine Doppelmühle erlaubt nur eine Entnahme. Eine geschlossene Mühle erlaubt eine Entnahme. Steine in Mühlen sind geschützt, solange andere verfügbar sind. Weniger als drei Steine oder kein Zug mehr bedeutet die Niederlage. Bei dreifacher Stellung gilt Remis.'],
  race:['Wie „Mensch ärgere dich nicht“',[2,3,4,5,6,7,8],'21 Spielpläne · Schutzfelder optional','Alle vier Figuren starten im Haus. Der Startwurf bestimmt nur, wer beginnt. Warten Figuren im Haus und kann keine andere Figur auch nur einen Schritt ziehen, hast du bis zu drei Versuche auf eine Sechs. Das gilt auch bei vollständig nach hinten aufgerückten Zielfiguren. Mit einer Sechs setzt du eine Figur auf A. Ziehe im Uhrzeigersinn um die volle Augenzahl, wenn möglich. Landest du auf einer fremden Figur, wirfst du sie raus. Auf eigenen Figuren darfst du nicht landen. Solange Figuren im Haus warten, musst du den eigenen Start bei der ersten Gelegenheit räumen. Ist er frei oder von einem Gegner besetzt, musst du mit einer Sechs eine Figur einsetzen. Nach jeder Sechs würfelst du erneut. Nach einer vollen Runde geht es über das Feld vor deinem Start in die eigene Zielreihe. Überspringen ist erlaubt, über das Ende hinausziehen nicht. Wer alle vier Figuren ins Ziel bringt, erhält seinen Platz und setzt aus. Die anderen spielen weiter, bis nur noch ein Platz übrig ist.'],
  ships:['Schiffe versenken',[2],'Zwei Raster · vier Regelvarianten','Stellt eure Schiffe verdeckt auf dem eigenen 10 × 10-Raster auf. Nur waagerecht oder senkrecht, ohne Überlappung. Nach der Bestätigung bleibt die Flotte stehen. Spieler 1 beginnt. Wählt im Zielraster eine Koordinate, z. B. B7. Ein Schiff sinkt erst, wenn alle seine Felder getroffen sind. Wer die gegnerische Flotte zuerst versenkt, gewinnt.'],
- halma:['Sternhalma',[2,3,4,6],'Mit Sprungketten übers Sternbrett','Bringe deine zehn Steine in die gegenüberliegende Spitze. Gehe ein Feld oder springe über eigene und fremde Steine. Auch das Ende einer ganzen Sprungkette ist direkt anwählbar. Zielsteine bleiben im Ziel. Ist die Zielspitze voll, kannst du von außen mit einem fremden Stein dort den Platz tauschen. Erst zehn eigene Steine im Ziel gewinnen.'],
+ halma:['Sternhalma',[2,3,4,5,6],'Mit Sprungketten übers Sternbrett','Bringe deine zehn Steine in die gegenüberliegende Spitze. Gehe ein Feld oder springe über eigene und fremde Steine. Auch das Ende einer ganzen Sprungkette ist direkt anwählbar. Zu fünft bleibt die Zielspitze von Platz eins frei. Bei freier Zielspitze darf man das Ziel verlassen. Mit Blockadeschutz bleiben Zielsteine im Ziel. Nur dann gilt folgende Regel. Ist die Zielspitze voll, kannst du von außen mit einem fremden Stein dort den Platz tauschen. Erst zehn eigene Steine im Ziel gewinnen.'],
  who:['Wer bin ich?',[2,3,4,5,6,7,8],'Mit Ja und Nein zur eigenen Identität','Schreibt einander verdeckt eine Identität zu oder lasst das Spiel Begriffe ziehen. Alle sehen die Karten der anderen. Frag über Discord, wer du bist. Bei Ja fragst du weiter, bei Nein geht es reihum. Wer deinen Begriff vergeben hat, bestätigt deine Lösung. Gelöste Plätze werden übersprungen. Die erste richtige Lösung gewinnt, die anderen spielen bis zur letzten Auflösung weiter. Teile deinen Bildschirm nicht, solange andere noch raten.']
 };
 // The first four IDs remain compatible with existing room selections.
@@ -21,7 +21,7 @@ export const planFor=(n,i)=>maps[i].seats>=n?i:maps.findIndex(m=>m.theme===maps[
 const range=n=>Array.from({length:n},(_,i)=>i);
 const fill=(n,v=-1)=>Array(n).fill(v);
 const check=(ok,message='Dieser Zug ist nicht möglich.')=>{if(!ok)throw Error(message)};
-export const lineups={2:[0,3],3:[0,2,4],4:[0,1,3,4],6:[0,1,2,3,4,5]};
+export const lineups={2:[0,3],3:[0,2,4],4:[0,1,3,4],5:[2,3,4,0,1],6:[0,1,2,3,4,5]};
 export const millLines=[...range(3).flatMap(r=>[0,2,4,6].map(i=>[0,1,2].map(d=>r*8+(d+i)%8))),...[1,3,5,7].map(i=>[i,i+8,i+16])];
 const millAt=(b,i)=>millLines.some(line=>line.includes(i)&&line.every(j=>b[j]===b[i]));
 const adj=range(24).map(i=>[...new Set(millLines.flatMap(l=>l.includes(i)?l.filter(j=>Math.abs(l.indexOf(i)-l.indexOf(j))===1):[]))]);
@@ -87,11 +87,11 @@ export const goal=(s,p)=>tips[(lineups[s.n][p]+3)%6];
 function jumps(s,i){
  const end=goal(s,s.turn),seen=new Set([i]),queue=[i],out=[];
  const full=end.every(x=>s.board[x]>=0);
- const swap=x=>full&&!end.includes(i)&&end.includes(x)&&s.board[x]!==s.turn;
+ const swap=x=>!s.freeHalma&&full&&!end.includes(i)&&end.includes(x)&&s.board[x]!==s.turn;
  for(const a of queue){
   for(const [b,c] of neighbors[a]){
-   if(a===i&&(s.board[b]===-1||swap(b))&&(!end.includes(a)||end.includes(b)))out.push(b);
-   if(b>=0&&b!==i&&s.board[b]>=0&&(s.board[c]===-1||swap(c))&&!seen.has(c)&&(!end.includes(a)||end.includes(c))){
+   if(a===i&&(s.board[b]===-1||swap(b))&&(s.freeHalma||!end.includes(a)||end.includes(b)))out.push(b);
+   if(b>=0&&b!==i&&s.board[b]>=0&&(s.board[c]===-1||swap(c))&&!seen.has(c)&&(s.freeHalma||!end.includes(a)||end.includes(c))){
     seen.add(c);if(!swap(c))queue.push(c);out.push(c);
    }
   }
@@ -184,6 +184,17 @@ function key(s){
  }
  return [s.turn,s.board,s.left].join('/');
 }
+function prospectiveClaims(s){
+ if(s.winner!==null||s.claim||Number(s.fen.split(' ')[4])<99&&!Object.values(s.seen).some(n=>n>=2))return [];
+ const c=new Chess(s.fen),result=[];
+ for(const m of c.moves({verbose:true})){
+  c.move({from:m.from,to:m.to,promotion:m.promotion});
+  const fen=c.fen(),reason=s.seen[key({type:'chess',fen})]>=2?'Dreifache Stellung':Number(fen.split(' ')[4])>=100?'50-Züge-Regel':'';
+  if(reason)result.push({san:m.san,reason});
+  c.undo();
+ }
+ return result;
+}
 function repetition(s){
  const k=key(s);
  s.seen[k]=(s.seen[k]||0)+1;
@@ -201,7 +212,7 @@ export function create(type,n=2,track=0,safe=false,randomNames=false,mode=0){
  check(Object.hasOwn(games,type)&&games[type][1].includes(n)&&Number.isInteger(track)&&maps[track]&&Number.isInteger(mode)&&navies[mode],'Spielerzahl oder Spielplan passt nicht.');
  const s={type,n,turn:0,winner:null,track,board:[],log:[],last:[],seen:{},reason:''};
  if(type==='chess'){s.fen=new Chess().fen();s.check=false}
- if(type==='mill'){s.board=fill(24);s.left=[9,9];s.take=false}
+ if(type==='mill'){s.board=fill(24);s.left=[9,9];s.take=false;s.quiet=0}
  if(type==='draughts'){s.board=range(64).map(i=>(i%8+(i>>3))%2?(i<24?1:i>=40?0:-1):-1);s.chain=null;s.quiet=0}
  if(type==='halma'){
   s.board=fill(star.length);
@@ -270,7 +281,9 @@ export function play(s,p,a,dice=roll){
  }
  check(p===s.turn,'Du bist gerade nicht am Zug.');
  if(s.type==='chess'&&a.kind==='claim'){
-  check(s.claim);s.winner=-1;s.reason=s.claim;return;
+  const intent=a.intent==null?null:prospectiveClaims(s).find(x=>x.san===a.intent);
+  check(a.intent==null?s.claim:intent,'Dieser Zug begründet kein Remis.');
+  s.winner=-1;s.reason=intent?intent.reason+' nach angekündigtem '+intent.san:s.claim;return;
  }
  const next=()=>s.turn=(p+1)%s.n;
  const b=s.board;
@@ -340,12 +353,15 @@ export function play(s,p,a,dice=roll){
   else{
    if(i<0)s.left[p]--;else b[i]=-1;
    b[j]=p;
-   s.take=millAt(b,j)&&b.includes(1-p);
+   const made=millAt(b,j);
+   s.quiet=made?0:(s.quiet||0)+1;
+   s.take=made&&b.includes(1-p);
    record(s,p,(i<0?'Gesetzt':'Gezogen')+(s.take?' · Mühle':''));
    if(s.take)return;
   }
   next();
   if(count(b,s.turn)+s.left[s.turn]<3||!moves(s).length){s.winner=p;s.reason='Zu wenige Steine oder blockiert'}
+  else if(s.quiet>=20){s.winner=-1;s.reason='20 Züge ohne Mühle'}
   repetition(s);return;
  }
  if(s.type==='halma'){
@@ -377,6 +393,7 @@ export function play(s,p,a,dice=roll){
 }
 export function view(s,p){
  const {seen,fleets,identities,...pub}=s;
+ if(s.type==='chess'&&s.turn===p)pub.claims=prospectiveClaims(s);
  if(identities)pub.cards=identities.map((text,i)=>s.ready.every(Boolean)&&(i!==p||s.order.includes(i))?text:'');
  if(fleets){
   pub.own=fleets[p];
