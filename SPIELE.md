@@ -1,42 +1,44 @@
 # Spiele am gemeinsamen Tisch
 
-[Zur Spielesammlung](https://bobxdd.github.io/Quiz/spielesammlung.html)
+[Spielen](https://bobxdd.github.io/Quiz/spielesammlung.html) · [Regelvergleich und Quellen](REGELCHECK.md) · [Automatische Tests](tests/parlor.test.mjs)
 
-Die Suche findet auch die Begriffe in der ersten Spalte. Die Quellen dienen zur Orientierung. Für die eigenen Varianten gelten die Regeln im jeweiligen Spiel. Ein Häkchen kennzeichnet einen spielbaren Modus. Die Tests decken ausgewählte Situationen ab.
+Die Namen der Vorbilder dienen zur Orientierung. Eigene Varianten sind in der Auswahl gekennzeichnet. Die Regeln im Raum beschreiben den gewählten Modus.
 
-| Wunsch | Spiel in der Sammlung | Regeln und Umfang | Recherche |
-| --- | --- | --- | --- |
-| UNO-artig | ✓ Funkenflug | Drei Regelpakete, zwölf Schalter. Portale optional, Joker zu 40 Punkten, Ziel 300. | [Quelle](https://service.mattel.com/instruction_sheets/g7942-0720.pdf#page=2) |
-| Mau-Mau | ✓ Mau-Mau | 32 Karten, fünf Hausregeln. | [Quelle](https://info.lite.games/de/support/solutions/articles/60000701383) |
-| Arschloch | ✓ Präsident · Arschloch | 32 Karten, automatischer Tribut, Ziel sechs Punkte. | [Quelle](https://www.pagat.com/de/climbing/president.html) |
-| Schwimmen | ✓ Schwimmen · 31 | 32 Karten, drei Leben und Schwimmen bei null. | [Quelle](https://www.pagat.com/commerce/schwimmen.html) |
-| Phase 10 | ✓ Runenpfad | Eigene zehn Einzelaufgaben, Resthand als Entscheidung, keine Aussetzen-Karten. | [Quelle](https://service.mattel.com/instruction_sheets/FBN53-PHASE%2010-Eng.pdf#page=1) |
-| Rommé | ✓ Rommé | Erstmeldung ab 40, zwei Blätter und sechs Joker, eine Partie bis zur leeren Hand. | [Quelle](https://www.rommee.de/regeln.html) |
-| Durak | ✓ Durak | 36 Karten. Nachwerfen, kein Weitergeben. | [Quelle](https://www.pagat.com/beating/podkidnoy_durak.html) |
-| Schwarzer Peter | ✓ Schwarzer Peter | 15 eigene Paare und ein Peter. | [Quelle](https://www.moses-verlag.de/media/03/79/00/1600090854/90296_Schwarzer_Peter_Regeln_web.pdf#page=1) |
-| Bohnanza | ✓ Bohnenbasar | Sechs Sorten, zwei Felder, ein bestätigter Tausch je Zug, automatische Ernte. | [Quelle](https://www.amigo-spiele.de/bohnanza_1661_1075) |
-| Taco Katze Ziege | ✓ Waldreflex | Eigene Wortfolge und Feuerkarte. Online zählt der Eingang beim Host. | [Quelle](https://www.asmodee.de/produkte/taco-katze-ziege-kaese-pizza) |
-| Kniffel | ✓ Fünferpasch | 13 Kategorien, bis zu drei Würfe. | [Quelle](https://www.schmidtspiele.de/details/produkt/kniffel-r-.html) |
-| Zehntausend | ✓ Zehntausend | Sechs Würfel, Straße und drei Paare zu 1500, Schlussrunde. | [Quelle](https://blog.miloswelt.de/wp-content/uploads/2023/11/Zehntausend_Spielanleitung.pdf#page=1) |
-| Poker | ✓ Texas Hold’em | Eine Hand Fixed Limit mit 100 Spielchips und begrenzten Erhöhungen. | [Quelle](https://www.pagat.com/de/docs/RobsPkrRulesHome.pdf#page=60) |
-| Blackjack | ✓ Blackjack | Eine Runde, ein Split, Bank steht auf weicher 17, keine Versicherung. | [Quelle](https://www.pagat.com/banking/blackjack.html) |
-| Qwixx | ✓ Farbenpfad | Vier Reihen, Abschluss ab vier Kreuzen, drei Fehlwürfe. | [Quelle](https://leichte-sprache.wittekindshof.de/fileadmin/Downloads/Buero_fuer_Leichte_Sprache/Spielregeln/Qwixx-Spielregeln_in_Leichter_Sprache.pdf#page=8) |
-| Tempel des Schreckens | ✓ Die versiegelte Gruft | Vier Durchgänge mit Relikten und zwei Flüchen als Verlustgrenze. | [Quelle](https://www.schmidtspiele.de/files/Produkte/7/75046%20-%20Tempel%20des%20Schreckens/75046_Tempel_Schreckens_DE.pdf#page=1) |
-| Das verrückte Labyrinth | ✓ Wandelwald | 5 × 5 Felder, drei Runen pro Person, Rückkehr zum Start. | [Quelle](https://www.ravensburger.de/spielanleitungen/ecm/Spielanleitungen/26446%20anl%201637944.pdf#page=1) |
-| Werwolf | ✓ Werwolf | Wölfe, Dorf, Seher und Heiler. Geheime Stimmabgabe reihum. | [Quelle](https://www.asmodee.de/produkte/werwoelfe-von-duesterwald) |
-| Secret Hitler | ✓ Schattenrat | Eigenes Szenario, Licht gegen Schatten. Keine Exekutivaktionen. | [Quelle](https://www.secrethitler.com/assets/Secret_Hitler_Rules.pdf#page=4) |
-| Die Mehrheit gewinnt | ✓ Die Mehrheit gewinnt | Zehn Entscheidungen, je zwei Optionen. | [Quelle](https://www.cliquenabend.de/spiele/375910-Green-Team-Wins.html) |
-| Stadt Land Fluss | ✓ Stadt Land Fluss | Fünf Buchstaben. Online mit Stopp, lokal reihum. Wertungsprüfung durch Platz 1. | [Quelle](https://www.stadt-land-fluss-spielen.de/regeln/) |
-| Codenames | ✓ Wortpfade | 16 eigene Wörter pro Runde, zwei Teams, eine Falle. | [Quelle](https://czechgames.com/files/rules/codenames-xxl-rules-en.pdf#page=4) |
-| Galgenmännchen | ✓ Galgenmännchen | Sieben Fehlversuche, gemeinsames Rateteam. | [Quelle](https://spiele.zeit.de/galgenmaennchen/) |
-| Skyjo | ✓ Mondraster | Neun Karten, Spielende ab 75 Punkten. | [Quelle](https://magilano.com/en/products/skyjo) |
-| Wizard | ✓ Sternstich | 56 Karten, eigener Trumpf- und Wertungsmodus. | [Quelle](https://blog.amigo-spiele.de/wp-content/uploads/2026/08/Turnierrichtlinien_Wizard_2026.pdf#page=4) |
-| Backgammon | ✓ Backgammon | Einzelpartie mit Verdopplung bis 64, Gammon und Backgammon. | [Quelle](https://www.bkgm.com/rules/rul-faq.html) |
-
-## Hausregeln bei Funkenflug
-
-[Stapeln, Dazwischenwerfen und Handtausch in der Community](https://www.reddit.com/r/unocardgame/comments/1m86ox8) ergänzen die klassische Regelrecherche. Der Host kann die Optionen im Raum anpassen. Dazwischenwerfen setzt getrennte Geräte voraus.
+| Spiel | Bereich | Regeln und Varianten |
+| --- | --- | --- |
+| [UNO](docs/sparks.mjs) | Kartenspiele | Einzelrunde als Standard, optional 500 Punkte. Joker zählen 50, Aktionen 20. Der eigene Extrem-Modus nutzt einen zufälligen Auswurf, eine Farbabräumkarte und Sturm. Die Verteilung des Werfers ist selbst gewählt. Die Startkarte ist immer eine Zahl. Andere Editionen wie Flip und No Mercy sind nicht enthalten. |
+| [Mau-Mau](docs/mau.mjs) | Kartenspiele | 32 Karten und fünf Handkarten. Ketten, Buben, Richtungswechsel, Ansagen und letzte Karte sind einstellbar. Für Mau-Mau lässt sich eine zweite Schlussansage aktivieren. |
+| [Arschloch](docs/president.mjs) | Kartenspiele | 32 Karten. Bei Spielende gibt es eine neue Rangfolge. Wahlweise freie Rückgabe der Tributkarten. Wer passt, setzt bis zum nächsten Stich aus. Gleich hohe Karten sind hier ausgeschlossen. |
+| [Schwimmen](docs/swim.mjs) | Kartenspiele | 31 in einer Farbe beendet die Runde. Der Geber kann ein verdecktes Paket nehmen. Drei Asse und das Klopfen beim Tausch aller drei Karten sind Varianten. |
+| [Phase 10](docs/stages.mjs) | Kartenspiele | Eigene zehn Etappen. Neu sind gezielt gespielte Aussetzen-Karten, die nicht von der Ablage genommen werden dürfen. Keine nachgebaute Original-Phasenliste. Bei gleichzeitigem Abschluss zählt die kleinere Hand. |
+| [Rommé](docs/rummy.mjs) | Kartenspiele | Erstmeldung ab 40 oder 31 Augen, Anlegen und Jokertausch. Ass hoch oder niedrig. Einzelpartie ohne fortlaufende Turnierwertung. Bei mehreren möglichen Jokerpositionen wertet die App die höchste zulässige Folge. |
+| [Durak](docs/durak.mjs) | Kartenspiele | Nachwerfen mit offener Trumpfkarte und Nachziehen des Verteidigers zuletzt. Optional ist der erste Angriff auf fünf Karten begrenzt. Kein Weitergeben der Verteidigung. |
+| [Schwarzer Peter](docs/peter.mjs) | Kartenspiele | 15 Motivpaare oder acht im kurzen Modus plus einzelner Peter. Leere Hände scheiden aus, Paare verschwinden automatisch. |
+| [Bohnanza](docs/farm.mjs) | Kartenspiele | Eigenes Handelsspiel. Eine zweite vordere Karte darf gepflanzt werden. Geschenke brauchen Zustimmung. Sechs Sorten, zwei Felder, eine abgeschlossene Transaktion pro Zug und automatische Ernte. Kein freier Mehrparteienmarkt. |
+| [Taco Katze Ziege Käse Pizza](docs/flash.mjs) | Party & Wörter | Eigene Wortfolge und Aktionskarten. Optional verlangt der Blitz zwei Reaktionen. Online entscheidet die Eingangsreihenfolge beim Host. Körperliche Gesten werden nicht per Kamera erfasst. |
+| [Kniffel](docs/yat.mjs) | Würfelspiele | 13 Wertungszeilen, 35 Bonus ab 63 Augen. Wiederholte Fünferpasche nach eingetragenen 50 bringen 50 Extra-Punkte, auf Wunsch mit Jokerwertung. Eigene Variante ohne obligatorische Rangfolge der Jokerfelder. |
+| [Zehntausend](docs/tenk.mjs) | Würfelspiele | Sechs Würfel und Schlussrunde. Optionaler Einstieg mit 500 Punkten und abschaltbare Wertung für drei Paare. Sonderkombinationen unterscheiden sich regional. |
+| [Poker · Texas Hold’em](docs/holdem.mjs) | Poker & Blackjack | Fixed Limit oder No Limit mit Spielchips. Mehrere Hände, Buttonwechsel, Blinds, All-in, Nebenpots und Rückgaben. Keine Antes, keine steigenden Blinds oder Nachkäufe. Der Button geht an die nächste aktive Person. |
+| [Blackjack](docs/black.mjs) | Poker & Blackjack | Eine Runde mit virtuellen Chips. Natur zahlt 3 zu 2, optional Versicherung und Ziehen auf weicher 17. Ein Split gleicher Ränge, keine erneute Teilung oder Aufgabe. |
+| [Qwixx](docs/rows.mjs) | Würfelspiele | Eigene Variante mit vier Markierungen vor dem Abschluss und drei Fehlwürfen. Eine in der Weißphase geschlossene Reihe bleibt bis zum Ende dieser Phase auch für die anderen nutzbar. |
+| [Tempel des Schreckens](docs/vault.mjs) | Geheime Rollen | Eigenes Szenario mit Forschern, Wächtern, Relikten und zwei Flüchen als Grenze. Türnummern bleiben während einer Runde stabil. Restliche Karten werden nach jeder Runde neu gemischt. |
+| [Das verrückte Labyrinth](docs/maze.mjs) | Brettspiele | Eigenes 5 × 5-Brett. Drei Runen pro Person, Rückschub gesperrt. Aktuelles Ziel, Start und Symbol der Reserve sind sichtbar. |
+| [Werwolf](docs/wolves.mjs) | Geheime Rollen | Wölfe, Seher, Heiler und Dorf. Optional geheime Rollen nach dem Ausscheiden, Selbstschutz und mehrfacher Schutz. Keine vollständige Sammlung aller Sonderrollen. Wolfsstimmen bei Gleichstand ohne Opfer. |
+| [Secret Hitler](docs/council.mjs) | Geheime Rollen | Eigenes Ratsspiel. Verdeckte Rollen, Regierungsvotum, Beschlüsse und gemeinsames Veto. Vier Licht- oder fünf Schattenbeschlüsse entscheiden. Keine historische Rollenbesetzung oder Exekutivaktionen. |
+| [Die Mehrheit gewinnt](docs/majority.mjs) | Party & Wörter | Zehn binäre Entscheidungen, Gleichstand ohne Punkte. Optionale Serie mit doppeltem Punkt ab dem zweiten Treffer. Die Quellen betreffen das Mehrheitsprinzip verschiedener Gruppenspiele. |
+| [Stadt Land Fluss](docs/city.mjs) | Party & Wörter | Fünf Buchstaben, optional Tier, Beruf und Videospiel. Stopp bei der ersten vollständigen Zeile im Netz, lokal nacheinander. Falsche Anfangsbuchstaben werden vor Abgabe gemeldet. Wahlweise 5/10 oder 5/10/20 Punkte, Gültigkeit entscheidet die Runde. |
+| [Codenames](docs/agents.mjs) | Party & Wörter | Eigener Wortvorrat und 16 Felder, zwei Teams. Nullhinweis und zusätzlicher Rateversuch. Sichtbare Begriffe werden als Hinweis blockiert. Inhaltliche Regelverstöße beurteilt die Gruppe. |
+| [Galgenmännchen](docs/gallows.mjs) | Party & Wörter | Team gegen die Person mit dem Geheimwort. Sieben Fehler, Mehrwortbegriffe mit Bindestrichen und vollständige Lösungsvorschläge sind möglich. ß wird als SS gewertet. |
+| [Skyjo](docs/moon.mjs) | Kartenspiele | Eigenes 3 × 3-Raster, Dreierspalten und Schlussrunde. Spieler mit höchster offener Summe kann beginnen. 75 oder 100 als Schwelle, die vorige Rundenwertung bleibt sichtbar. |
+| [Wizard](docs/stars.mjs) | Kartenspiele | Eigene 56 Karten mit Sternen und Monden. Exakte Ansage bringt 15 plus zehn pro Stich. Optional eingeschränkte letzte Ansage und Trumpfwahl des Gebers beim aufgedeckten Stern. |
+| [Backgammon](docs/backgammon.mjs) | Brettspiele | Einzelpartie mit Eröffnungswurf, Bar, Zugzwang, höherem Würfel, Pasch, Ausspielen und Gammon. Verdopplung bis 64 optional. Teilzüge lassen sich auf Wunsch vor Zugende korrigieren. Kein Mehrpartien-Match mit Crawford-Regel. |
 
 ## Gemeinsames Spielen
 
 Der Host hält den Spielstand im offenen Tab und verteilt für jeden Sitz eine eigene Ansicht. Der Host-Rechner kennt daher auch verdeckte Informationen. Spielt mit vertrauenswürdigen Hosts. Besprecht Entscheidungen im Sprachchat. Am selben Gerät schützt ein Übergabebildschirm verdeckte Hände. Einsätze sind ausschließlich Spielpunkte.
+
+## Weitere Ideen für den Spieleabend
+
+- [Mogeln](https://www.pagat.com/beating/cheat.html) mit verdeckten Karten und angezweifelten Behauptungen
+- [Hearts](https://www.pagat.com/reverse/hearts.html) mit Minuspunkten für Herzen und die Pik-Dame
+- [Oh Hell](https://www.pagat.com/docs/OhHellScoreSheet.pdf) mit Stichansagen und einem gewöhnlichen Kartenblatt
