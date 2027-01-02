@@ -121,3 +121,7 @@ test('Schattenrat: Pattmechanik',()=>{
  for(let i=0;i<3;i++){go(s,'4');for(let j=0;j<5;j++)go(s,'no')}
  assert.equal(s.deck.length,14);assert.equal(s.fail,0);
 });
+
+test('Mehrheit: verdeckt bis zur Auflösung',()=>{
+ const s=init('majority',['a','b','c']);go(s,'1');go(s,'0');assert.deepEqual(project(s,2).lines,[]);go(s,'1');assert.deepEqual(s.points,[1,0,1]);
+});

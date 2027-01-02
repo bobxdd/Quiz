@@ -19,7 +19,7 @@
 - [x] Schiebelabyrinth
 - [x] Werwolf
 - [x] Ratsintrige
-- [ ] Die Mehrheit gewinnt
+- [x] Die Mehrheit gewinnt
 - [ ] Stadt Land Fluss
 - [ ] Wortagenten
 - [ ] Galgenmännchen
