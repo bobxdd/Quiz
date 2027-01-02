@@ -115,3 +115,9 @@ test('Werwolf: Schutz und verdeckte Sicht',()=>{
  assert.equal(s.alive.length,5);assert.ok(project(s,2).lines.includes('A · Wolf'));assert.ok(!project(s,3).lines.includes('A · Wolf'));
  for(const i of [1,0,0,0,0])go(s,String(i));assert.equal(s.winner,-1);
 });
+
+test('Schattenrat: Pattmechanik',()=>{
+ const s=init('council',['A','B','C','D','E']);
+ for(let i=0;i<3;i++){go(s,'4');for(let j=0;j<5;j++)go(s,'no')}
+ assert.equal(s.deck.length,14);assert.equal(s.fail,0);
+});

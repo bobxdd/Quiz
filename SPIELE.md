@@ -18,7 +18,7 @@
 - [x] Tempelsuche
 - [x] Schiebelabyrinth
 - [x] Werwolf
-- [ ] Ratsintrige
+- [x] Ratsintrige
 - [ ] Die Mehrheit gewinnt
 - [ ] Stadt Land Fluss
 - [ ] Wortagenten
